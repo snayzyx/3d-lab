@@ -1,6 +1,8 @@
 /dist/
 /dist-electron/
-/docs/
+/docs/*
+!/docs/superpowers/
+/.superpowers/
 /types/generated/
 .env
 .DS_store

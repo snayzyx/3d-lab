@@ -8,13 +8,14 @@ import fs from 'node:fs'
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-const { autoUpdater } = require('electron-updater');
 const remote = require('@electron/remote/main')
 remote.initialize();
 
 let all_wins = [];
 let orig_win;
 let load_project_data;
+
+app.setName('3D-Lab'); // 3D-Lab: own profile folder, never Blockbench's
 
 (() => {
 	// Allow advanced users to specify a custom userData directory.
@@ -96,7 +97,7 @@ function createWindow(second_instance, options = {}) {
 
 		let template = [
 			{
-				"label": "Blockbench",
+				"label": "3D-Lab",
 				"submenu": [
 					{
 						"role": "hide"
@@ -272,8 +273,6 @@ ipcMain.on('open-in-default-app', async (event, path) => {
 
 app.on('ready', () => {
 
-	const dev_mode = process.execPath && process.execPath.match(/node_modules[\\\/]electron/);
-
 	createWindow();
 
 	let app_was_loaded = false;
@@ -285,45 +284,12 @@ app.on('ready', () => {
 		}
 
 		if (app_was_loaded) {
-			console.log('[Blockbench] App reloaded or new window opened')
+			console.log('[3D-Lab] App reloaded or new window opened')
 			return;
 		}
 
 		app_was_loaded = true;
-		if (dev_mode) {
-
-			console.log('[Blockbench] App launched in development mode')
-	
-		} else {
-	
-			autoUpdater.autoInstallOnAppQuit = true;
-			autoUpdater.autoDownload = false;
-			if (LaunchSettings.get('update_to_prereleases') === true) {
-				autoUpdater.allowPrerelease = true;
-				//autoUpdater.channel = 'beta';
-			}
-	
-			autoUpdater.on('update-available', (a) => {
-				console.log('update-available', a)
-				ipcMain.on('allow-auto-update', () => {
-					autoUpdater.downloadUpdate()
-				})
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-available', a);
-			})
-			autoUpdater.on('update-downloaded', (a) => {
-				console.log('update-downloaded', a)
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-downloaded', a)
-			})
-			autoUpdater.on('error', (a) => {
-				console.log('update-error', a)
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-error', a)
-			})
-			autoUpdater.on('download-progress', (a) => {
-				console.log('update-progress', a)
-				if (!orig_win.isDestroyed()) orig_win.webContents.send('update-progress', a)
-			})
-			autoUpdater.checkForUpdates().catch(err => {})
-		}
+		// 3D-Lab: no self-update. Upstream's updater would replace this app with Blockbench.
 	})
 })
 

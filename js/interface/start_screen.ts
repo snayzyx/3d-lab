@@ -769,7 +769,7 @@ documentReady.then(() => {
 			`
 		}).$mount(section);
 	}
-	Interface.Resizers.start_screen_width.update();
+	Interface.Resizers.start_screen_width?.update(); // 3D-Lab: may run before the start screen exists
 })
 Promise.all([news_call, documentReady]).then((results) => {
 	if (!results || !results[0]) return;
@@ -782,13 +782,7 @@ Promise.all([news_call, documentReady]).then((results) => {
 	if (Blockbench.hasFlag('after_update') && data.new_version) {
 		data.new_version.insert_after = 'splash_screen'
 		addStartScreenSection('new_version', data.new_version);
-		jQuery.ajax({
-			url: 'https://blckbn.ch/api/event/successful_update',
-			type: 'POST',
-			data: {
-				version: Blockbench.version
-			}
-		})
+
 	}
 	if (data.psa) {
 		(function() {
@@ -804,7 +798,7 @@ Promise.all([news_call, documentReady]).then((results) => {
 			addStartScreenSection('psa', data.psa);
 		})()
 	}
-	Interface.Resizers.start_screen_width.update();
+	Interface.Resizers.start_screen_width?.update(); // 3D-Lab: may run before the start screen exists
 })
 
 

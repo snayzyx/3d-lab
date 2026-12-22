@@ -1,3 +1,11 @@
+# 3D-Lab
+
+Éditeur 3D personnel piloté par conversation avec Claude. Version modifiée de [Blockbench](https://github.com/JannisX11/blockbench) 5.2.4 (JannisX11 et contributeurs), sous licence GPL-3.0-or-later. 3D-Lab n'est ni fait ni approuvé par l'équipe de Blockbench.
+
+Le reste de ce fichier est la documentation d'origine de Blockbench.
+
+---
+
 # Blockbench
 
 Blockbench is a free and open source model editor for low-poly models with pixel art textures.

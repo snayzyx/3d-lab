@@ -49,9 +49,9 @@ BARS.defineActions(() => {
 					template: `
 						<div>
 							<div class="blockbench_logo" id="about_page_title">
-								<img src="assets/logo_text_white.svg" alt="Blockbench" width="340px">
+								<img src="assets/logo_text_white.svg" alt="3D-Lab" width="340px">
 							</div>
-							<p>Version <span>{{ version_label }}</span></p>
+							<p>3D-Lab est une version modifiée de Blockbench <span>{{ version_label }}</span>, créé par JannisX11 et ses contributeurs. Licence GPL-3.0. Les liens ci-dessous mènent à Blockbench.</p>
 
 							<div class="socials">
 								<a class="open-in-browser" href="https://blockbench.net">

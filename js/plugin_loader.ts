@@ -483,14 +483,8 @@ export class Plugin {
 
 		var scope = this;
 		function register() {
-			if (!Plugins.json[scope.id]) return;
-			jQuery.ajax({
-				url: 'https://blckbn.ch/api/event/install_plugin',
-				type: 'POST',
-				data: {
-					plugin: scope.id
-				}
-			})
+			// 3D-Lab: install statistics to Blockbench's servers removed
+
 		}
 		if (!isApp) {
 			if (first) register();

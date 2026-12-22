@@ -1,7 +1,7 @@
 {
-	"name": "Blockbench",
-	"description": "Low-poly modeling and animation software",
-	"desktopName": "net.blockbench.blockbench",
+	"name": "3d-lab",
+	"description": "Éditeur 3D piloté par conversation, dérivé de Blockbench",
+	"desktopName": "fr.3dlab.editor",
 	"version": "5.2.4",
 	"license": "GPL-3.0-or-later",
 	"author": {
@@ -22,18 +22,13 @@
 		"runtimeCompiler": true
 	},
 	"build": {
-		"afterSign": "scripts/notarize.js",
-		"appId": "blockbench",
-		"productName": "Blockbench",
+		"appId": "fr.3dlab.editor",
+		"productName": "3D-Lab",
 		"artifactName": "${productName}_${version}.${ext}",
 		"directories": {
 			"output": "dist-electron"
 		},
-		"publish": [
-			{
-				"provider": "github"
-			}
-		],
+		"publish": null,
 		"mac": {
 			"target": {
 				"target": "default",
@@ -88,17 +83,15 @@
 			]
 		},
 		"win": {
-			"signtoolOptions": {
-				"certificateSubjectName": "Jannis Tobias Petersen"
-			},
 			"artifactName": "${productName}_${arch}_${version}.${ext}",
-			"target": {
-				"target": "nsis",
-				"arch": [
-					"arm64",
-					"x64"
-				]
-			}
+			"target": [
+				{
+					"target": "portable",
+					"arch": [
+						"x64"
+					]
+				}
+			]
 		},
 		"nsis": {
 			"oneClick": false,
@@ -119,40 +112,22 @@
 		},
 		"electronFuses": {
 			"runAsNode": false
-		},
-		"fileAssociations": [
-			{
-				"ext": "bbmodel",
-				"name": "Blockbench Project",
-				"mimeType": "model/vnd.blockbench.bbmodel",
-				"role": "Editor"
-			},
-			{
-				"ext": "json",
-				"name": "JSON Model",
-				"mimeType": "application/json",
-				"role": "Editor"
-			}
-		]
+		}
 	},
 	"scripts": {
+		"test": "npm run test:unit && npm run test:app",
+		"test:unit": "node --test \"tests/unit/*.test.*\"",
+		"test:app": "npm run build-electron && node --test --test-concurrency=3 \"tests/app/*.test.mjs\"",
 		"dev": "node ./build.js --target=electron --watch --launch",
 		"serve": "node ./build.js --target=web --serve",
 		"electron": "electron .",
 		"build-web": "node ./build.js --target=web",
 		"build-electron": "node ./build.js --target=electron",
-		"build-test-portable": "npm run build-electron && electron-builder --windows portable --publish=never",
-		"publish-windows": "npm run build-electron && electron-builder -w --publish=onTagOrDraft && node ./scripts/rename_portable.js && electron-builder --windows portable --publish=onTagOrDraft",
-		"publish-mac": "npm uninstall electron-color-picker && npm run build-electron && caffeinate -i electron-builder --publish=always",
-		"publish-linux": "npm uninstall electron-color-picker && npm run build-electron && electron-builder --linux --publish=onTagOrDraft",
 		"pwa": "node ./scripts/generate_pwa.js",
-		"prepublish-web": "npm run build-web && npm run pwa && npm run generate-docs",
-		"prepublish-beta": "node ./scripts/enable_beta.js && npm run build-web && npm run pwa && npm run generate-docs",
-		"webapp": "git checkout gh-pages && git pull && git merge master --no-edit && git push && git checkout master",
 		"check-unused-exports": "npx ts-unused-exports tsconfig.json",
 		"generate-types": "tsc --project tsconfig.json && node ./scripts/convert_types.js",
-		"publish-types": "npm publish ./types",
-		"generate-docs": "npm run generate-types && npx typedoc --options typedoc.json"
+		"generate-docs": "npm run generate-types && npx typedoc --options typedoc.json",
+		"build-windows": "npm run build-electron && electron-builder --windows portable --publish=never"
 	},
 	"overrides": {
 		"three": "$three"
@@ -180,6 +155,7 @@
 		"marked": "^15.0.11",
 		"molangjs": "^1.7.1",
 		"peerjs": "^1.5.4",
+		"playwright-core": "^1.66.1",
 		"prismjs": "^1.29.0",
 		"strip-json-comments": "^5.0.3",
 		"three": "^0.129.0",
@@ -195,7 +171,7 @@
 	},
 	"dependencies": {
 		"@electron/remote": "^2.1.2",
-		"electron-color-picker": "^0.2.0",
-		"electron-updater": "^6.7.3"
-	}
+		"electron-color-picker": "^0.2.0"
+	},
+	"productName": "3D-Lab"
 }

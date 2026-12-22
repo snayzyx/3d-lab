@@ -141,7 +141,7 @@ try {
 } catch (err) {}
 
 if (!code) {
-	code = navigator.language.replace(/-\w+/, '')
+	code = 'fr' // 3D-Lab: French by default
 }
 if (code && Language.options[code]) {
 	Language.code = code
