@@ -7,6 +7,7 @@ import { Conversations, type Conversation, type Item } from './conversations.ts'
 import { describeKind, isUndecided, startProject } from './kind.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
 import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
+import { forgetScript } from './build.ts';
 import { resetSandbox, warmUp } from './studio/sandbox.ts';
 import type { AiEvent, Target, ToolResult } from './types.ts';
 
@@ -54,6 +55,8 @@ export function saveSettings() {
 	localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
 }
 
+/** The project the request is about */
+let working: ModelProject | null = null;
 let looks = 0;
 let new_paragraph = false;
 /** Set when the request goes on in a new project */
@@ -70,7 +73,8 @@ const refusal = (text: string): ToolResult => ({ isError: true, content: [{ type
 
 async function answerTool(name: string, input: any): Promise<ToolResult> {
 	if (!state.busy || state.stopping) return refusal('The user stopped this request. Nothing was changed.');
-	if (name == 'look' && ++looks > MAX_LOOKS) return refusal('You already looked four times for this message. Finish now, and tell the user what you would still improve.');
+	if (!returnToWork()) return refusal('The project was closed.');
+	if (name == 'look' && looks >= MAX_LOOKS) return refusal('You already looked four times for this message. Finish now, and tell the user what you would still improve.');
 	if (name == 'new_model') return moveOut(input);
 	const { conversation } = state;
 	new_paragraph = true;
@@ -78,11 +82,22 @@ async function answerTool(name: string, input: any): Promise<ToolResult> {
 	state.activity = doing;
 	const undecided = isUndecided();
 	const result = await runTool(name, input, target);
+	if (name == 'look' && !result.isError) looks++;
 	if (undecided && name == 'build' && !result.isError) conversation.items.push({ role: 'action', text: describeKind() });
 	// Claude corrects refused calls by itself; the user only sees what happened
 	if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : done });
 	state.activity = '';
 	return result;
+}
+
+/** The request goes on in its own project, whatever put it away meanwhile. */
+function returnToWork(): boolean {
+	if (!working || Project == working) return !!working;
+	if (!ModelProject.all.includes(working)) return false;
+	console.warn('[3D-Lab] The project of the request was put away. Taking it back.');
+	if (Project) Project.locked = false;
+	working.locked = false;
+	try { return working.select(); } finally { working.locked = true; }
 }
 
 /** Another model is wanted: ends this request here, `send` takes it up again in a new project. */
@@ -191,8 +206,9 @@ function selectReplacements(before: Target | null) {
 }
 
 async function run(request: Request, repeated: boolean) {
-	const project = Project as ModelProject;
+	const project = working = Project as ModelProject;
 	setBusy(project, true);
+	forgetScript();
 	looks = 0;
 	moving = null;
 	warmUp();
@@ -258,9 +274,11 @@ async function run(request: Request, repeated: boolean) {
 		resetSandbox(); // what one message defined does not leak into the next
 		let changed = false;
 		try {
+			returnToWork();
 			changed = AiEdit.end();
 			if (changed) selectReplacements(request.target);
 		} finally {
+			working = null;
 			setBusy(project, false);
 			if (end?.type == 'done' && end.usage) state.conversation?.items.push({ role: 'usage', text: '', usage: end.usage });
 			const notice = end && noticeFor(end, changed);
@@ -331,6 +349,7 @@ export function confirmStop(project: ModelProject): Promise<boolean> {
 }
 
 function followProject() {
+	if (state.busy) return; // the request keeps its own conversation
 	state.conversation = Conversations.peek(Project);
 	const project = Project;
 	// A file being opened gets its path right after its project is selected
@@ -342,7 +361,10 @@ function followProject() {
 
 export function setupTurns() {
 	Blockbench.on('select_project', followProject);
-	Blockbench.on('unselect_project select_no_project', () => { state.conversation = null; });
+	Blockbench.on('unselect_project select_no_project', ({ project }: { project?: ModelProject } = {}) => {
+		if (!state.busy) state.conversation = null;
+		else if (project && project == working) console.warn('[3D-Lab] Left the project of the request:', new Error().stack);
+	});
 	Blockbench.on('saved_state_changed', ({ project, saved }: { project: ModelProject, saved: boolean }) => {
 		if (saved) Conversations.save(project);
 	});

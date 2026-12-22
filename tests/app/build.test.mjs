@@ -180,3 +180,22 @@ test('planted feet stay in place when the editor plays the animation, on new bon
 	assert.deepEqual(Object.keys(drift), ['accroupi', 'repos']);
 	for (const name in drift) assert.ok(drift[name] < 0.15, `${name}: ${drift[name]}`);
 });
+test('a failed script is corrected without sending it again', async () => {
+	await newProject(page, 'free');
+	const fix = (fix, more = {}) => runTool(page, 'build', { fix, ...more });
+	assert.match((await fix([])).text, /script/, 'nothing to correct yet');
+	const failed = await build("mat('m','#808080');\nbox('a','m',[0,0,0],[2,2,2]);\nbox('b','x',[0,2,0],[2,2,2]);");
+	assert.match(failed.text, /Line 3/); assert.match(failed.text, /fix/);
+	// A correction that does not fit changes neither the project nor the script
+	assert.match((await fix([{ old: 'nowhere', new: '' }])).text, /nowhere/);
+	assert.match((await fix([{ old: "'m',", new: '' }])).text, /2 times/);
+	assert.match((await runTool(page, 'build', { script: 'x', fix: [] })).text, /either/i);
+	const done = await fix([{ old: "'b','x'", new: "'b','m'" }]);
+	assert.equal(done.error, false, done.text); assert.equal(done.data.boxes, 2);
+	assert.match((await fix([])).text, /already/, 'its boxes would be there twice');
+	// Only movement: it can be adjusted as often as needed
+	await ok("group('g',[0,0,0],()=>box('c',mat('m','#808080'),[0,4,0],[2,2,2]));");
+	await ok("anim('vole',1,k=>k.rot('g',{0:0,.5:[10,0,0],1:0}))");
+	assert.equal((await fix([{ old: '[10,0,0]', new: '[30,0,0]' }])).error, false);
+	assert.equal(await page.evaluate(() => Animation.all.length + ':' + Object.values(Animation.all[0].animators)[0].rotation[1].data_points[0].x), '1:30');
+});

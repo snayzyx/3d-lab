@@ -73,6 +73,37 @@ function thin(keys, reach) {
 	return keys.filter((_, i) => keep.has(i));
 }
 
+/**
+ * Smooth keys between poses that are held or far apart swing past them in the editor. Those become a curve
+ * that flows through the keys and never passes them, written as short straight lines. The others stay as they are.
+ */
+export function calm(keys, loop) {
+	const track = { ease: 'catmullrom', keys };
+	const axes = [0, 1, 2], span = axes.map(i => Math.max(...keys.map(([, v]) => v[i])) - Math.min(...keys.map(([, v]) => v[i])));
+	const swings = keys.some(([t0, a], n) => n < keys.length - 1 && [0.2, 0.4, 0.6, 0.8].some(k => {
+		const [t1, b] = keys[n + 1], v = valueAt(track, t0 + (t1 - t0) * k, loop);
+		return axes.some(i => Math.max(Math.min(a[i], b[i]) - v[i], v[i] - Math.max(a[i], b[i])) > 0.02 * span[i] + 1e-3);
+	}));
+	if (!swings) return track;
+	const slope = keys.slice(1).map(([t1, b], n) => b.map((v, i) => (v - keys[n][1][i]) / (t1 - keys[n][0])));
+	const wrap = loop == 'loop' && String(keys[0][1]) == String(keys.at(-1)[1]);
+	// Flat at every turning point, else between the slopes on both sides
+	const flow = keys.map((_, n) => {
+		const before = slope[n - 1] ?? (wrap ? slope.at(-1) : null), after = slope[n] ?? (wrap ? slope[0] : null);
+		return axes.map(i => !before || !after || before[i] * after[i] <= 0 ? 0 : 2 * before[i] * after[i] / (before[i] + after[i]));
+	});
+	const out = [];
+	keys.slice(1).forEach(([t1, b], n) => {
+		const [t0, a] = keys[n], d = t1 - t0, steps = clamp(Math.ceil(d * 30), 4, 60);
+		const part = Array.from({ length: steps + 1 }, (_, s) => {
+			const k = s / steps, h = k * k * (3 - 2 * k);
+			return [t0 + d * k, a.map((v, i) => v * (1 - h) + b[i] * h + d * (k * (1 - k) ** 2 * flow[n][i] - k * k * (1 - k) * flow[n + 1][i]))];
+		});
+		out.push(...thin(part, Math.max(...span) * 0.015).slice(n ? 1 : 0));
+	});
+	return { ease: 'linear', keys: out.map(([t, v]) => [tidy(t), v.map(tidy)]) };
+}
+
 /** Replaces the turns of a foot, shin and thigh so that the foot is where it should be. Returns remarks. */
 export function plant({ bone: { key, name: label }, index, move, options }, animation) {
 	const { name, seconds, tracks, bones } = animation;
@@ -84,11 +115,14 @@ export function plant({ bone: { key, name: label }, index, move, options }, anim
 	const bend = options.bend ?? [0, 0, -1];
 	const path = [];
 	const isPoint = v => Array.isArray(v) && v.length == 3 && v.every(Number.isFinite);
-	const checked = v => { if (!isPoint(v)) throw new Error(`anim "${name}": plant("${label}") moves by [x, y, z] numbers, got ${JSON.stringify(v)}.`); return v; };
+	const checked = v => { if (v === 0) return NONE; if (!isPoint(v)) throw new Error(`anim "${name}": plant("${label}") moves by [x, y, z] numbers, got ${JSON.stringify(v)}.`); return v; };
 	checked(bend);
 	const isPath = move && typeof move == 'object' && !Array.isArray(move);
 	if (isPath && !(Object.keys(move).length && Object.keys(move).every(t => t >= 0 && t <= 1))) throw new Error(`anim "${name}": times go from 0 (start) to 1 (end), got ${Object.keys(move).join(', ') || 'none'} in plant("${label}").`);
-	if (isPath) path.push({ ease: options.ease == 'linear' ? 'linear' : 'smooth', keys: Object.entries(move).map(([t, v]) => [Number(t) * seconds, checked(v)]).sort((a, b) => a[0] - b[0]) });
+	if (isPath) {
+		const keys = Object.entries(move).map(([t, v]) => [Number(t) * seconds, checked(v)]).sort((a, b) => a[0] - b[0]);
+		path.push(options.ease == 'linear' ? { ease: 'linear', keys } : calm(keys, animation.loop));
+	}
 	const offset = time => typeof move == 'function' ? checked(move(time / seconds, index, label)) : path.length ? valueAt(path[0], time, animation.loop) : move ? checked(move) : NONE;
 	const { from = 0, to = 1, fade = 0.1 } = options;
 	const weight = t => clamp(1 - Math.max(from - t, t - to, 0) / Math.max(fade, 1e-4), 0, 1);

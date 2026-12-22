@@ -4,7 +4,7 @@
  */
 import { KINDS, paintMaterial, Pixels, ramp, hash } from './paint.js';
 import { I, FLIP, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, tidy } from './maths.js';
-import { plant, checkGround } from './pose.js';
+import { plant, checkGround, calm } from './pose.js';
 
 const FACES = ['north', 'south', 'east', 'west', 'up', 'down'];
 const NORMALS = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
@@ -33,6 +33,10 @@ export function createScene(context = {}) {
 	const existing = context.nodes ?? [];
 	const plan = { groups: [], cubes: [], repaints: [], removes: [], animations: [], retimes: [], display: {}, density: context.density ?? 1, notes: [] };
 	const used = new Set();
+	/** Where the content of each group of this script goes */
+	const spots = new Map();
+	/** Drawn at the end, around what is there by then */
+	const auras = [];
 	let counter = 0;
 	let side = '';
 	/**
@@ -185,12 +189,11 @@ export function createScene(context = {}) {
 		const label = text(name, 'A group');
 		const item = { key, name: label, side, parent: here.parent, origin: spot.t, rotation: [0, 0, 0] };
 		plan.groups.push(item);
-		if (bones) {
-			item.rotation = toEuler(mirrored ? mul(spot.m, FLIP) : spot.m);
-			// The bone carries the turn from here on
-			return inside({ ...spot, m: mirrored ? FLIP : I, parent: key, top: false }, fn);
-		}
-		inside({ ...spot, parent: key, top: false }, fn);
+		if (bones) item.rotation = toEuler(mirrored ? mul(spot.m, FLIP) : spot.m);
+		// A bone carries the turn from here on
+		const place = { ...spot, m: bones ? mirrored ? FLIP : I : spot.m, parent: key, top: false };
+		spots.set(key, mirrored ? { ...place, m: mul(place.m, FLIP), wm: mul(place.wm, FLIP) } : place);
+		inside(place, fn);
 	}
 	/** Works in a turned or moved space without making a group */
 	function turn(position, rot, fn) {
@@ -229,41 +232,74 @@ export function createScene(context = {}) {
 
 	// What is already in the project
 
+	/** Parts of the project and of this script. Inside mirror(), a name may leave out its _R or _L. */
 	const find = (id, what) => {
-		const pattern = String(id);
-		const list = pattern.includes('*')
-			? existing.filter(node => matches(pattern, node.name))
-			: existing.filter(node => pattern.length >= 6 && node.id.startsWith(pattern)).concat(existing.filter(node => node.name == pattern));
-		if (!list.length) throw new Error(`${what}: nothing in the project is called "${id}".`);
-		const here = remaining(plan, list, existing);
-		if (!here.length && what != 'remove') throw new Error(`${what}: "${id}" was removed.`);
-		return [...new Set(here)];
+		for (const pattern of new Set([String(id), String(id) + side])) {
+			const old = pattern.includes('*')
+				? existing.filter(node => matches(pattern, node.name))
+				: existing.filter(node => pattern.length >= 6 && node.id.startsWith(pattern)).concat(existing.filter(node => node.name == pattern));
+			const made = [...plan.groups, ...plan.cubes].filter(item => matches(pattern, item.name));
+			if (!old.length && !made.length) continue;
+			const here = remaining(plan, old, existing);
+			if (!here.length && !made.length && what != 'remove') throw new Error(`${what}: "${id}" was removed.`);
+			return { old: [...new Set(here)], made };
+		}
+		throw new Error(`${what}: nothing in the project or in this script is called "${id}".`);
+	};
+	/** Cubes of this script inside a group, new or not */
+	const content = keys => {
+		const family = new Set(keys);
+		for (const item of plan.groups) if (family.has(item.parent)) family.add(item.key);
+		return { family, cubes: plan.cubes.filter(cube => family.has(cube.parent)) };
 	};
 	function into(id, fn) {
-		const node = find(id, 'into').find(node => node.group);
-		if (!node) throw new Error(`into: "${id}" is not a group.`);
-		inside({ m: I, t: node.origin, wm: node.m ?? I, wt: node.at ?? node.origin, parent: node.id, top: false }, fn);
+		const { old, made } = find(id, 'into');
+		const item = made.find(item => item.key), node = old.find(node => node.group);
+		if (!item && !node) throw new Error(`into: "${id}" is not a group.`);
+		const place = item ? spots.get(item.key) : { m: I, t: node.origin, wm: node.m ?? I, wt: node.at ?? node.origin, parent: node.id, top: false };
+		// On the reflected side of mirror() the content is reflected too
+		inside(det(here.wm) < 0 ? { ...place, m: mul(place.m, FLIP), wm: mul(place.wm, FLIP) } : place, fn);
 	}
 	function repaint(id, material, faces) {
 		known(material);
 		if (faces?.some(face => !FACES.includes(face))) throw new Error(`repaint: faces are ${FACES.join(', ')}.`);
-		for (const node of find(id, 'repaint')) plan.repaints.push({ id: node.id, material, faces: faces ?? null });
+		const { old, made } = find(id, 'repaint');
+		for (const node of old) plan.repaints.push({ id: node.id, material, faces: faces ?? null });
+		for (const cube of new Set(made.flatMap(item => item.key ? content([item.key]).cubes : [item]))) {
+			for (const face of faces ?? FACES) if (cube.faces[face]) cube.faces[face].material = material;
+			if (!faces) cube.material = material;
+		}
 	}
 	function remove(id) {
-		for (const node of find(id, 'remove')) if (!plan.removes.includes(node.id)) plan.removes.push(node.id);
+		const { old, made } = find(id, 'remove');
+		for (const node of old) if (!plan.removes.includes(node.id)) plan.removes.push(node.id);
+		const { family, cubes } = content([...old.map(node => node.id), ...made.filter(item => item.key).map(item => item.key)]);
+		const gone = new Set([...made, ...cubes]);
+		plan.groups = plan.groups.filter(item => !family.has(item.key));
+		plan.cubes = plan.cubes.filter(cube => !gone.has(cube));
 	}
 
 	// Effects
 
-	/** Flames or a halo around everything built so far in this group and below, following its outline */
+	/** Flames or a halo around everything in this group and below, following its outline */
 	function aura(name, color, options = {}) {
+		ramp(color);
+		const spot = here, own = side;
+		auras.push(() => {
+			const before = side;
+			side = own;
+			try { inside(spot, drawAura, name, color, options); } finally { side = before; }
+		});
+	}
+	function drawAura(name, color, options) {
 		const axis = options.axis ?? 'z', grow = options.grow ?? 3, up = options.up ?? grow * 2.5, depth = options.at ?? 0;
 		const [u, v] = { z: [0, 1], x: [2, 1] }[axis] ?? [];
 		if (u === undefined) throw new Error("aura: the axis is 'x' or 'z'.");
-		const family = new Set([here.parent]);
-		for (const item of plan.groups) if (family.has(item.parent)) family.add(item.key);
+		const byId = new Map(existing.map(node => [node.id, node])), top = here.parent;
+		const old = remaining(plan, existing, existing).filter(node => node.world && (top === null || isUnder(node, top, byId)) && !node.world.half.some(n => n < 1e-4));
+		const { cubes } = content(top === null ? [null] : [top, ...existing.filter(node => node.group && isUnder(node, top, byId)).map(node => node.id)]);
 		const back = flipped(here.wm);
-		const shapes = plan.cubes.filter(cube => !cube.flat && family.has(cube.parent)).map(cube => {
+		const shapes = [...cubes.filter(cube => !cube.flat), ...old].map(cube => {
 			const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
 				const local = cube.world.half.map((n, k) => i >> k & 1 ? n : -n);
 				const p = apply(back, sub(add(cube.world.at, apply(cube.world.m, local)), here.wt));
@@ -271,7 +307,7 @@ export function createScene(context = {}) {
 			});
 			return hull(corners);
 		});
-		if (!shapes.length) throw new Error('aura: build the shape first, then its aura, in the same group.');
+		if (!shapes.length) throw new Error(`aura "${name}": there is no shape in this group to surround.`);
 		const all = shapes.flat(), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
 		const x0 = Math.min(...xs) - grow, x1 = Math.max(...xs) + grow, y0 = Math.min(...ys) - grow, y1 = Math.max(...ys) + up;
 		const density = Math.min(options.detail ?? plan.density, 220 / Math.max(x1 - x0, y1 - y0));
@@ -313,13 +349,14 @@ export function createScene(context = {}) {
 					list = Object.entries(keys).map(([time, value]) => [Number(time), value]).sort((a, b) => a[0] - b[0]);
 				} else throw new Error(`anim "${name}": give keys like {0: [0,0,0], 1: [0,10,0]} or a function of time.`);
 				list = list.map(([time, value]) => {
-					if (typeof value == 'number' && kind == 'scale') value = [value, value, value];
+					if (typeof value == 'number' && (kind == 'scale' || !value)) value = [value, value, value];
 					if (!(time >= 0 && time <= 1)) throw new Error(`anim "${name}": times go from 0 (start) to 1 (end), got ${time}.`);
 					return [tidy(time * seconds), point(value, `anim "${name}", ${target}`).map(tidy)];
 				});
 				list = list.filter(([, value], i) => !(i && i < list.length - 1 && String(value) == String(list[i - 1][1]) && String(value) == String(list[i + 1][1])));
 				if (list.every(([, value]) => String(value) == String(rest))) return;
-				tracks.push({ bone: bone.key, channel: kind, ease: { smooth: 'catmullrom', linear: 'linear', step: 'step' }[options.ease ?? (typeof keys == 'function' ? 'linear' : 'smooth')] ?? 'catmullrom', keys: list });
+				const ease = { smooth: 'catmullrom', linear: 'linear', step: 'step' }[options.ease ?? (typeof keys == 'function' ? 'linear' : 'smooth')] ?? 'catmullrom';
+				tracks.push({ bone: bone.key, channel: kind, ...(ease == 'catmullrom' ? calm(list, loop) : { ease, keys: list }) });
 			});
 		};
 		fn({
@@ -371,7 +408,7 @@ export function createScene(context = {}) {
 		sin: Math.sin, cos: Math.cos, abs: Math.abs, min: Math.min, max: Math.max, floor: Math.floor, round: Math.round, sqrt: Math.sqrt, PI: Math.PI, TAU: Math.PI * 2,
 		lerp: (a, b, t) => Array.isArray(a) ? a.map((n, i) => n + (b[i] - n) * t) : a + (b - a) * t,
 	};
-	return { api, plan, materials, used, finish: () => finish(plan, materials, context) };
+	return { api, plan, materials, used, finish: () => { auras.forEach(draw => draw()); return finish(plan, materials, context); } };
 }
 
 /** The ones among `list` that the script did not remove, by themselves or with a group around them */

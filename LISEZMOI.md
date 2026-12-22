@@ -6,7 +6,7 @@ Un éditeur de modèles 3D pour Minecraft, avec Claude dans un chat à droite de
 
 Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
 
-- **Créer** : écris ce que tu veux dans le chat. Sans projet ouvert, choisis d'abord le format. Claude fait les cubes, les os, les textures et les animations dans la même réponse.
+- **Créer** : écris ce que tu veux dans le chat. Pas besoin de choisir un type de projet : Claude prend celui qui convient (objet, créature, entité de mod…). Si tu demandes un tout autre modèle, il l'ouvre dans un nouvel onglet. Claude fait les cubes, les os, les textures et les animations dans la même réponse.
 - **Animer** : nomme les animations que tu veux (« idle, marche, attaque, mort ») et ce qui s'y passe. Les pieds restent posés au sol quand le corps bouge, et chaque clé reste modifiable à la main.
 - **Style** : Claude n'en impose pas. Il suit tes mots, tes images et ce qui est déjà dans le projet. Plus tu précises (style, taille, couleurs, niveau de détail), plus le résultat colle.
 - **Partir de ta base** : modélise à la main, puis demande la suite. Claude voit tes cubes et ne change que ce que tu demandes.
@@ -16,7 +16,7 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Refaire** : demande une autre version de la sélection.
 - **Image de référence** : colle-la ou dépose-la dans le chat.
 - **Annuler** : un seul Ctrl+Z annule tout ce qu'a fait un message.
-- **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code.
+- **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code. L'effort moyen suffit pour presque tout et consomme nettement moins ; garde l'effort élevé pour les grosses créatures.
 - **Tokens** : le chat affiche ce que chaque message a coûté. Laisse le curseur dessus pour le détail.
 
 Les conversations sont gardées dans `%APPDATA%\3D-Lab`, à part des fichiers `.bbmodel`. Ces fichiers restent lisibles par Blockbench.

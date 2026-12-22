@@ -107,3 +107,27 @@ test('parts that sink below the ground and falls that end in the air are reporte
 test('keys outside the animation, and empty ones, are refused like everywhere else', () => {
 	for (const move of [{ 0: [0, 0, 0], 2: [0, 0, -4] }, {}, { a: [0, 0, 0] }]) assert.throws(() => run(s => { LEGS(s); s.anim('a', 2, k => k.plant('pied_*', move)); }), /from 0 \(start\) to 1 \(end\)/);
 });
+test('smooth keys never swing past the poses they are given, and stay few when they do not', () => {
+	const keys = { 0: [0, 0, 0], 0.34: [13, -18, 0], 0.42: [15, -20, 0], 0.54: [-32, 14, 0], 0.72: [-30, 13, 0], 1: [0, 0, 0] };
+	const track = (keys, loop = 'once', ...rest) => run(s => { s.group('g', [0, 10, 0], () => s.box('a', 'm', [0, 0, 0], [2, 2, 2])); s.anim('a', 2, loop, k => k.rot('g', keys, ...rest)); }).animations[0].tracks[0];
+	const calm = track(keys);
+	assert.equal(calm.ease, 'linear');
+	for (let axis = 0; axis < 3; axis++) { const list = calm.keys.map(([, v]) => v[axis]), given = Object.values(keys).map(v => v[axis]); assert.ok(Math.min(...list) >= Math.min(...given) - 0.01 && Math.max(...list) <= Math.max(...given) + 0.01); }
+	for (const [t, v] of Object.entries(keys)) close(value(calm, t * 2, null), v, 0.35, `pose at ${t}`);
+	assert.ok(calm.keys.length < 40, `${calm.keys.length} keys`);
+	// Not a straight line: slow at the start, fast in the middle
+	assert.ok(Math.abs(value(calm, 2 * 0.43, null)[0] - 15) < 2);
+	const sway = track({ 0: [0, 0, 0], 0.25: [5, 0, 0], 0.75: [-5, 0, 0], 1: [0, 0, 0] }, 'loop');
+	assert.deepEqual([sway.ease, sway.keys.length], ['catmullrom', 4]);
+	assert.equal(track(keys, 'once', 'linear').keys.length, 6); assert.equal(track(keys, 'once', 'step').ease, 'step');
+});
+test('a planted foot on keys does not swing past them either', () => {
+	const plan = run(s => { LEGS(s); s.anim('a', 2, 'once', k => { k.pos('corps', t => [0, -4, 0]); k.plant('pied_*', { 0: 0, 0.4: 0, 0.5: [0, 0, -6], 1: [0, 0, -6] }); }); });
+	const [a] = plan.animations, foot = feet(plan.groups)[0], z = t => where(plan.groups, a, foot.key, t * 2)[2];
+	for (let t = 0; t <= 1; t += 0.02) assert.ok(z(t) < 0.1 && z(t) > -6.1, `${t}: ${z(t)}`);
+	assert.ok(Math.abs(z(0.3)) < 0.1 && Math.abs(z(0.8) + 6) < 0.1);
+});
+test('0 stands for the resting pose in keys', () => {
+	const plan = run(s => { s.group('g', [0, 10, 0], () => s.box('a', 'm', [0, 0, 0], [2, 2, 2])); s.anim('a', 1, k => k.rot('g', { 0: 0, 0.5: [10, 0, 0], 1: 0 })); });
+	assert.deepEqual(plan.animations[0].tracks[0].keys, [[0, [0, 0, 0]], [0.5, [10, 0, 0]], [1, [0, 0, 0]]]);
+});

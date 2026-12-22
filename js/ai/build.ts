@@ -78,7 +78,38 @@ const context = () => ({
 	fixedDensity: fixedDensity(),
 });
 
-export async function build({ script, format, version }: { script: string, format?: string, version?: string }, target: Target | null) {
+interface BuildInput { script?: string, fix?: { old: string, new: string }[], format?: string, version?: string }
+/** The last script of this message. Claude corrects it instead of writing it again. */
+let last: BuildInput & { built: boolean } | null = null;
+export const forgetScript = () => { last = null; };
+
+function corrected({ fix, format, version }: BuildInput): BuildInput {
+	if (!last) throw new ToolError('There is no script to correct in this message yet. Send script.');
+	if (last.built) throw new ToolError('That script already built its parts: they would be there twice. Send a new script with only what changes.');
+	let { script } = last;
+	for (const { old, new: text } of fix) {
+		const count = old ? script.split(old).length - 1 : 0;
+		if (count != 1) throw new ToolError(`fix: ${JSON.stringify(old.slice(0, 80))} is ${count ? `there ${count} times` : 'not'} in the script. \`old\` must be there exactly once. The script is unchanged.`);
+		script = script.replace(old, () => text);
+	}
+	return { script, format: format ?? last.format, version: version ?? last.version };
+}
+
+export async function build(input: BuildInput, target: Target | null) {
+	if ((input.script === undefined) == (input.fix === undefined)) throw new ToolError('Give either script or fix.');
+	const job = input.fix ? corrected(input) : input;
+	last = { ...job, built: false };
+	try {
+		const result = await runScript(job, target);
+		last.built = !!(result.boxes || result.groups);
+		return result;
+	} catch (error) {
+		if (error instanceof ToolError) error.message += ' The script is kept: correct it with build({fix: [{old, new}]}) instead of sending it again.';
+		throw error;
+	}
+}
+
+async function runScript({ script, format, version }: BuildInput, target: Target | null) {
 	if (typeof script != 'string' || !script.trim()) throw new ToolError('script is empty.');
 	if (script.length > MAX_SCRIPT) throw new ToolError('This script is too long. Use loops and functions, or split it.');
 	chooseKind(format, version, script);

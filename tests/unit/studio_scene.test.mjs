@@ -112,7 +112,7 @@ test('mistakes are explained', () => {
 		[s => s.box('a', 'x', [0, 0, 0], [1, 1, 1]), /no material "x"/], [s => s.box('a', 'm', [0, 0], [1, 1, 1]), /position/], [s => s.box('a', 'm', [0, 0, 0], [1, -1, 1]), /0 or more/], [s => s.box('', 'm', [0, 0, 0], [1, 1, 1]), /name/],
 		[s => s.box('a', 'm', [0, 0, 0], [1, 1, 1], { faces: { front: 'm' } }), /no face "front"/], [s => s.mat('q', '#fff', 'velours'), /no kind/], [s => s.bar('b', 'm', [0, 0, 0], [0, 0, 0], 1), /same point/], [s => s.into('x', () => {}), /nothing/],
 		[s => s.anim('a', 1, k => k.rot('x', { 0: [0, 0, 0] })), /no group/], [s => s.detail(50), /0.5 to 8/], [s => { for (;;) s.box('a', 'm', [0, 0, 0], [1, 1, 1]); }, /Too many boxes/],
-		[s => { s.detail(8); s.box('a', 'm', [0, 0, 0], [200, 1, 200]); }, /too big for its detail/], [s => s.aura('f', '#f00'), /build the shape first/],
+		[s => { s.detail(8); s.box('a', 'm', [0, 0, 0], [200, 1, 200]); }, /too big for its detail/], [s => s.aura('f', '#f00'), /no shape in this group/],
 	];
 	for (const [fn, message] of fails) assert.throws(() => run(fn), message);
 	assert.throws(() => run(s => s.anim('a', 1, () => {}), { canAnimate: false }), /no animations/);
@@ -121,4 +121,41 @@ test('an aura surrounds the outline of its group', () => {
 	const plan = run(s => { s.box('a', 'm', [0, 0, 0], [4, 10, 2]); s.aura('feu', '#ff8800', { grow: 2, up: 5 }); }, { canAnimateTextures: true });
 	const halo = plan.cubes[1], picture = plan.pictures[halo.faces.north.picture];
 	assert.ok(halo.from[0] <= -4 && halo.to[0] >= 4 && halo.from[1] <= -2 && halo.to[1] >= 15); assert.ok(picture.frames > 1); assert.notDeepEqual(picture.data[0], picture.data[3]);
+});
+test('a group made earlier in the script takes more parts, exactly like one of the project', () => {
+	const LIMB = s => s.group('corps', [0, 10, 0], [10, 20, 0], () => { s.box('c', 'm', [0, 0, 0], [4, 4, 4]); s.mirror(() => s.group('main', [2.5, 1, 0], [0, 0, 30], () => s.box('p', 'm', [0, 0, 0], [2, 2, 2]))); });
+	const first = run(LIMB), whole = run(s => { LIMB(s); s.into('main_R', () => s.group('outil', [0, 1, 0], [40, 0, 0], () => s.box('manche', 'm', [0, 0, 0], [1, 8, 1]))); s.into('main_L', () => s.box('griffe', 'm', [1, 0, 0], [3, 1, 1])); });
+	assert.equal(whole.groups.find(g => g.name == 'outil').parent, whole.groups.find(g => g.name == 'main_R').key);
+	// The same thing in a second script, on the project the first one left
+	const nodes = first.groups.map(g => ({ id: 'id_' + g.key, name: g.name, group: true, parent: g.parent && 'id_' + g.parent, origin: g.origin, rotation: g.rotation }));
+	const later = run(s => { s.into('main_R', () => s.group('outil', [0, 1, 0], [40, 0, 0], () => s.box('manche', 'm', [0, 0, 0], [1, 8, 1]))); s.into('main_L', () => s.box('griffe', 'm', [1, 0, 0], [3, 1, 1])); }, { nodes });
+	for (const name of ['manche', 'griffe']) { const [a, b] = [whole, later].map(plan => plan.cubes.find(c => c.name == name)); near(a.from, b.from, name); near(a.to, b.to, name); near(a.rotation, b.rotation, name); }
+	near(whole.groups.find(g => g.name == 'outil').origin, later.groups.find(g => g.name == 'outil').origin);
+	assert.deepEqual([whole.notes, later.cubes.length], [[], 2], 'what goes into a group is seen where it is');
+});
+test('into works inside mirror: each side gets its half', () => {
+	const make = nodes => run(s => {
+		if (!nodes) s.mirror(() => s.group('main', [5, 1, 0], () => s.box('p', 'm', [0, 0, 0], [2, 2, 2])));
+		s.mirror(() => s.into('main', () => s.box('pouce', 'm', [1.5, 0, 0], [2, 1, 1])));
+	}, { nodes });
+	const both = (plan, x) => { const [r, l] = ['pouce_R', 'pouce_L'].map(name => plan.cubes.find(c => c.name == name)); near(r.from, [x + 0.5, 1, -0.5]); near(l.to, [-x - 0.5, 2, 0.5]); return [r.parent, l.parent]; };
+	const plan = make(); assert.deepEqual(both(plan, 5), ['main_R', 'main_L'].map(name => plan.groups.find(g => g.name == name).key));
+	assert.deepEqual(both(make([['main_R', 5], ['main_L', -5]].map(([name, x]) => ({ id: 'id_' + name, name, group: true, parent: null, origin: [x, 1, 0], rotation: [0, 0, 0] }))), 5), ['id_main_R', 'id_main_L']);
+});
+test('parts of the same script can be repainted and removed', () => {
+	const plan = run(s => {
+		s.mat('n', '#102030'); s.group('g', [0, 0, 0], () => { s.box('a', 'm', [0, 0, 0], [2, 2, 2]); s.box('b', 'm', [0, 2, 0], [2, 2, 2]); s.group('h', [0, 4, 0], () => s.box('c', 'm', [0, 0, 0], [2, 2, 2])); });
+		s.repaint('b', 'n'); s.repaint('a', 'n', ['north']); s.remove('h');
+	});
+	assert.deepEqual([plan.cubes.map(c => c.name), plan.groups.map(g => g.name)], [['a', 'b'], ['g']]);
+	const [a, b] = plan.cubes; assert.equal(b.material, 'n'); assert.equal(b.faces.up.material, 'n'); assert.deepEqual([a.material, a.faces.north.material, a.faces.south.material], ['m', 'n', 'm']);
+	assert.throws(() => run(s => { s.group('g', [0, 0, 0], () => s.box('a', 'm', [0, 0, 0], [1, 1, 1])); s.remove('g'); s.into('g', () => {}); }), /nothing .* called "g"/);
+});
+test('an aura may be asked for before its shape, and around parts of the project', () => {
+	const size = (fn, context) => { const c = run(fn, context).cubes.find(c => c.name == 'feu'); return [c.from, c.to]; };
+	const after = size(s => s.group('g', [0, 0, 0], () => { s.box('a', 'm', [0, 0, 0], [6, 10, 2]); s.aura('feu', '#ff8800'); }));
+	const first = size(s => s.group('g', [0, 0, 0], () => { s.aura('feu', '#ff8800'); s.box('a', 'm', [0, 0, 0], [6, 10, 2]); }));
+	const existing = size(s => s.into('g', () => s.aura('feu', '#ff8800')), { nodes: [{ id: 'id_g', name: 'g', group: true, parent: null, origin: [0, 0, 0], rotation: [0, 0, 0] }, { id: 'id_a', name: 'a', parent: 'id_g', from: [-3, 0, -1], to: [3, 10, 1], world: { m: [1, 0, 0, 0, 1, 0, 0, 0, 1], at: [0, 5, 0], half: [3, 5, 1] } }] });
+	for (const other of [first, existing]) { near(other[0], after[0]); near(other[1], after[1]); }
+	assert.throws(() => run(s => s.group('g', [0, 0, 0], () => s.aura('feu', '#ff8800'))), /aura/);
 });

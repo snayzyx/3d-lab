@@ -31,7 +31,12 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: 'build',
 		description: 'Runs a short JavaScript program that builds, paints, animates or replaces parts. The functions are in your instructions. All or nothing: if it fails, nothing changes. Functions and `var` you declare stay available for the next build of the same message.',
-		inputSchema: object({ script: { type: 'string' }, format: { type: 'string', enum: ['java_block', 'free', 'bedrock', 'modded_entity'], description: 'Only while the state says that no format is chosen' }, version: { type: 'string' } }, ['script']),
+		inputSchema: object({
+			script: { type: 'string' },
+			fix: { ...list(object({ old: { type: 'string' }, new: { type: 'string' } }, ['old', 'new'])), minItems: 0, description: 'Instead of script: runs your last script of this message again with these replacements. `old` is an exact piece of it that occurs once. For a script that failed, or one that only animates or paints. [] runs it as it was.' },
+			format: { type: 'string', enum: ['java_block', 'free', 'bedrock', 'modded_entity'], description: 'Only while the state says that no format is chosen' },
+			version: { type: 'string' },
+		}),
 	},
 	{
 		name: 'update',

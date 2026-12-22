@@ -82,6 +82,38 @@ test('at most four looks per message', async () => {
 	assert.match(text, /isError/); assert.match(text, /looked four times/);
 	assert.equal(text.match(/"image"/g).length, 4);
 });
+test('a look that shows nothing does not count', async () => {
+	await newProject(page, 'free');
+	const look = { tool: 'look', input: { views: ['front'] }, report: true };
+	await send(script(look, look, { tool: 'look', input: { part: 'rien' } }, cube('a'), look, look, look, look));
+	assert.equal((await items()).filter(i => i.role == 'claude').map(i => i.text).join('').match(/"image"/g).length, 4);
+});
+test('a request finds its project again when something else put it away', async () => {
+	await newProject(page, 'free');
+	const leave = kind => page.evaluate(kind => {
+		const project = Project; project.locked = false;
+		if (kind == 'none') { Interface.tab_bar.new_tab.visible = true; Interface.tab_bar.new_tab.select(); selectNoProject(); }
+		else ModelProject.all.find(p => p != project).select();
+		project.locked = true;
+	}, kind);
+	for (const kind of ['none', 'other']) {
+		const project = await page.evaluate(() => Project.uuid), count = (await names()).length, history = await page.evaluate(() => Undo.history.length);
+		const turn = send(script(cube('a'), { wait: 600 }, cube('b'), { text: 'Fini.' }));
+		await page.waitForFunction(count => Cube.all.length == count + 1, count);
+		await leave(kind);
+		await turn;
+		assert.equal(await page.evaluate(() => Project.uuid), project);
+		assert.equal((await names()).length, count + 2);
+		assert.equal(await page.evaluate(() => Undo.history.length), history + 1);
+		assert.equal((await items()).at(-1).text, 'Fini.');
+		assert.equal(await page.evaluate(() => !!Project.locked || Lab.Turn.busy || UndoSystem.locked), false);
+	}
+	// Also when nothing follows
+	const project = await page.evaluate(() => Project.uuid), turn = send(script(cube('c'), { wait: 600 }));
+	await until(() => Cube.all.some(c => c.name == 'c'));
+	await leave('none'); await turn;
+	assert.deepEqual(await page.evaluate(() => [Project.uuid, !!Project.locked, Undo.history.length]), [project, false, 3]);
+});
 test('images are passed on', async () => {
 	await send(script({ echo: true }), { images: [{ data: 'QUJD', mimeType: 'image/png' }] });
 	assert.match((await items()).at(-1).text, /"media_type":"image\/png","data":"QUJD"/);
