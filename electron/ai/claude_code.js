@@ -37,6 +37,12 @@ export function readDefaults(env = process.env, home = env.USERPROFILE ?? env.HO
 	}
 }
 
+/** Tokens of one message. `cached` ones were read again from a cache, for a small part of the price. */
+function readUsage(usage) {
+	if (!usage?.output_tokens) return {};
+	return { usage: { written: usage.output_tokens, read: (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), cached: usage.cache_read_input_tokens ?? 0 } };
+}
+
 /** Emits `event` with the AiEvent values described in js/ai/types.ts. */
 export class ClaudeCodeConnection extends EventEmitter {
 	/** @param {{command: string[]|null, workDir: string, onCall: Function}} options */
@@ -147,7 +153,8 @@ export class ClaudeCodeConnection extends EventEmitter {
 			if (this.announced != message.session_id) this.emit('event', { type: 'session', id: message.session_id });
 			this.session_id = this.announced = message.session_id;
 		} else if (message.type == 'stream_event') {
-			const { delta } = message.event;
+			const { delta, content_block: block } = message.event;
+			if (block?.type == 'tool_use') this.emit('event', { type: 'preparing', name: block.name.replace(PREFIX, '') });
 			if (delta?.type == 'text_delta' && !message.parent_tool_use_id) this.emit('event', { type: 'text', delta: delta.text });
 		} else if (message.type == 'assistant') {
 			if (/^authentication/.test(message.error ?? '')) this.signed_out = true;
@@ -156,9 +163,10 @@ export class ClaudeCodeConnection extends EventEmitter {
 				this.emit('event', { type: 'tool', name: block.name.replace(PREFIX, ''), input: block.input });
 			}
 		} else if (message.type == 'result') {
+			const usage = readUsage(message.usage);
 			const error = message.result || message.errors?.join('\n') || message.subtype;
-			if (this.stopping) this.#finish({ type: 'done', ok: false, stopped: true });
-			else if (!message.is_error) this.#finish({ type: 'done', ok: true, stopped: false });
+			if (this.stopping) this.#finish({ type: 'done', ok: false, stopped: true, ...usage });
+			else if (!message.is_error) this.#finish({ type: 'done', ok: true, stopped: false, ...usage });
 			else if (/No conversation found/.test(error) && this.session_id) {
 				// Claude Code cleans up old conversations: carry on in a new one
 				this.#kill();
@@ -166,7 +174,7 @@ export class ClaudeCodeConnection extends EventEmitter {
 				this.#spawn();
 				this.#write({ type: 'user', message: { role: 'user', content: this.last_content } });
 			} else if (this.signed_out) this.#finish({ type: 'unavailable', reason: 'logged_out', detail: error });
-			else this.#finish({ type: 'done', ok: false, stopped: false, error });
+			else this.#finish({ type: 'done', ok: false, stopped: false, error, ...usage });
 		}
 	}
 

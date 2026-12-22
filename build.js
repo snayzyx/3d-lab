@@ -65,6 +65,21 @@ function createJsonPlugin(ext_suffix, namespace) {
     };
 };
 
+/** 3D-Lab: `import text from './file.js?worker'` gives a whole script as text, to run it in its own worker */
+const workerTextPlugin = {
+    name: 'worker-text',
+    setup(build) {
+        build.onResolve({ filter: /\?worker$/ }, args => ({
+            path: path.join(args.resolveDir, args.path.replace(/\?worker$/, '')),
+            namespace: 'worker-text',
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'worker-text' }, async args => {
+            const result = await esbuild.build({ entryPoints: [args.path], bundle: true, write: false, format: 'iife', target: 'es2022', minify, metafile: true });
+            return { contents: result.outputFiles[0].text, loader: 'text', watchFiles: Object.keys(result.metafile.inputs).map(file => path.resolve(file)) };
+        });
+    }
+};
+
 let electron_process = null;
 function createElectronPlugin() {
     if (!isApp || !options.launch) return null;
@@ -133,6 +148,7 @@ const config = {
             file: isApp ? 'desktop.ts' : 'web.ts'
         }),
         createJsonPlugin('.bbkeymap', 'bbkeymap'),
+        workerTextPlugin,
         vuePlugin(),
         glsl({
             minify

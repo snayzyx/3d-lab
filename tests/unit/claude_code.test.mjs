@@ -35,6 +35,22 @@ test('runs tools and reports them by their short name', async () => {
 	assert.deepEqual(c.calls, [['create', { a: 1 }]]);
 	assert.deepEqual(c.events.find(e => e.type == 'tool'), { type: 'tool', name: 'create', input: { a: 1 } });
 });
+test('tells which tool Claude is writing for, before the call is complete', async () => {
+	const c = await connect();
+	c.connection.send(script({ tool: 'build', input: {} })); await c.until('done');
+	const kinds = c.events.map(e => e.type);
+	assert.deepEqual(c.events.find(e => e.type == 'preparing'), { type: 'preparing', name: 'build' });
+	assert.ok(kinds.indexOf('preparing') < kinds.indexOf('tool'));
+});
+test('passes on what a message used', async () => {
+	const c = await connect();
+	const usage = { input_tokens: 6, cache_creation_input_tokens: 6283, cache_read_input_tokens: 18803, output_tokens: 1350 };
+	c.connection.send(script({ usage }));
+	assert.deepEqual(await c.until('done'), { type: 'done', ok: true, stopped: false, usage: { written: 1350, read: 6289, cached: 18803 } });
+	c.events.length = 0;
+	c.connection.send(script({ usage }, { tool: 'slow' })); await c.until('tool'); c.connection.stop();
+	assert.deepEqual((await c.until('done')).usage, { written: 1350, read: 6289, cached: 18803 }, 'also when stopped');
+});
 test('gives Claude nothing but the 3D tools', async () => {
 	const log = path.join(os.tmpdir(), `lab-args-${process.pid}.log`);
 	process.env.FAKE_LOG = log;

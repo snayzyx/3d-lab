@@ -69,6 +69,7 @@ export function setupBridge() {
 		const defaults = readDefaults();
 		await connection.start({ tools, systemPrompt, resume, model: model || defaults.model, effort: effort || defaults.effort });
 	});
+	ipcMain.handle('ai:defaults', () => readDefaults());
 	/** Returns why the message was not sent, or null. */
 	ipcMain.handle('ai:send', (event, content) => {
 		if ([...links.values()].some(link => link.connection.busy)) return 'busy';

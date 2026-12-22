@@ -22,9 +22,14 @@ export interface ToolDef {
 	inputSchema: object
 }
 
+/** Tokens of one message */
+export interface Usage { written: number, read: number, cached: number }
+
 export type AiEvent =
 	| { type: 'session', id: string }
 	| { type: 'text', delta: string }
+	/** Claude started writing a call; it can take a while */
+	| { type: 'preparing', name: string }
 	| { type: 'tool', name: string, input: any }
-	| { type: 'done', ok: boolean, stopped: boolean, error?: string }
+	| { type: 'done', ok: boolean, stopped: boolean, error?: string, usage?: Usage }
 	| { type: 'unavailable', reason: 'missing' | 'logged_out' | 'crashed', detail: string };

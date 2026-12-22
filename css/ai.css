@@ -68,20 +68,97 @@ body.ai-busy #main_toolbar {
 	opacity: 0.45;
 	cursor: default;
 }
-#ai_chat :is(button, textarea, select):focus-visible {
+#ai_chat :is(button, textarea):focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 1px;
 }
-#ai_chat select {
-	appearance: auto;
-	height: 30px;
+/* The chat's own lists */
+#ai_chat .ai_pick {
+	display: block;
 	min-width: 0;
-	padding: 0 6px;
+}
+#ai_chat .ai_pick button {
+	display: flex;
+	align-items: center;
+	width: 100%;
+	height: 32px;
+	padding: 0 4px 0 10px;
 	border: 1px solid var(--color-border);
-	border-radius: 5px;
 	background-color: var(--color-back);
+	text-align: left;
+}
+#ai_chat .ai_pick button > span {
+	flex-grow: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+#ai_chat .ai_pick button > i {
+	flex-shrink: 0;
+	color: var(--color-subtle_text);
+}
+#ai_chat .ai_pick button:hover:not(:disabled),
+#ai_chat .ai_pick button[aria-expanded="true"] {
+	background-color: var(--color-button);
+	color: var(--color-light);
+}
+#ai_chat .ai_pick button[aria-expanded="true"] > i {
+	transform: rotate(180deg);
+}
+#ai_chat .ai_pick.quiet button {
+	height: 28px;
+	padding: 0 2px 0 8px;
+	border-color: transparent;
+	background: none;
+}
+#ai_chat .ai_pick.quiet button:hover:not(:disabled),
+#ai_chat .ai_pick.quiet button[aria-expanded="true"] {
+	background-color: var(--color-button);
+}
+#ai_chat .ai_pick ul {
+	position: fixed;
+	z-index: 30;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 4px;
+	overflow-y: auto;
+	list-style: none;
+	border: 1px solid var(--color-border);
+	border-radius: 7px;
+	background-color: var(--color-back);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 	color: var(--color-text);
-	font: inherit;
+}
+#ai_chat .ai_pick li {
+	display: flex;
+	gap: 6px;
+	padding: 6px 10px 6px 6px;
+	border-radius: 4px;
+	line-height: 1.35;
+	cursor: pointer;
+}
+#ai_chat .ai_pick li.active {
+	background-color: var(--color-selected);
+	color: var(--color-light);
+}
+#ai_chat .ai_pick li > i {
+	flex-shrink: 0;
+	width: 18px;
+	font-size: 18px;
+	color: var(--color-accent);
+}
+#ai_chat .ai_pick li small {
+	display: block;
+	font-size: 0.9em;
+	color: var(--color-subtle_text);
+}
+#ai_chat .ai_pick li.active small {
+	color: var(--color-text);
+}
+#ai_chat .ai_choices {
+	display: flex;
+	gap: 4px;
+	margin: -2px 0 -4px -6px;
 }
 #ai_chat i.material-icons {
 	display: block;
@@ -110,32 +187,16 @@ body.ai-busy #main_toolbar {
 	padding: 0 6px;
 	background: none;
 }
-#ai_chat .ai_bar button:hover:not(:disabled),
-#ai_chat .ai_bar button[aria-expanded="true"] {
+#ai_chat .ai_bar button:hover:not(:disabled) {
 	background-color: var(--color-button);
 }
-#ai_chat .ai_settings {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 8px 12px;
-	padding: 4px 14px 14px;
-	border-bottom: 1px solid var(--color-border);
-}
-#ai_chat .ai_settings label,
-#ai_chat .ai_format label {
+#ai_chat .ai_format > div {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	min-width: 0;
 	color: var(--color-subtle_text);
 }
-#ai_chat .ai_settings p {
-	grid-column: 1 / -1;
-	margin: 0;
-	font-size: 0.92em;
-	color: var(--color-subtle_text);
-}
-
 #ai_chat .ai_messages {
 	flex: 1 1 0;
 	min-height: 60px;
@@ -235,6 +296,11 @@ body.ai-busy #main_toolbar {
 	margin-top: 2px;
 	font-size: 16px;
 	color: var(--color-confirm);
+}
+#ai_chat .ai_usage {
+	margin-top: 2px;
+	font-size: 0.9em;
+	color: var(--color-subtle_text);
 }
 #ai_chat .ai_status {
 	align-items: center;

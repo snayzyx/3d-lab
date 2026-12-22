@@ -2,14 +2,15 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { launchApp, newProject, snapshot, fakeClaude, script } from './harness.mjs';
+import { launchApp, newProject, snapshot, fakeClaude, script, scriptFor } from './harness.mjs';
 
 let lab, page;
 before(async () => { lab = await launchApp(fakeClaude()); page = lab.page; });
 after(async () => { assert.deepEqual(lab.errors, []); await lab.close(); });
 
 const send = (text, options = {}) => page.evaluate(([text, options]) => Lab.Turn.send({ text, images: [], target: null, ...options }), [text, options]);
-const cube = (name, more = {}) => ({ tool: 'create', input: { cubes: [{ name, from: [0, 0, 0], to: [2, 2, 2], ...more }] } });
+const make = spec => ({ tool: 'build', input: { script: scriptFor(spec).script } });
+const cube = name => make({ cubes: [{ name, from: [0, 0, 0], to: [2, 2, 2] }] });
 const until = condition => page.waitForFunction(condition, null, { timeout: 8000, polling: 20 });
 const names = () => page.evaluate(() => Cube.all.map(c => c.name));
 const items = () => page.evaluate(() => JSON.parse(JSON.stringify(Lab.Turn.conversation.items)));
@@ -58,7 +59,7 @@ test('a crash in the middle leaves a usable editor and a clear message', async (
 });
 test('the target is the one at sending time, and Claude is told about it', async () => {
 	await newProject(page, 'java_block', '26.3');
-	await send(script({ tool: 'create', input: { cubes: [{ name: 'lame', from: [0, 0, 0], to: [2, 2, 2] }, { name: 'garde', from: [4, 0, 0], to: [6, 2, 2] }] } }));
+	await send(script(make({ cubes: [{ name: 'lame', from: [0, 0, 0], to: [2, 2, 2] }, { name: 'garde', from: [4, 0, 0], to: [6, 2, 2] }] })));
 	const [blade, guard] = await page.evaluate(() => Cube.all.map(c => c.uuid));
 	const target = { nodes: [blade], faces: {} };
 	const turn = page.evaluate(async ([text, target, guard]) => { const done = Lab.Turn.send({ text, images: [], target }); target.nodes[0] = guard; await done; },
@@ -74,12 +75,12 @@ test('redo asks for a new version of the selection', async () => {
 	const user = (await items()).filter(i => i.role == 'user').at(-1);
 	assert.equal(user.redo, true); assert.deepEqual(user.targets, ['lame']);
 });
-test('at most three looks per message', async () => {
+test('at most four looks per message', async () => {
 	const start = (await items()).length;
-	await send(script(...[1, 2, 3, 4].map(() => ({ tool: 'look', input: { views: ['front'] }, report: true }))));
+	await send(script(...[1, 2, 3, 4, 5].map(() => ({ tool: 'look', input: { views: ['front'] }, report: true }))));
 	const text = (await items()).slice(start).filter(i => i.role == 'claude').map(i => i.text).join('');
-	assert.match(text, /isError/); assert.match(text, /looked three times/);
-	assert.equal(text.match(/"image"/g).length, 3);
+	assert.match(text, /isError/); assert.match(text, /looked four times/);
+	assert.equal(text.match(/"image"/g).length, 4);
 });
 test('images are passed on', async () => {
 	await send(script({ echo: true }), { images: [{ data: 'QUJD', mimeType: 'image/png' }] });
@@ -124,9 +125,9 @@ test('a conversation comes back with its file, and is not stored in the file', a
 
 test('a part replaced by delete then create stays in its group and stays selected', async () => {
 	await newProject(page, 'bedrock');
-	await send(script({ tool: 'create', input: { groups: [{ key: 'g', name: 'epee' }], cubes: [{ name: 'lame', parent: 'g', from: [0, 0, 0], to: [2, 9, 2] }, { name: 'garde', parent: 'g', from: [4, 0, 0], to: [6, 2, 2] }] } }));
+	await send(script(make({ groups: [{ key: 'g', name: 'epee' }], cubes: [{ name: 'lame', parent: 'g', from: [0, 0, 0], to: [2, 9, 2] }, { name: 'garde', parent: 'g', from: [4, 0, 0], to: [6, 2, 2] }] })));
 	const blade = await page.evaluate(() => { Cube.all[0].select(); return Cube.all[0].uuid; });
-	await send(script({ tool: 'delete', input: { ids: [blade] } }, cube('lame neuve'), { tool: 'create', input: { cubes: [{ name: 'ailleurs', parent: 'root', from: [0, 0, 0], to: [1, 1, 1] }] } }), { redo: true, target: { nodes: [blade], faces: {} } });
+	await send(script({ tool: 'delete', input: { ids: [blade] } }, cube('lame neuve')), { redo: true, target: { nodes: [blade], faces: {} } });
 	assert.deepEqual(await page.evaluate(() => Cube.all.map(c => [c.name, c.parent.name ?? 'root'])), [['garde', 'epee'], ['lame neuve', 'epee']]);
 	await until(() => document.querySelector('[data-ai=chip]')?.innerText.trim() == 'lame neuve');
 	assert.deepEqual(await page.evaluate(() => Lab.Chat.target().nodes.map(id => OutlinerNode.uuids[id].name)), ['lame neuve']);

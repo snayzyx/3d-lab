@@ -1,11 +1,12 @@
 /** One message to Claude, from sending to the single history entry it leaves. */
 import { Vue } from '../lib/libs';
 import { ipcRenderer } from '../native_apis';
-import { describeAction } from './actions.ts';
+import { describeAction, describeBuild } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
 import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
+import { resetSandbox, warmUp } from './studio/sandbox.ts';
 import type { AiEvent, Target, ToolResult } from './types.ts';
 
 export interface AttachedImage {
@@ -21,14 +22,16 @@ export interface Request {
 	redo?: boolean
 }
 
-const MAX_LOOKS = 3;
+const MAX_LOOKS = 4;
 const MAX_STATE_LINES = 260;
 const SETTINGS_KEY = 'lab_chat_settings';
+/** What the first version of the chat stored */
+const OLD_MODELS: Record<string, string> = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' };
 
 function readSettings(): { model: string, effort: string } {
 	try {
 		const { model, effort } = JSON.parse(localStorage.getItem(SETTINGS_KEY));
-		return { model: String(model ?? ''), effort: String(effort ?? '') };
+		return { model: OLD_MODELS[model] ?? String(model ?? ''), effort: String(effort ?? '') };
 	} catch {
 		return { model: '', effort: '' };
 	}
@@ -62,14 +65,14 @@ const refusal = (text: string): ToolResult => ({ isError: true, content: [{ type
 
 async function answerTool(name: string, input: any): Promise<ToolResult> {
 	if (!state.busy || state.stopping) return refusal('The user stopped this request. Nothing was changed.');
-	if (name == 'look' && ++looks > MAX_LOOKS) return refusal('You already looked three times for this message. Finish now, and tell the user what you would still improve.');
+	if (name == 'look' && ++looks > MAX_LOOKS) return refusal('You already looked four times for this message. Finish now, and tell the user what you would still improve.');
 	const { conversation } = state;
 	new_paragraph = true;
 	const { doing, done } = describeAction(name, input);
 	state.activity = doing;
 	const result = await runTool(name, input, target);
 	// Claude corrects refused calls by itself; the user only sees what happened
-	if (done && !result.isError) conversation.items.push({ role: 'action', text: done });
+	if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : done });
 	state.activity = '';
 	return result;
 }
@@ -90,6 +93,8 @@ ipcRenderer.on('ai:event', (event, message: AiEvent) => {
 		if (last?.role == 'claude') last.text += (new_paragraph ? '\n\n' : '') + message.delta;
 		else if (message.delta.trim()) conversation.items.push({ role: 'claude', text: message.delta });
 		new_paragraph = false;
+	} else if (message.type == 'preparing') {
+		state.activity = describeAction(message.name, {}).doing;
 	} else if (message.type == 'done' || message.type == 'unavailable') {
 		finish?.(message);
 	}
@@ -168,6 +173,7 @@ async function run(request: Request, repeated: boolean) {
 	const project = Project as ModelProject;
 	setBusy(project, true);
 	looks = 0;
+	warmUp();
 	let end: AiEvent;
 	try {
 		// Claude builds the model at rest: the other modes pose it or put a player around it
@@ -227,12 +233,14 @@ async function run(request: Request, repeated: boolean) {
 		end = { type: 'done', ok: false, stopped: false, error: String((error as Error)?.message ?? error) };
 	} finally {
 		finish = null;
+		resetSandbox(); // what one message defined does not leak into the next
 		let changed = false;
 		try {
 			changed = AiEdit.end();
 			if (changed) selectReplacements(request.target);
 		} finally {
 			setBusy(project, false);
+			if (end?.type == 'done' && end.usage) state.conversation?.items.push({ role: 'usage', text: '', usage: end.usage });
 			const notice = end && noticeFor(end, changed);
 			if (notice) state.conversation?.items.push(notice);
 			Conversations.save(project);
@@ -255,6 +263,7 @@ export const Turn = {
 		if (!state.busy) return;
 		if (!state.stopping) {
 			state.stopping = true;
+			resetSandbox();
 			ipcRenderer.send('ai:stop');
 		}
 		await running;

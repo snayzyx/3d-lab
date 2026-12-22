@@ -1,8 +1,11 @@
 /** The chat column: what the user sees of Claude. */
 import { DOMPurify, marked, Vue } from '../lib/libs';
 import { Interface, resizeWindow } from '../interface/interface';
+import { setupBuild } from './build.ts';
+import { ipcRenderer } from '../native_apis';
+import { Picker, type Choice } from './picker.ts';
 import { saveSettings, setupTurns, state, Turn, type AttachedImage } from './turn.ts';
-import type { FaceKey, Target } from './types.ts';
+import type { FaceKey, Target, Usage } from './types.ts';
 
 const FACE_NAMES: Record<FaceKey, string> = { north: 'nord', south: 'sud', east: 'est', west: 'ouest', up: 'dessus', down: 'dessous' };
 const FORMATS = [
@@ -11,8 +14,22 @@ const FORMATS = [
 	{ id: 'bedrock', name: 'Entité Bedrock' },
 	{ id: 'free', name: 'Modèle libre' },
 ];
-const MODELS = [['', 'Par défaut'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
-const EFFORTS = [['', 'Par défaut'], ['low', 'Faible'], ['medium', 'Moyen'], ['high', 'Élevé'], ['xhigh', 'Très élevé'], ['max', 'Maximum']];
+const MODELS: Choice[] = [
+	{ id: 'claude-fable-5-2', name: 'Fable 5.2', hint: 'Le plus fort, pour les très grosses pièces. Consomme le plus.' },
+	{ id: 'claude-opus-5-6', name: 'Opus 5.6', hint: 'Conseillé : très bon en 3D, consommation raisonnable.' },
+	{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6', hint: 'Plus économique, bien pour les pièces simples.' },
+	{ id: 'claude-haiku-5-5', name: 'Haiku 5.5', hint: 'Le plus léger, pour de petites retouches.' },
+];
+const EFFORTS: Choice[] = [
+	{ id: 'low', name: 'Faible', hint: 'Rapide et économique.' },
+	{ id: 'medium', name: 'Moyen', hint: 'Bien pour la plupart des demandes.' },
+	{ id: 'high', name: 'Élevé', hint: 'Plus soigné, plus lent.' },
+	{ id: 'xhigh', name: 'Très élevé', hint: 'Pour les pièces difficiles.' },
+	{ id: 'max', name: 'Maximum', hint: 'Sans compter ni le temps ni les tokens.' },
+];
+/** What Claude Code is set to, for the choice that follows it */
+const defaults = Vue.observable({ model: '', effort: '' });
+const nameOf = (choices: Choice[], id: string) => choices.find(choice => choice.id == id || choice.name.toLowerCase().startsWith(id + ' '))?.name ?? id;
 const IDEAS = ['Une épée de glace', 'Un coffre au trésor en bois et en or', 'Un petit robot avec une antenne'];
 const MAX_CHIPS = 8;
 const MAX_IMAGES = 5;
@@ -74,6 +91,7 @@ async function readImage(file: Blob): Promise<AttachedImage> {
 const imagesIn = (data: DataTransfer | null) => Array.from(data?.files ?? []).filter(file => file.type.startsWith('image/'));
 
 const component = {
+	components: { 'ai-pick': Picker },
 	data: () => ({
 		state, layout, chosen,
 		text: '',
@@ -85,13 +103,21 @@ const component = {
 		ignored: [] as string[],
 		project_open: false,
 		can_work: true,
-		show_settings: false,
 		dragging: false,
 		can_retry: false,
-		FORMATS, MODELS, EFFORTS, IDEAS, MAX_CHIPS,
-		versions: ModelProject.properties.java_block_version.options ?? {},
+		FORMATS, IDEAS, MAX_CHIPS,
+		versions: Object.entries(ModelProject.properties.java_block_version.options ?? {}).map(([id, name]) => ({ id, name })).reverse(),
 	}),
 	computed: {
+		models(): Choice[] {
+			const name = defaults.model && nameOf(MODELS, defaults.model);
+			return [{ id: '', name: 'Par défaut', short: name || 'Modèle par défaut', hint: name ? `Comme dans Claude Code : ${name}.` : 'Comme dans Claude Code.' }, ...MODELS];
+		},
+		efforts(): Choice[] {
+			const name = defaults.effort && nameOf(EFFORTS, defaults.effort);
+			return [{ id: '', name: 'Par défaut', short: name ? 'Effort ' + name.toLowerCase() : 'Effort par défaut', hint: name ? `Comme dans Claude Code : ${name.toLowerCase()}.` : 'Comme dans Claude Code.' },
+				...EFFORTS.map(choice => ({ ...choice, short: 'Effort ' + choice.name.toLowerCase() }))];
+		},
 		chips(): Chip[] {
 			return this.selection.flatMap((part: Chip): Chip[] => {
 				if (this.ignored.includes(part.uuid)) return [];
@@ -123,6 +149,8 @@ const component = {
 				ALLOWED_ATTR: [],
 			});
 		},
+		usageText: ({ written, read }: Usage) => `${written.toLocaleString('fr')} tokens écrits, ${read.toLocaleString('fr')} lus`,
+		usageDetail: ({ cached }: Usage) => `Et ${cached.toLocaleString('fr')} relus depuis la mémoire de Claude, qui comptent très peu`,
 		chipLabel: (chip: Chip) => chip.face ? `${chip.name} · face ${FACE_NAMES[chip.face]}` : chip.name,
 		target(): Target | null {
 			if (!this.chips.length) return null;
@@ -279,15 +307,8 @@ const component = {
 				<header class="ai_bar">
 					<h2>Claude</h2>
 					<button type="button" data-ai="new" title="Nouvelle conversation" :disabled="state.busy || !items.length" @click="clear"><i class="material-icons">add_comment</i></button>
-					<button type="button" data-ai="settings" title="Modèle et effort" :aria-expanded="String(show_settings)" @click="show_settings = !show_settings"><i class="material-icons">tune</i></button>
 					<button type="button" data-ai="fold" title="Replier le chat" @click="toggle"><i class="material-icons">chevron_right</i></button>
 				</header>
-				<div class="ai_settings" v-if="show_settings">
-					<label>Modèle <select data-ai="model" v-model="state.settings.model" @change="saveSettings"><option v-for="[id, name] in MODELS" :value="id">{{ name }}</option></select></label>
-					<label>Effort <select data-ai="effort" v-model="state.settings.effort" @change="saveSettings"><option v-for="[id, name] in EFFORTS" :value="id">{{ name }}</option></select></label>
-					<p>« Par défaut » reprend les réglages de Claude Code. Un effort plus élevé donne de meilleurs modèles, plus lentement.</p>
-				</div>
-
 				<div class="ai_messages" data-ai="messages" ref="messages" aria-live="polite">
 					<div class="ai_empty" v-if="!items.length">
 						<p>Dis à Claude ce que tu veux modéliser. Pour changer une partie, sélectionne-la d'abord.</p>
@@ -301,6 +322,7 @@ const component = {
 						</div>
 						<div v-else-if="item.role == 'claude'" class="ai_claude" data-ai="claude" v-html="render(item.text)"></div>
 						<div v-else-if="item.role == 'action'" class="ai_action" data-ai="action"><i class="material-icons" aria-hidden="true">check</i><span>{{ item.text }}</span></div>
+						<div v-else-if="item.role == 'usage'" class="ai_usage" data-ai="usage" :title="usageDetail(item.usage)">{{ usageText(item.usage) }}</div>
 						<div v-else class="ai_notice" data-ai="notice">
 							<span>{{ item.text }}</span>
 							<button type="button" data-ai="retry" v-if="item.retry && can_retry && !state.busy && index == items.length - 1" @click="retry">Réessayer</button>
@@ -311,8 +333,8 @@ const component = {
 
 				<footer>
 					<div class="ai_format" v-if="!project_open">
-						<label>Format <select data-ai="format" v-model="chosen.format"><option v-for="format in FORMATS" :value="format.id">{{ format.name }}</option></select></label>
-						<label v-if="chosen.format == 'java_block'">Minecraft <select data-ai="version" v-model="chosen.version"><option v-for="(name, id) in versions" :value="id">{{ name }}</option></select></label>
+						<div>Format <ai-pick data-ai="format" label="Format" :choices="FORMATS" v-model="chosen.format"></ai-pick></div>
+						<div v-if="chosen.format == 'java_block'">Minecraft <ai-pick data-ai="version" label="Version de Minecraft" :choices="versions" v-model="chosen.version"></ai-pick></div>
 					</div>
 					<p class="ai_hint" v-if="!can_work">Claude ne sait pas encore travailler dans ce type de projet.</p>
 					<div class="ai_chips" v-if="chips.length">
@@ -330,6 +352,10 @@ const component = {
 						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
 						<button v-if="state.busy" key="main" type="button" class="ai_main" data-ai="stop" :disabled="state.stopping" @click="stop">Stop</button>
 						<button v-else key="main" type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
+					</div>
+					<div class="ai_choices">
+						<ai-pick quiet data-ai="model" label="Modèle de Claude" :choices="models" v-model="state.settings.model" @input="saveSettings"></ai-pick>
+						<ai-pick quiet data-ai="effort" label="Effort de Claude" :choices="efforts" v-model="state.settings.effort" @input="saveSettings"></ai-pick>
 					</div>
 				</footer>
 			</section>
@@ -350,6 +376,7 @@ export const Chat = {
 };
 
 export function setupChat() {
+	setupBuild();
 	setupTurns();
 	const mount = document.createElement('div');
 	document.body.append(mount);
@@ -357,6 +384,8 @@ export function setupChat() {
 	const versions = Object.keys(ModelProject.properties.java_block_version.options ?? {});
 	if (!versions.includes(chosen.version)) chosen.version = versions.at(-1);
 	view = new Vue({ ...component, el: mount } as any);
+
+	ipcRenderer.invoke('ai:defaults').then((found: any) => Object.assign(defaults, { model: found.model ?? '', effort: found.effort ?? '' }));
 
 	const button = document.createElement('div');
 	button.id = 'ai_chat_open';

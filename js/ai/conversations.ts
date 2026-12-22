@@ -1,15 +1,17 @@
 /** One conversation per project. Kept beside the model file, never inside it. */
 import { Vue } from '../lib/libs';
 import { ipcRenderer } from '../native_apis';
+import type { Usage } from './types.ts';
 
 export interface Item {
-	role: 'user' | 'claude' | 'action' | 'notice'
+	role: 'user' | 'claude' | 'action' | 'notice' | 'usage'
 	text: string
 	/** Names of what the user targeted */
 	targets?: string[]
 	redo?: boolean
 	/** Small versions of the attached pictures, as data URLs */
 	thumbs?: string[]
+	usage?: Usage
 	/** Offer to send the message again */
 	retry?: boolean
 }

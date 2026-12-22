@@ -21,9 +21,9 @@ export class PixelGrid {
 	isFree(x: number, y: number, w: number, h: number): boolean {
 		return this.blockedAt(x, y, w, h) == -1;
 	}
-	/** First free area from the top left, or null. */
-	find(w: number, h: number): { x: number, y: number } | null {
-		for (let y = 0; y + h <= this.height; y++) {
+	/** First free area from the top left, or from a given row. Null when there is none. */
+	find(w: number, h: number, from = 0): { x: number, y: number } | null {
+		for (let y = from; y + h <= this.height; y++) {
 			for (let x = 0; x + w <= this.width;) {
 				const blocked = this.blockedAt(x, y, w, h);
 				if (blocked == -1) return { x, y };

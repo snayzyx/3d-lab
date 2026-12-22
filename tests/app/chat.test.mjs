@@ -9,20 +9,24 @@ const el = name => page.locator(`#ai_chat [data-ai="${name}"]`);
 const say = async text => { await el('input').fill(text); await el('input').press('Enter'); };
 const idle = () => page.waitForFunction(() => !Lab.Turn.busy, null, { polling: 20 });
 const chips = () => el('chip').allInnerTexts().then(list => list.map(t => t.trim()));
-const TWO = script({ tool: 'create', input: { groups: [{ key: 'g', name: 'arme' }], cubes: [{ name: 'lame', parent: 'g', from: [0, 0, 0], to: [4, 12, 4], color: '#88ccff' }, { name: 'garde', from: [12, 0, 12], to: [16, 2, 16] }] } });
+const build = text => ({ tool: 'build', input: { script: text } });
+const TWO = script(build(`mat('a','#88ccff'); group('arme',[0,0,0],()=>box('lame','a',[2,0,2],[4,12,4])); box('garde','a',[14,0,14],[4,2,4])`));
+/** Chooses with the mouse in one of the chat's own lists */
+const pick = async (name, id) => { await el(name).getByRole('combobox').click(); await el(name).locator(`[data-value="${id}"]`).click(); };
+const chosen = name => el(name).getByRole('combobox').innerText().then(t => t.trim());
 
 test('the start screen offers a format, and a version for Java only', async () => {
 	assert.ok(await el('panel').isVisible());
-	await el('format').selectOption('java_block');
+	await pick('format', 'java_block');
 	assert.ok(await el('version').isVisible());
-	await el('version').selectOption('1.21.6');
-	await el('format').selectOption('bedrock');
+	await pick('version', '1.21.6');
+	await pick('format', 'bedrock');
 	assert.equal(await el('version').isVisible(), false);
-	await el('format').selectOption('java_block');
+	await pick('format', 'java_block');
 	await say(TWO); await idle();
 	assert.deepEqual(await page.evaluate(() => [Format.id, Project.java_block_version, Cube.all.length]), ['java_block', '1.21.6', 2]);
 	assert.equal(await el('format').isVisible(), false);
-	assert.match(await el('messages').innerText(), /lame/);
+	assert.match(await el('messages').innerText(), /2 cubes créés : arme/);
 });
 test('the selection shows as chips that can be set aside', async () => {
 	assert.equal(await el('redo').isDisabled(), true);
@@ -71,7 +75,7 @@ test('editor shortcuts stay out of the text box', async () => {
 });
 test('Ctrl+Z right after a message undoes it, even from the text box', async () => {
 	await el('input').fill('');
-	await say(script({ tool: 'create', input: { cubes: [{ name: 'extra', from: [0, 0, 0], to: [1, 1, 1] }] } })); await idle();
+	await say(script(build(`box('extra',mat('b','#ff0000'),[8,0,8],[1,1,1])`))); await idle();
 	assert.equal(await page.evaluate(() => Cube.all.length), 3);
 	await el('input').press('Control+z');
 	assert.equal(await page.evaluate(() => Cube.all.length), 2);
@@ -125,11 +129,47 @@ test('a pasted picture goes with the message', async () => {
 	const width = await page.evaluate(async () => { const { data, media_type } = JSON.parse(Lab.Turn.conversation.items.at(-1).text).find(p => p.type == 'image').source; const i = new Image(); i.src = `data:${media_type};base64,${data}`; await i.decode(); return i.width; });
 	assert.ok(width <= 1568, String(width));
 });
-test('model and effort are remembered and used', async () => {
-	await el('settings').click();
-	await el('model').selectOption('sonnet'); await el('effort').selectOption('low');
-	assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('lab_chat_settings'))), { model: 'sonnet', effort: 'low' });
-	await el('settings').click();
+test('model and effort are chosen next to the message, and remembered', async () => {
+	assert.equal(await page.locator('#ai_chat select').count(), 0, 'no native list anywhere in the chat');
+	await pick('model', 'claude-sonnet-5-6'); await pick('effort', 'low');
+	assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('lab_chat_settings'))), { model: 'claude-sonnet-5-6', effort: 'low' });
+	assert.match(await chosen('model'), /Sonnet 5\.6/); assert.match(await chosen('effort'), /faible/i);
+	await el('model').getByRole('combobox').click();
+	const names = await el('model').getByRole('option').allInnerTexts();
+	for (const name of ['Fable 5.2', 'Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5', 'Par défaut']) assert.ok(names.some(text => text.includes(name)), name);
+	assert.equal(await el('model').locator('[aria-selected=true]').getAttribute('data-value'), 'claude-sonnet-5-6');
+	await page.keyboard.press('Escape');
+});
+test('a list works with the keyboard alone', async () => {
+	const list = el('effort').getByRole('listbox'), box = el('effort').getByRole('combobox');
+	const active = () => page.evaluate(() => document.getElementById(document.querySelector('[data-ai=effort] [role=combobox]').getAttribute('aria-activedescendant'))?.dataset.value);
+	await box.focus();
+	await page.keyboard.press('ArrowDown');
+	assert.ok(await list.isVisible()); assert.equal(await box.getAttribute('aria-expanded'), 'true'); assert.equal(await active(), 'low');
+	await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); assert.equal(await active(), 'high');
+	await page.keyboard.press('Escape');
+	assert.equal(await list.isVisible(), false); assert.match(await chosen('effort'), /faible/i, 'Escape changes nothing');
+	await page.keyboard.press('Enter'); await page.keyboard.press('End'); await page.keyboard.press('Enter');
+	assert.equal(await list.isVisible(), false);
+	assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lab_chat_settings')).effort), 'max');
+	await page.keyboard.press('Space'); await page.keyboard.press('Home'); assert.equal(await active(), '');
+	await page.keyboard.press('t'); assert.equal(await active(), 'xhigh', 'typing jumps to a name');
+	assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'combobox');
+	await page.keyboard.press('Tab'); assert.equal(await list.isVisible(), false);
+});
+test('a list closes when the user goes elsewhere, and stays inside the window', async () => {
+	await el('model').getByRole('combobox').click();
+	const box = await el('model').getByRole('listbox').boundingBox(), size = await page.evaluate(() => [innerWidth, innerHeight]);
+	assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size[0] && box.y + box.height <= size[1], JSON.stringify([box, size]));
+	const view = await page.locator('#preview canvas').first().boundingBox();
+	await page.mouse.click(view.x + 20, view.y + 20);
+	assert.equal(await el('model').getByRole('listbox').isVisible(), false);
+});
+test('a message tells how many tokens it used', async () => {
+	await say(script({ text: 'fait' }, { usage: { input_tokens: 6, cache_creation_input_tokens: 6283, cache_read_input_tokens: 18803, output_tokens: 1350 } })); await idle();
+	const text = (await el('usage').last().innerText()).replace(/\s/g, ' ');
+	assert.match(text, /1 350 tokens écrits/); assert.match(text, /6 289 lus/);
+	assert.match(await el('usage').last().getAttribute('title'), /18.803/);
 });
 test('the column can be folded and comes back', async () => {
 	const width = () => page.evaluate(() => Preview.selected.canvas.clientWidth);

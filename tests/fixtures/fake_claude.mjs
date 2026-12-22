@@ -16,7 +16,7 @@ const session_id = resumed ?? 'fake-session';
 let abort = null, deaf = false, id = 0;
 
 async function play(steps, message) {
-	let stopped = false;
+	let stopped = false, usage;
 	const stop = new Promise(resolve => { abort = () => { stopped = true; resolve('stop'); }; });
 	out({ type: 'system', subtype: 'init', session_id });
 	for (const step of steps) {
@@ -28,12 +28,15 @@ async function play(steps, message) {
 		if (step.deaf) deaf = true;
 		if (step.crash) { process.stderr.write('boom'); process.exit(3); }
 		if (step.tool) {
+			out({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', name: 'mcp__lab__' + step.tool, input: {} } } });
+			if (step.slow_writing) await Promise.race([sleep(step.slow_writing), stop]);
 			out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__lab__' + step.tool, input: step.input ?? {} }] } });
 			const call = fetch(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: step.tool, arguments: step.input ?? {} } }) }).then(r => r.json());
 			if (step.crash_during) { await sleep(20); process.exit(3); }
 			const answer = await Promise.race([call, stop]);
 			if (step.report) out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: JSON.stringify(answer.result) } } });
 		}
+		if (step.usage) usage = step.usage;
 		if (step.fail) {
 			if (step.auth) out({ type: 'assistant', error: 'authentication_failed', message: { content: [{ type: 'text', text: step.fail }] } });
 			out({ type: 'result', subtype: 'success', is_error: true, result: step.fail, terminal_reason: 'api_error' });
@@ -41,7 +44,7 @@ async function play(steps, message) {
 		}
 	}
 	abort = null;
-	out(stopped ? { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_tools' } : { type: 'result', subtype: 'success', is_error: false, result: '' });
+	out(stopped ? { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_tools', usage } : { type: 'result', subtype: 'success', is_error: false, result: '', usage });
 }
 
 let buffer = '';

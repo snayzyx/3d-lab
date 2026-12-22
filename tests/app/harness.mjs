@@ -65,3 +65,50 @@ export function snapshot(page) {
 /** Launch options that swap Claude Code for the scripted stand-in. */
 export const fakeClaude = (extra = {}) => ({ env: { LAB_CLAUDE_COMMAND: JSON.stringify([process.execPath, path.join(ROOT, 'tests/fixtures/fake_claude.mjs')]), ...extra } });
 export const script = (...steps) => 'SCRIPT:' + Buffer.from(JSON.stringify(steps)).toString('base64');
+
+/** Runs one tool inside its own editing session. */
+export const runTool = (page, name, input, target = null) => page.evaluate(async ([name, input, target]) => {
+	Lab.AiEdit.start('Claude');
+	try {
+		const result = await Lab.runTool(name, input, target);
+		const text = result.content.map(c => c.text ?? '').join('');
+		let data; try { data = JSON.parse(text); } catch {}
+		return { error: !!result.isError, text, data };
+	} finally { Lab.AiEdit.end(); }
+}, [name, input, target]);
+
+/** The build script for a plain list of parts with corners, and the order in which it makes them. */
+export function scriptFor({ groups = [], cubes = [] }) {
+	const order = { groups: [], cubes: [] };
+	const colors = new Set(cubes.flatMap(c => [c.color ?? '#888888', ...Object.values(c.faces ?? {})]));
+	const at = (point, origin) => JSON.stringify(point.map((n, i) => n - origin[i]));
+	const content = (parent, origin) => [
+		...groups.filter(g => g.parent === parent).map(g => {
+			order.groups.push(g.key);
+			const own = g.origin ?? [0, 0, 0];
+			return `group(${JSON.stringify(g.name)},${at(own, origin)},${JSON.stringify(g.rotation ?? [0, 0, 0])},()=>{${content(g.key, own)}});`;
+		}),
+		...cubes.filter(c => c.parent === parent).map(c => {
+			order.cubes.push(c.key ?? c.name);
+			const { from, to } = c, middle = [(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2];
+			const options = { ...(c.rotation && { rot: c.rotation, pivot: (c.origin ?? [0, 0, 0]).map((n, i) => n - origin[i]) }), ...(c.faces && { faces: c.faces }) };
+			return `box(${JSON.stringify(c.name)},'${c.color ?? '#888888'}',${at(middle, origin)},${JSON.stringify(to.map((n, i) => n - from[i]))},${JSON.stringify(options)});`;
+		}),
+	].join('');
+	const body = content(undefined, [0, 0, 0]);
+	return { order, script: [...colors].map(c => `mat('${c}','${c}');`).join('') + body };
+}
+/** Builds a list of parts. `ids` gives the uuid of each key. */
+export async function makeParts(page, spec, target = null) {
+	const { script, order } = scriptFor(spec);
+	const all = () => page.evaluate(() => [Group.all.map(g => g.uuid), Cube.all.map(c => c.uuid)]);
+	const [groups, cubes] = await all();
+	const result = await runTool(page, 'build', { script }, target);
+	const now = await all();
+	const ids = Object.fromEntries([
+		...now[0].filter(id => !groups.includes(id)).map((id, i) => [order.groups[i], id]),
+		...now[1].filter(id => !cubes.includes(id)).map((id, i) => [order.cubes[i], id]),
+	]);
+	return { ...result, ids, data: { ...result.data, ids } };
+}
+export const repaint = (page, id, color, faces) => runTool(page, 'build', { script: `repaint('${id}',mat('${color}','${color}')${faces ? ',' + JSON.stringify(faces) : ''})` });

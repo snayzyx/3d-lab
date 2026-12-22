@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchApp, newProject } from './harness.mjs';
+import { launchApp, makeParts, newProject } from './harness.mjs';
 
 let lab, page;
 before(async () => { lab = await launchApp(); page = lab.page; });
@@ -15,7 +15,7 @@ const redness = png => page.evaluate(async png => {
 	return { share: red / (c.width * c.height), edge, size: [c.width, c.height] };
 }, png);
 const look = (input = {}) => page.evaluate(async input => { Lab.AiEdit.start('x'); try { return await Lab.runTool('look', input, null); } finally { Lab.AiEdit.end(); } }, input);
-const cube = (from, to, color = '#ff0000') => page.evaluate(async ([from, to, color]) => { Lab.AiEdit.start('x'); await Lab.runTool('create', { cubes: [{ name: 'c', from, to, color }] }, null); Lab.AiEdit.end(); }, [from, to, color]);
+const cube = (from, to, color = '#ff0000') => makeParts(page, { cubes: [{ name: 'c', from, to, color }] });
 
 for (const [from, to] of [[[0, 0, 0], [1, 1, 1]], [[-32, 0, -32], [32, 64, 32]], [[100, 50, -80], [102, 90, -78]]]) {
 	test(`frames a part from ${from} to ${to}`, async () => {
@@ -33,7 +33,7 @@ for (const [from, to] of [[[0, 0, 0], [1, 1, 1]], [[-32, 0, -32], [32, 64, 32]],
 }
 test('each view shows its own side', async () => {
 	await newProject(page, 'bedrock');
-	await page.evaluate(async () => { Lab.AiEdit.start('x'); await Lab.runTool('create', { cubes: [{ name: 'c', from: [0, 0, 0], to: [4, 4, 4], color: '#0000ff', faces: { north: '#ff0000' } }] }, null); Lab.AiEdit.end(); });
+	await makeParts(page, { cubes: [{ name: 'c', from: [0, 0, 0], to: [4, 4, 4], color: '#0000ff', faces: { north: '#ff0000' } }] });
 	const { content } = await look({ views: ['front', 'back', 'left', 'right', 'top', 'bottom'] });
 	const images = content.filter(c => c.type == 'image');
 	assert.equal(images.length, 6);

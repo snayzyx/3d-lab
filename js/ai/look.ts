@@ -14,11 +14,17 @@ export type ViewAngle = keyof typeof VIEWS;
 const BACKGROUND = '#8a93a3';
 const MARGIN = 1.12;
 
-/** Base64 PNGs, one per angle, each framed on the whole visible model. Null when there is nothing to see. */
-export function renderViews(angles: ViewAngle[], size = 512): string[] | null {
+interface ViewOptions {
+	size?: number
+	/** Nodes to frame instead of the whole visible model */
+	focus?: any[]
+	margin?: number
+}
+/** Base64 PNGs, one per angle. Null when there is nothing to see. */
+export function renderViews(angles: ViewAngle[], { size = 512, focus, margin = MARGIN }: ViewOptions = {}): string[] | null {
 	Canvas.scene.updateMatrixWorld(true);
 	const box = new THREE.Box3();
-	for (const element of Outliner.elements as any[]) {
+	for (const element of (focus ?? Outliner.elements) as any[]) {
 		if (element.visibility !== false && element.mesh?.geometry && element.mesh.visible) box.expandByObject(element.mesh);
 	}
 	if (box.isEmpty()) return null;
@@ -48,7 +54,7 @@ export function renderViews(angles: ViewAngle[], size = 512): string[] | null {
 				const half = Math.max(...corners.map(corner => {
 					const p = corner.clone().applyMatrix4(inverse);
 					return Math.max(Math.abs(p.x), Math.abs(p.y));
-				})) * MARGIN;
+				})) * margin;
 				camera.left = camera.bottom = -half;
 				camera.right = camera.top = half;
 				camera.updateProjectionMatrix();

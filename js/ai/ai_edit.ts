@@ -15,6 +15,7 @@ function aspects(): any {
 		uv_mode: true,
 		// @ts-ignore Blockbench's Animation, not the DOM one
 		animations: window.Animation.all.slice(),
+		...(Format.display_mode ? { display_slots: DisplayMode.slots } : {}),
 		// Upstream would otherwise also edit the symmetric part, even outside the selection
 		mirror_modeling: false,
 	};

@@ -1,15 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchApp, newProject } from './harness.mjs';
+import { launchApp, makeParts, newProject, repaint, runTool } from './harness.mjs';
 
 let lab, page;
 before(async () => { lab = await launchApp(); page = lab.page; });
 after(async () => { assert.deepEqual(lab.errors, []); await lab.close(); });
 
-const run = (name, input, target = null) => page.evaluate(async ([name, input, target]) => {
-	Lab.AiEdit.start('Claude');
-	try { const r = await Lab.runTool(name, input, target); return { error: !!r.isError, text: r.content[0].text, ids: r.isError ? null : JSON.parse(r.content[0].text).ids }; } finally { Lab.AiEdit.end(); }
-}, [name, input, target]);
+const run = (name, input) => runTool(page, name, input);
+const make = spec => makeParts(page, spec);
 /** Colour really displayed on each face, read from the 3D geometry UVs and the texture pixels. */
 const shown = name => page.evaluate(name => {
 	const cube = Cube.all.find(c => c.name == name), uv = cube.mesh.geometry.attributes.uv, out = {};
@@ -29,11 +27,11 @@ for (const format of ['java_block', 'modded_entity', 'bedrock', 'free']) {
 		await newProject(page, format);
 		const cubes = Array.from({ length: 60 }, (_, i) => ({ key: 'k' + i, name: 'c' + i, from: [0, i % 16, 0], to: [1 + i % 7, i % 16 + 1 + i % 3, 1 + i % 5], color: '#' + (0x102030 + i * 0x030507).toString(16).padStart(6, '0') }));
 		cubes.push({ key: 'die', name: 'die', from: [0, 0, 0], to: [2, 2, 2], color: '#ffffff', faces: { up: '#ff0000', north: '#0000ff' } });
-		const made = await run('create', { cubes });
+		const made = await make({ cubes });
 		assert.equal(made.error, false, made.text);
 		for (const i of [0, 13, 59]) assert.deepEqual(await shown('c' + i), all(cubes[i].color), 'c' + i);
 		assert.deepEqual(await shown('die'), { ...all('#ffffff'), up: '#ff0000', north: '#0000ff' });
-		const one = await run('set_color', { items: [{ id: made.ids.die, faces: { down: '#00ff00' } }] });
+		const one = await repaint(page, made.ids.die, '#00ff00', ['down']);
 		assert.equal(one.error, false, one.text);
 		assert.deepEqual(await shown('die'), { ...all('#ffffff'), up: '#ff0000', north: '#0000ff', down: '#00ff00' });
 		// growing a part must not make it show its neighbours' pixels
@@ -44,9 +42,9 @@ for (const format of ['java_block', 'modded_entity', 'bedrock', 'free']) {
 	});
 	test(`${format}: recolouring a copy leaves the original alone`, async () => {
 		await newProject(page, format);
-		const { ids } = await run('create', { cubes: [{ key: 'a', name: 'a', from: [0, 0, 0], to: [2, 2, 2], color: '#112233' }] });
+		const { ids } = await make({ cubes: [{ key: 'a', name: 'a', from: [0, 0, 0], to: [2, 2, 2], color: '#112233' }] });
 		const copy = await run('duplicate', { ids: [ids.a], offset: [4, 0, 0], name: 'b' });
-		await run('set_color', { items: [{ id: copy.ids[ids.a], faces: { up: '#ff0000' } }] });
+		await repaint(page, copy.data.ids[ids.a.slice(0, 8)], '#ff0000', ['up']);
 		assert.deepEqual(await shown('a'), all('#112233'));
 		assert.deepEqual(await shown('b'), { ...all('#112233'), up: '#ff0000' });
 	});
@@ -54,7 +52,7 @@ for (const format of ['java_block', 'modded_entity', 'bedrock', 'free']) {
 
 test('a Java export has no missing texture', async () => {
 	await newProject(page, 'java_block', '26.3');
-	await run('create', { cubes: [{ name: 'a', from: [0, 0, 0], to: [2, 2, 2], color: '#112233' }, { name: 'plain', from: [4, 0, 0], to: [6, 2, 2] }] });
+	await make({ cubes: [{ name: 'a', from: [0, 0, 0], to: [2, 2, 2], color: '#112233' }, { name: 'plain', from: [4, 0, 0], to: [6, 2, 2] }] });
 	const json = await page.evaluate(() => Codecs.java_block.compile());
 	assert.doesNotMatch(json, /#missing/);
 	assert.match(json, /"textures"/);
@@ -72,7 +70,7 @@ for (const format of ['modded_entity', 'java_block']) {
 			const cube = new Cube({ name: 'hand', from: [0, 0, 0], to: [2, 2, 2] }).init(); cube.applyTexture(tex, true); Canvas.updateAll();
 		});
 		const before = await shown('hand');
-		const made = await run('create', { cubes: [{ name: 'new', from: [4, 0, 0], to: [9, 5, 5], color: '#abcdef' }] });
+		const made = await make({ cubes: [{ name: 'new', from: [4, 0, 0], to: [9, 5, 5], color: '#abcdef' }] });
 		assert.equal(made.error, false, made.text);
 		assert.deepEqual(await shown('hand'), before);
 		assert.deepEqual(await shown('new'), all('#abcdef'));
@@ -96,7 +94,7 @@ test('a texture with layers keeps them, colours go to their own layer', async ()
 		tex.activateLayers(false);
 		new Cube({ name: 'hand', from: [0, 0, 0], to: [2, 2, 2] }).init(); Canvas.updateAll();
 	});
-	const made = await run('create', { cubes: [{ name: 'new', from: [4, 0, 0], to: [6, 2, 2], color: '#abcdef' }] });
+	const made = await make({ cubes: [{ name: 'new', from: [4, 0, 0], to: [6, 2, 2], color: '#abcdef' }] });
 	assert.equal(made.error, false, made.text);
 	assert.deepEqual(await shown('hand'), all('#336699'));
 	assert.deepEqual(await shown('new'), all('#abcdef'));
@@ -107,7 +105,7 @@ test('300 parts in one texture stay fast', async () => {
 	await newProject(page, 'java_block', '26.3');
 	const cubes = Array.from({ length: 300 }, (_, i) => ({ name: 'c' + i, from: [i % 16, 0, 0], to: [i % 16 + 4, 6, 5], color: '#445566' }));
 	const start = Date.now();
-	const made = await run('create', { cubes });
+	const made = await make({ cubes });
 	assert.equal(made.error, false, made.text);
 	assert.ok(Date.now() - start < 5000, `${Date.now() - start} ms`);
 });
