@@ -19,6 +19,7 @@ x goes right, y goes down, in whole pixels from 0, 0 at the top left.
 tooltip({border:9, frame_border:10, stretch:false, frame_stretch:true, size:[100,100], text:'&6Name\\n&7Line'}, (back, frame) => {...})   the values shown are the defaults. text is what the preview shows, with & colour codes (0-9 a-f, &l bold, &o italic): give the item a fitting name and two to four lines, in the user's language
 gui(layout, {title, text_color:'#404040'}, p => {...})   layouts: chest_1 to chest_6 (rows), dispenser, hopper, crafting, furnace, anvil, or 'free' with {size:[w,h], slots:[[x,y],[x,y,26,'result']], player:true}. p.slots lists every slot {x, y, size, role} with role slot, input, fuel, result or player; x,y is the corner of the 16 x 16 item. player: the inventory at the bottom
 edit('background' | 'frame' | 'gui', p => {...})   paints over the picture that is there
+edit('sheet', p => {...})   the whole picture of the GUI, 256 x 256: beside the window, mods keep parts they show on top, such as a filled arrow or flame. Only when asked
 text('...')   changes only the text of the preview
 
 On back, frame and p, with .w and .h:

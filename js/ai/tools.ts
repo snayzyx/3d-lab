@@ -39,6 +39,7 @@ export const TOOLS: ToolDef[] = [
 			fix: { ...list(object({ old: { type: 'string' }, new: { type: 'string' } }, ['old', 'new'])), minItems: 0, description: 'Instead of script: runs your last script of this message again with these replacements. `old` is an exact piece of it that occurs once. For a script that failed, or one that only animates or paints. [] runs it as it was.' },
 			format: { type: 'string', enum: ['java_block', 'free', 'bedrock', 'modded_entity'], description: 'Only while the state says that no format is chosen' },
 			version: { type: 'string' },
+			name: { type: 'string', description: 'With the first build of a model without a name: what the user would call it, in their language' },
 		}),
 	},
 	{

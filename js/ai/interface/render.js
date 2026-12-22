@@ -91,8 +91,8 @@ export function tooltipSize(text) {
 }
 export function renderTooltip({ background, frame, info }) {
 	const { w, h } = tooltipSize(info.text), to = picture(w, h);
-	draw(to, nineSlice(background, info.background, w, h));
-	draw(to, nineSlice(frame, info.frame, w, h));
+	if (background) draw(to, nineSlice(background, info.background, w, h));
+	if (frame) draw(to, nineSlice(frame, info.frame, w, h));
 	readLines(info.text).forEach((runs, i) => drawRuns(to, runs, PADDING, PADDING + i * 10 + (i ? 2 : 0)));
 	return to;
 }

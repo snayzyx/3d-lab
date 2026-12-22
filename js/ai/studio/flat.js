@@ -15,7 +15,12 @@ const STEP = 56;
 class Sheet extends Pixels {
 	constructor(w, h, materials, from) {
 		super(w, h, { materials });
-		if (from) for (let y = 0; y < this.h; y++) this.data.set(from.data.subarray(y * from.w * 4, (y * from.w + this.w) * 4), y * this.w * 4);
+		if (from) this.lay(from);
+	}
+	/** Replaces the top left corner with another picture, or with what fits of it */
+	lay(from) {
+		const w = Math.min(this.w, from.w), h = Math.min(this.h, from.h);
+		for (let y = 0; y < h; y++) this.data.set(from.data.subarray(y * from.w * 4, (y * from.w + w) * 4), y * this.w * 4);
 	}
 	erase(x, y, w = 1, h = 1) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) super.erase(x + i, y + j); }
 	/** Lines around an area from the outside in. Each is a colour, or [top and left, bottom and right] */
@@ -62,6 +67,16 @@ export function createSheets(context = {}) {
 	const info = JSON.parse(JSON.stringify(context.info ?? {}));
 	const { mat, pix, paint } = createMaterials(materials, used);
 	let told = false;
+	/** The game reads windows from a square sheet. What lies beside the window belongs to the user, or to their mod. */
+	let whole = null, beside = context.sheets?.gui;
+	const naturalSide = ([w, h]) => Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(w, h))));
+	const windowSize = () => makeLayout(info.gui.layout, info.gui).size;
+	function wholeSheet() {
+		const side = naturalSide(windowSize()), from = whole ?? beside, w = Math.max(side, from?.w ?? 0), h = Math.max(side, from?.h ?? 0);
+		if (!whole || whole.w != w || whole.h != h) whole = new Sheet(w, h, materials, from);
+		if (sheets.gui) whole.lay(sheets.gui);
+		return whole;
+	}
 
 	const readBorder = (value, name) => {
 		if (!borders(value).every(n => Number.isInteger(n) && n >= 0 && n <= 200) || borders(value).length != 4) throw new Error(`${name} is a whole number of pixels, or [left, top, right, bottom].`);
@@ -90,6 +105,12 @@ export function createSheets(context = {}) {
 		const { title = info.gui?.title ?? '', text_color, size, slots, player } = options;
 		const made = makeLayout(layout, { size, slots, player });
 		if (text_color) ramp(text_color);
+		if (info.gui && (whole || beside)) {
+			const old = windowSize();
+			// Enlarged by hand, it was no longer a sheet of the game
+			if ((whole ?? beside).w > Math.max(naturalSide(old), naturalSide(made.size))) whole = beside = null;
+			else { wholeSheet().erase(0, 0, ...old); delete sheets.gui; }
+		}
 		info.gui = { layout, title: String(title).slice(0, 200), ...(text_color ? { text_color } : {}), ...(size ? { size } : {}), ...(slots ? { slots } : {}), ...(player === false ? { player } : {}) };
 		sheets.gui = new Sheet(...made.size, materials);
 		sheets.gui.slots = made.slots;
@@ -97,6 +118,14 @@ export function createSheets(context = {}) {
 	}
 	/** Paints over a picture that is already there */
 	function edit(name, fn) {
+		if (typeof fn != 'function') throw new Error("edit('background' | 'frame' | 'gui' | 'sheet', p => {...})");
+		if (name == 'sheet' && info.gui && (sheets.gui || beside)) {
+			const p = wholeSheet();
+			p.slots = makeLayout(info.gui.layout, info.gui).slots;
+			fn(p);
+			sheets.gui = new Sheet(...windowSize(), materials, p);
+			return;
+		}
 		const there = sheets[name] ?? (Object.hasOwn(context.sheets ?? {}, name) ? context.sheets[name] : null);
 		if (!['background', 'frame', 'gui'].includes(name) || !there) throw new Error(`There is no ${name} to edit. There is: ${Object.keys({ ...context.sheets, ...sheets }).join(', ') || 'nothing yet'}.`);
 		const layout = name == 'gui' && makeLayout(info.gui.layout, info.gui);
@@ -116,12 +145,7 @@ export function createSheets(context = {}) {
 		if (sheets.background || sheets.frame) checkTooltip(sheets, context.sheets ?? {}, info.tooltip, notes);
 		const out = {};
 		for (const name in sheets) {
-			let p = sheets[name];
-			if (name == 'gui') { // the game reads windows from a square sheet
-				const side = Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(p.w, p.h)))), whole = new Pixels(side, side);
-				for (let y = 0; y < p.h; y++) whole.data.set(p.data.subarray(y * p.w * 4, (y + 1) * p.w * 4), y * side * 4);
-				p = whole;
-			}
+			const p = name == 'gui' ? wholeSheet() : sheets[name];
 			out[name] = { w: p.w, h: p.h, data: p.data };
 		}
 		return { sheets: out, info, notes };
@@ -134,6 +158,7 @@ function checkTooltip(sheets, before, info, notes) {
 	const now = { ...before, ...sheets };
 	for (const name of ['background', 'frame']) {
 		const p = now[name];
+		if (!p) { notes.push(`There is no ${name} yet.`); continue; }
 		if (!p.data.some((n, i) => i % 4 == 3 && n)) { notes.push(`${NAMES[name]} is empty.`); continue; }
 		if (!sheets[name] || !info[name].stretch) continue;
 		const [left, top, right, bottom] = borders(info[name].border), get = (x, y) => p.data.subarray((y * p.w + x) * 4, (y * p.w + x) * 4 + 4);
@@ -147,6 +172,7 @@ function checkTooltip(sheets, before, info, notes) {
 	// Can the words be read on what lies behind them?
 	const p = now.background, sum = [0, 0, 0], light = ([r, g, b]) => [r, g, b].map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
 	let count = 0;
+	if (!p) return;
 	for (let y = p.h >> 2; y < p.h * 0.75; y++) for (let x = p.w >> 2; x < p.w * 0.75; x++) { const i = (y * p.w + x) * 4; if (p.data[i + 3] > 150) { for (let k = 0; k < 3; k++) sum[k] += p.data[i + k]; count++; } }
 	if (!count) return;
 	const behind = light(sum.map(n => n / count));

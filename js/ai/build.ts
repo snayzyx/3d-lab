@@ -5,7 +5,7 @@ import { chooseKind } from './kind.ts';
 import { display_presets } from '../display_mode/display_mode';
 import { applyPictures, fixedDensity, Leftovers, projectDetail, showsPicture, type Picture, type PictureJob } from './atlas.ts';
 import { checkRetime, describeLost, findAnimation as search, rememberMovement, retime, returnMovement, trimAnimations } from './movement.ts';
-import { toNodeName } from './names.ts';
+import { cleanName, toNodeName } from './names.ts';
 import { runInSandbox } from './studio/sandbox.ts';
 import type { Steps } from './visits.ts';
 import { adopt, checkCube, checkGroupRotation, defaultParent, findNode, guard, isCube, isGroup, modelCenter, refresh, shortId, ToolError, withContent, type Node } from './nodes.ts';
@@ -80,12 +80,12 @@ const context = () => ({
 	fixedDensity: fixedDensity(),
 });
 
-interface BuildInput { script?: string, fix?: { old: string, new: string }[], format?: string, version?: string }
+interface BuildInput { script?: string, fix?: { old: string, new: string }[], format?: string, version?: string, name?: string }
 /** The last script of the message in each project. Claude corrects it instead of writing it again. */
 const scripts = new WeakMap<ModelProject, BuildInput & { built: boolean }>();
 export const forgetScript = (project: ModelProject) => { scripts.delete(project); };
 
-function corrected({ fix, format, version }: BuildInput): BuildInput {
+function corrected({ fix, format, version, name }: BuildInput): BuildInput {
 	const last = scripts.get(Project as ModelProject);
 	if (!last) throw new ToolError('There is no script to correct in this message yet. Send script.');
 	if (last.built) throw new ToolError('That script already built its parts: they would be there twice. Send a new script with only what changes.');
@@ -95,7 +95,7 @@ function corrected({ fix, format, version }: BuildInput): BuildInput {
 		if (count != 1) throw new ToolError(`fix: ${JSON.stringify(old.slice(0, 80))} is ${count ? `there ${count} times` : 'not'} in the script. \`old\` must be there exactly once. The script is unchanged.`);
 		script = script.replace(old, () => text);
 	}
-	return { script, format: format ?? last.format, version: version ?? last.version };
+	return { script, format: format ?? last.format, version: version ?? last.version, name: name ?? last.name };
 }
 
 export function build(input: BuildInput, target: Target | null): Steps<any> {
@@ -119,7 +119,7 @@ export function* withScript(tool: string, input: BuildInput, run: (job: BuildInp
 	}
 }
 
-function* runScript({ script, format, version }: BuildInput, target: Target | null): Steps<any> {
+function* runScript({ script, format, version, name }: BuildInput, target: Target | null): Steps<any> {
 	chooseKind(format, version, script);
 	const room = Project.uuid;
 	let plan: any;
@@ -182,6 +182,7 @@ function* runScript({ script, format, version }: BuildInput, target: Target | nu
 	const result = AiEdit.mutate(() => {
 		const leftovers = removes.length ? new Leftovers(removes.flatMap(withContent).filter(isCube)) : null;
 		const lost = rememberMovement(removes.flatMap(withContent));
+		if (!Project.name && !(Project as any).geometry_name) Project.name = cleanName(name);
 		for (const node of removes) if (OutlinerNode.uuids[node.uuid]) (node as any).remove(false);
 
 		const made = new Map<string, Group>();

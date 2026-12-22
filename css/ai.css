@@ -530,3 +530,10 @@ body.ai-open #ai_chat_open > .icon {
 .lab_more { display: flex; flex-wrap: wrap; gap: 6px; }
 .lab_more button { flex: 1 1 auto; }
 .lab_interface .lab_export { background: var(--color-accent); color: var(--color-accent_text); }
+.lab_size span { flex: 1; }
+
+/* Guides over the drawing area */
+.lab_guides { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.lab_guides * { fill: none; stroke: #ffffff; stroke-width: 1px; stroke-opacity: 0.55; vector-effect: non-scaling-stroke; mix-blend-mode: difference; }
+.lab_guides .edge { stroke-dasharray: 6 4; }
+.lab_guides .text { stroke-dasharray: 2 3; }

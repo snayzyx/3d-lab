@@ -85,3 +85,7 @@ test('what the game would spoil is told', () => {
 	assert.match(notes((b, f) => { dark(b, f); f.disc(50, 9, 3, '#ff0000'); }), /frame.*stretch.*corners/s);
 	assert.match(notes((b, f) => { dark(b, f); b.rect(9, 9, 82, 82, '#a0a0a0'); }), /read/); assert.match(notes((b, f) => { f.rings(9, 9, 82, 82, ['#ffcc00']); b.erase(0, 0, 1, 1); }), /background is empty/);
 });
+test('slots that cannot exist are refused', () => {
+	for (const slot of [[40, 40, -90], [40, 40, 'x'], [40, 40, 18.5], [40, 40, 18, 'boss']]) assert.throws(() => makeLayout('free', { size: [200, 200], slots: [slot] }), /slot/i);
+	assert.equal(makeLayout('free', { size: [200, 200], slots: [[40, 40, 26, 'result']] }).slots[0].size, 26);
+});

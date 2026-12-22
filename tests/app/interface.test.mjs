@@ -99,6 +99,27 @@ test('asked from the start screen, the empty project gives way to the interface'
 	await page.waitForFunction(() => Format.id == 'lab_interface' && Texture.all.length == 2 && !Lab.Turn.anyBusy, null, { polling: 20 });
 	assert.equal(await page.evaluate(() => ModelProject.all.length), count + 1);
 });
+test('a chest shows its GUI without a mod, through its title', async () => {
+	await open({ type: 'gui', layout: 'chest_3' }); await ok(`gui('chest_3',{title:'Caisse "rubis"',text_color:'#ffdd77'},p=>{p.fill('#404858');p.slots.forEach(s=>p.slot(s,'#202428'));p.erase(170,0,6,p.h)})`);
+	const dir = path.join(lab.userData, 'coffre'); await fs.mkdir(dir); const write = (name = 'rubis') => page.evaluate(([dir, name]) => Lab.Interfaces.writePack(dir, { space: 'mon_serveur', name, item: 'stick' }), [dir, name]);
+	const { gui_command, command } = await write(); assert.equal(command, null); assert.ok(gui_command.length <= 256, 'fits in the chat of the game');
+	assert.match(gui_command, /^\/give @s barrel\[custom_name=\[.*font:"mon_serveur:rubis".*Caisse \\"rubis\\"/);
+	const { providers: [space, picture] } = JSON.parse(await fs.readFile(path.join(dir, 'assets/mon_serveur/font/rubis.json'), 'utf8'));
+	assert.deepEqual([picture.type, picture.file, picture.ascent, picture.height, picture.chars], ['bitmap', 'mon_serveur:font/rubis.png', 13, 168, ['\uE001']]);
+	// The game moves on by the width that is drawn, plus one. The title then starts where it would without the picture.
+	assert.equal(space.advances['\uE000'], -8); assert.equal(space.advances['\uE000'] + 171 + space.advances['\uE002'], 0);
+	const size = await fs.readFile(path.join(dir, 'assets/mon_serveur/textures/font/rubis.png')); assert.deepEqual([size.readUInt32BE(16), size.readUInt32BE(20)], [176, 168]);
+	await ok("gui('chest_6',{title:'Grand'},p=>p.fill('#404858'))"); assert.match((await write('grand')).gui_command, /^\/give @s chest\[.*\] 2$/);
+	await ok("gui('anvil',{title:'Enclume'},p=>p.fill('#404858'))"); assert.equal((await write('enclume')).gui_command, null);
+	await assert.rejects(fs.stat(path.join(dir, 'assets/mon_serveur/font/enclume.json')));
+});
+test('tabs are named after what is in them', async () => {
+	await open({}); assert.equal(await page.evaluate(() => Project.name), 'interface'); await ok(PLAIN); assert.equal(await page.evaluate(() => Project.name), 'Pioche (interface)');
+	await ok("text('&aAutre')"); assert.equal(await page.evaluate(() => Project.name), 'Pioche (interface)', 'a name stays');
+	await newProject(page, 'free'); const make = name => runTool(page, 'build', { name, script: "box('a',mat('m','#888'),[0,0,0],[2,2,2])" });
+	assert.equal((await make('  Dague/empoisonnée\n')).error, false); assert.equal(await page.evaluate(() => Project.name), 'Dague empoisonnée');
+	await make('Autre'); assert.equal(await page.evaluate(() => Project.name), 'Dague empoisonnée', 'the name of the user or of the first build stays');
+});
 test('a pack holds exactly what the preview shows', async () => {
 	await open({ type: 'tooltip' }); await ok(PLAIN); await ok("gui('hopper',{title:'Tri'},p=>{p.fill('#404858');p.slots.forEach(s=>p.slot(s,'#202428'))})");
 	const dir = path.join(lab.userData, 'pack'); await fs.mkdir(dir);

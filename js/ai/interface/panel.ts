@@ -3,7 +3,8 @@ import { itemPicture } from './draw.ts';
 import { makeLayout } from './layouts.js';
 import { askPack } from './pack.ts';
 import { addPlain, FORMAT, findSheet, getInfo, isInterface, readSheets, setInfo, SHEETS, type Info, type SheetName } from './project.ts';
-import { enlarge, renderGui, renderTooltip } from './render.js';
+import { isVisiting } from '../visits.ts';
+import { borders, enlarge, PADDING, renderGui, renderTooltip } from './render.js';
 
 let view: any = null;
 let waiting = false;
@@ -18,14 +19,45 @@ function followLoading(texture: Texture) {
 export function refreshPreview() {
 	if (waiting) return;
 	waiting = true;
-	requestAnimationFrame(() => { waiting = false; view?.draw(); });
+	requestAnimationFrame(() => { waiting = false; view?.draw(); drawGuides(); });
+}
+
+const GUIDES_KEY = 'lab_interface_guides';
+let guides_shown = localStorage.getItem(GUIDES_KEY) != 'false';
+const SVG = 'http://www.w3.org/2000/svg';
+/** Laid over the drawing area, never in the pictures: the slots of a window, or the corners of a tooltip and the place of its text */
+function drawGuides() {
+	document.querySelectorAll('.lab_guides').forEach(old => old.remove());
+	const frame = UVEditor.vue.$refs.frame as HTMLElement, texture = Texture.selected as any, sheet = texture?.lab_sheet as SheetName;
+	if (!guides_shown || !isInterface() || !frame || !sheet) return;
+	const svg = document.createElementNS(SVG, 'svg'), { width: w, height: h } = texture.canvas, info = getInfo();
+	const add = (kind: string, tag: string, values: Record<string, number>) => {
+		const shape = document.createElementNS(SVG, tag);
+		shape.setAttribute('class', kind);
+		for (const key in values) shape.setAttribute(key, String(values[key]));
+		svg.append(shape);
+	};
+	svg.setAttribute('class', 'lab_guides');
+	svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+	svg.setAttribute('preserveAspectRatio', 'none');
+	if (sheet == 'gui' && info.gui) {
+		const { size, slots } = makeLayout(info.gui.layout, info.gui);
+		add('window', 'rect', { x: 0, y: 0, width: size[0], height: size[1] });
+		for (const { x, y, size } of slots) add('slot', 'rect', { x: x - (size - 16) / 2, y: y - (size - 16) / 2, width: size, height: size });
+	} else if (sheet != 'gui' && info.tooltip) {
+		const [left, top, right, bottom] = borders(info.tooltip[sheet].border);
+		for (const x of [left, w - right]) add('edge', 'line', { x1: x, y1: 0, x2: x, y2: h });
+		for (const y of [top, h - bottom]) add('edge', 'line', { x1: 0, y1: y, x2: w, y2: y });
+		add('text', 'rect', { x: PADDING, y: PADDING, width: Math.max(0, w - PADDING * 2), height: Math.max(0, h - PADDING * 2) });
+	}
+	frame.append(svg);
 }
 
 const component = {
 	name: 'lab-interface-preview',
 	data: () => ({
 		sheets: [] as { id: SheetName, name: string }[], chosen: '' as SheetName | '',
-		text: '', title: '', size: '', bright: false, empty: true, has: { tooltip: false, gui: false },
+		text: '', title: '', size: '', bright: false, guides: guides_shown, empty: true, missing: '', has: { tooltip: false, gui: false },
 	}),
 	computed: {
 		kind(): 'tooltip' | 'gui' { return this.chosen == 'gui' || !this.has.tooltip ? 'gui' : 'tooltip'; },
@@ -42,8 +74,11 @@ const component = {
 			const info: Info = getInfo(), found = readSheets();
 			Texture.all.forEach(followLoading);
 			this.sheets = (Object.keys(SHEETS) as SheetName[]).filter(id => found[id]).map(id => ({ id, name: SHEETS[id].name }));
+			// After opening a file nothing is selected, and the drawing area would be empty
+			if (!Texture.selected && !isVisiting()) (findSheet('frame') ?? findSheet('gui') ?? findSheet('background'))?.select();
 			this.chosen = (Texture.selected as any)?.lab_sheet || this.sheets[0]?.id || '';
-			this.has = { tooltip: !!(info.tooltip && found.background && found.frame), gui: !!(info.gui && found.gui) };
+			this.has = { tooltip: !!(info.tooltip && (found.background || found.frame)), gui: !!(info.gui && found.gui) };
+			this.missing = !this.has.tooltip ? 'Ajouter un tooltip' : !found.background ? 'Ajouter le fond' : !found.frame ? 'Ajouter le cadre' : '';
 			if (document.activeElement != this.$refs.text) this.text = info.tooltip?.text ?? '';
 			if (document.activeElement != this.$refs.title) this.title = info.gui?.title ?? '';
 			this.empty = !this.has.tooltip && !this.has.gui;
@@ -54,7 +89,7 @@ const component = {
 			const fit = (width: number) => {
 				const ratio = Math.min(4, room / width);
 				css = ratio >= 2 ? Math.floor(ratio) : ratio;
-				return ratio >= 2 ? css : 4;
+				return ratio >= 2 ? css : Math.max(1, Math.ceil(ratio * 2));
 			};
 			let shown, scale = 1;
 			if (this.kind == 'gui') {
@@ -74,6 +109,11 @@ const component = {
 			canvas.style.imageRendering = css == scale ? 'pixelated' : 'auto';
 			canvas.getContext('2d').putImageData(new ImageData(shown.data as any, shown.w, shown.h), 0, 0);
 		},
+		toggleGuides() {
+			this.guides = guides_shown = !guides_shown;
+			localStorage.setItem(GUIDES_KEY, String(guides_shown));
+			refreshPreview();
+		},
 		choose(id: SheetName) { findSheet(id)?.select(); refreshPreview(); },
 		change(edit: (info: Info) => void) {
 			const info = JSON.parse(JSON.stringify(getInfo()));
@@ -90,19 +130,21 @@ const component = {
 		keepText() { this.change((info: Info) => { if (info.tooltip) info.tooltip.text = this.text.slice(0, 2000); }); },
 		keepTitle() { this.change((info: Info) => { if (info.gui) info.gui.title = this.title.slice(0, 200); }); },
 		add(type: 'tooltip' | 'gui') {
-			const make = (layout?: string) => {
-				const textures: any[] = [];
-				Undo.initEdit({ textures, bitmap: true, lab: true } as any);
-				addPlain({ type, layout });
-				textures.push(...Texture.all.filter((t: any) => type == 'gui' ? t.lab_sheet == 'gui' : ['background', 'frame'].includes(t.lab_sheet)));
-				Undo.finishEdit(type == 'gui' ? 'Ajouter une GUI' : 'Ajouter un tooltip', { textures, bitmap: true, lab: true } as any);
-				UVEditor.vue.centerView();
-				refreshPreview();
-			};
-			make();
+			// Those made here are listed once they are there
+			const mine = () => (Texture.all as any[]).filter(t => type == 'gui' ? t.lab_sheet == 'gui' : ['background', 'frame'].includes(t.lab_sheet));
+			const textures = mine();
+			Undo.initEdit({ textures, bitmap: true, lab: true } as any);
+			addPlain({ type });
+			Undo.finishEdit(type == 'gui' ? 'Ajouter une GUI' : 'Ajouter un tooltip', { textures: mine(), bitmap: true, lab: true } as any);
+			UVEditor.vue.centerView();
+			refreshPreview();
 		},
 		askPack,
-		stopKeys(event: KeyboardEvent) { if (!(event.ctrlKey && event.key.toLowerCase() == 's')) event.stopPropagation(); },
+		stopKeys(event: KeyboardEvent) {
+			if (!(event.ctrlKey && event.key.toLowerCase() == 's')) return event.stopPropagation();
+			// The file gets what is in the field, which is otherwise kept when leaving it
+			if (event.target == this.$refs.text) this.keepText(); else this.keepTitle();
+		},
 	},
 	template: `
 		<div class="lab_interface" data-lab="preview">
@@ -113,7 +155,7 @@ const component = {
 				<canvas v-show="!empty" ref="canvas"></canvas>
 				<p v-if="empty">Décris à Claude le tooltip ou la GUI que tu veux, ou pars d'une base simple.</p>
 			</div>
-			<div class="lab_size" v-if="!empty"><span>{{ size }} pixels dans le jeu</span><button type="button" class="lab_light" :title="bright ? 'Fond sombre' : 'Fond clair'" @click="bright = !bright"><i class="material-icons">{{ bright ? 'dark_mode' : 'light_mode' }}</i></button></div>
+			<div class="lab_size" v-if="!empty"><span>{{ size }} pixels dans le jeu</span><button type="button" class="lab_light" data-lab="guides" :aria-pressed="String(guides)" :title="guides ? 'Cacher les repères' : 'Montrer les repères'" @click="toggleGuides"><i class="material-icons">{{ guides ? 'grid_on' : 'grid_off' }}</i></button><button type="button" class="lab_light" :title="bright ? 'Fond sombre' : 'Fond clair'" @click="bright = !bright"><i class="material-icons">{{ bright ? 'dark_mode' : 'light_mode' }}</i></button></div>
 			<label v-show="!empty && kind == 'tooltip'">Texte de l'aperçu
 				<textarea ref="text" rows="5" spellcheck="false" v-model="text" @input="type" @change="keepText" @keydown="stopKeys"></textarea>
 				<small>Couleurs : &amp;6 or, &amp;b turquoise, &amp;7 gris, &amp;c rouge, &amp;l gras…</small>
@@ -122,7 +164,7 @@ const component = {
 				<input ref="title" type="text" spellcheck="false" v-model="title" @change="keepTitle" @keydown="stopKeys">
 			</label>
 			<div class="lab_more">
-				<button type="button" v-if="!has.tooltip" data-lab="add-tooltip" @click="add('tooltip')">Ajouter un tooltip</button>
+				<button type="button" v-if="missing" data-lab="add-tooltip" @click="add('tooltip')">{{ missing }}</button>
 				<button type="button" v-if="!has.gui" data-lab="add-gui" @click="add('gui')">Ajouter une GUI</button>
 				<button type="button" v-if="!empty" class="lab_export" data-lab="export" @click="askPack">Exporter le pack</button>
 			</div>

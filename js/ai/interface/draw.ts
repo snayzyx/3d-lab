@@ -4,9 +4,9 @@ import { withScript } from '../build.ts';
 import { ToolError } from '../nodes.ts';
 import { runInSandbox } from '../studio/sandbox.ts';
 import type { Area, Target, ToolDef, ToolResult } from '../types.ts';
-import type { Steps } from '../visits.ts';
+import { touchedSince, type Steps } from '../visits.ts';
 import { makeLayout } from './layouts.js';
-import { checkInfo, findSheet, getInfo, readSheets, setInfo, SHEETS, writeSheets, type Sheet, type SheetName } from './project.ts';
+import { checkInfo, findSheet, getInfo, nameAfterContent, readSheets, setInfo, SHEETS, writeSheets, type Sheet, type SheetName } from './project.ts';
 import { draw as put, enlarge, picture, renderGui, renderTooltip, tooltipSize } from './render.js';
 
 const MAX_TRIES = 3;
@@ -32,17 +32,27 @@ export const FLAT_TOOLS: ToolDef[] = [
 	},
 ];
 
+/** Where there is anything outside the window: left, top, right, bottom */
+function besideWindow({ w, h, data }: Sheet, [width, height]: number[]): number[] | null {
+	let found: number[] | null = null;
+	for (let y = 0; y < h; y++) for (let x = y < height ? width : 0; x < w; x++) if (data[(y * w + x) * 4 + 3]) found = found ? [Math.min(found[0], x), found[1], Math.max(found[2], x), y] : [x, y, x, y];
+	return found;
+}
 const describeBorder = ({ border, stretch }: any) => `border ${JSON.stringify(border)}, ${stretch ? 'stretched' : 'repeated'} in between`;
 function describe(target: Target | null): string {
 	const { item, tooltip, gui } = getInfo(), sheets = readSheets();
 	const lines = ['Interface for Minecraft Java.'];
 	if (item) lines.push(`It goes with the item "${item.name}"${item.colors?.length ? `, whose main colours are ${item.colors.join(' ')}` : ''}.`);
-	lines.push(tooltip && sheets.frame && sheets.background
-		? `Tooltip: background ${sheets.background.w} x ${sheets.background.h}, ${describeBorder(tooltip.background)}; frame ${sheets.frame.w} x ${sheets.frame.h}, ${describeBorder(tooltip.frame)}. Text: ${JSON.stringify(tooltip.text)}`
+	const part = (name: 'background' | 'frame') => sheets[name] ? `${name} ${sheets[name].w} x ${sheets[name].h}, ${describeBorder(tooltip[name])}` : `no ${name}, it was deleted or its file is missing`;
+	lines.push(tooltip && (sheets.frame || sheets.background)
+		? `Tooltip: ${sheets.background ? `${part('background')}; ${part('frame')}` : `${part('frame')}; ${part('background')}`}. Text: ${JSON.stringify(tooltip.text)}`
 		: 'Tooltip: none yet.');
 	if (gui && sheets.gui) {
 		const { size, slots } = makeLayout(gui.layout, gui);
 		lines.push(`GUI: ${gui.layout}, ${size.join(' x ')}, title ${JSON.stringify(gui.title)}${gui.layout == 'free' ? `, slots ${JSON.stringify(slots.filter(slot => slot.role != 'player').map(slot => [slot.x, slot.y, slot.size, slot.role]))}` : ''}`);
+		const beside = besideWindow(sheets.gui, size);
+		if (beside) lines.push(`Beside the window, in the same picture of ${sheets.gui.w} x ${sheets.gui.h}, something is drawn at x ${beside[0]} to ${beside[2]}, y ${beside[1]} to ${beside[3]}. edit('sheet', p => ...) reaches it.`);
+		if (target?.area?.sheet == 'gui' && target.area.boxes.some(([x, y, w, h]) => x + w > size[0] || y + h > size[1])) lines.push("The selected area lies beside the window: draw there with edit('sheet', p => ...).");
 	} else lines.push('GUI: none yet.');
 	const materials = Object.entries((Project as any).lab_materials ?? {}).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
 	if (materials) lines.push(`Materials of the item, ready to use: ${materials}`);
@@ -58,29 +68,43 @@ function keepOutside(now: Sheet, made: Sheet, { boxes }: Area): Sheet {
 	return { ...now, data };
 }
 
+/** What a script relies on besides the pixels and the words */
+const shapeOf = (sheets: Partial<Record<SheetName, Sheet>>, { tooltip, gui }: any) => JSON.stringify([Object.entries(sheets).map(([name, { w, h }]) => [name, w, h]), tooltip && { ...tooltip, text: '' }, gui && { ...gui, title: '' }]);
+
+/** What the user painted while the script ran stays on top of what it drew */
+function withStrokes(before: Sheet | undefined, now: Sheet | undefined, made: Sheet): Sheet {
+	if (!before || !now || [before, now].some(({ w, h }) => w != made.w || h != made.h)) return made;
+	const [a, b, c] = [before, now, made].map(({ data }) => new Uint32Array(data.buffer, data.byteOffset, data.length / 4)), out = new Uint32Array(c);
+	for (let i = 0; i < out.length; i++) if (a[i] != b[i]) out[i] = b[i];
+	return { ...made, data: new Uint8ClampedArray(out.buffer) };
+}
+
 function* runScript({ script }: { script?: string }, target: Target | null): Steps<any> {
 	const room = Project.uuid;
-	let plan: any;
-	for (let tries = 0, seen = null; !seen || (AiEdit.doneSince(seen) && tries < MAX_TRIES); tries++) {
-		seen = AiEdit.mark();
-		const input = { script, context: { info: JSON.parse(JSON.stringify({ tooltip: getInfo().tooltip, gui: getInfo().gui })), sheets: readSheets(), materials: JSON.parse(JSON.stringify((Project as any).lab_materials ?? {})) } };
-		plan = yield () => runInSandbox(room, 'draw', input).catch(error => { throw new ToolError(error.message); });
+	let plan: any, before: any;
+	for (let tries = 0; !before || shapeOf(before.sheets, before.info) != shapeOf(readSheets(), getInfo()); tries++) {
+		if (tries == MAX_TRIES) throw new ToolError('The user is changing the size or the kind of these pictures right now. Nothing was drawn. Call get_project and try again.');
+		before = { info: JSON.parse(JSON.stringify({ tooltip: getInfo().tooltip, gui: getInfo().gui })), sheets: readSheets(), materials: JSON.parse(JSON.stringify((Project as any).lab_materials ?? {})) };
+		plan = yield () => runInSandbox(room, 'draw', { script, context: before }).catch(error => { throw new ToolError(error.message); });
 	}
 	if (!AiEdit.active) throw new ToolError('This request is over.');
 	// The worker is not trusted: what it answers is checked like any other input
 	let info = { ...checkInfo(plan.info), item: getInfo().item };
+	const typed = getInfo(), now = readSheets();
+	if (info.tooltip && typed.tooltip && typed.tooltip.text != before.info.tooltip?.text) info.tooltip.text = typed.tooltip.text;
+	if (info.gui && typed.gui && typed.gui.title != before.info.gui?.title) info.gui.title = typed.gui.title;
 	const sheets: Partial<Record<SheetName, Sheet>> = {};
 	for (const name in plan.sheets) {
 		const { w, h, data } = plan.sheets[name];
 		if (!Object.hasOwn(SHEETS, name) || ![w, h].every(n => Number.isInteger(n) && n > 0 && n <= MAX_SIDE) || !(data instanceof Uint8ClampedArray) || data.length != w * h * 4) throw new ToolError('This picture cannot be used.');
-		sheets[name as SheetName] = { w, h, data };
+		sheets[name as SheetName] = withStrokes(before.sheets[name], now[name as SheetName], { w, h, data });
 	}
 	const { area } = target ?? {};
 	if (area) {
-		const other = Object.keys(sheets).find(name => name != area.sheet && !same(sheets[name as SheetName], readSheets()[name as SheetName]));
+		const other = Object.keys(sheets).find(name => name != area.sheet && !same(sheets[name as SheetName], now[name as SheetName]));
 		if (other) throw new ToolError(`The user selected an area of the ${area.sheet}: the ${other} stays as it is.`);
 		if (!sheets[area.sheet]) throw new ToolError(`The user selected an area of the ${area.sheet}: draw there.`);
-		const kept = keepOutside(readSheets()[area.sheet], sheets[area.sheet], area);
+		const kept = keepOutside(now[area.sheet], sheets[area.sheet], area);
 		for (const name in sheets) delete sheets[name as SheetName];
 		sheets[area.sheet] = kept;
 		info = getInfo() as any;
@@ -89,9 +113,11 @@ function* runScript({ script }: { script?: string }, target: Target | null): Ste
 		const chosen = (Texture.selected as any)?.lab_sheet;
 		writeSheets(sheets);
 		setInfo(info);
+		nameAfterContent();
 		(Project as any).lab_materials = { ...(Project as any).lab_materials, ...plan.materials };
 		const [first] = Object.keys(sheets) as SheetName[];
-		if (first && (!chosen || (chosen == 'gui') != (first == 'gui'))) findSheet(first == 'gui' ? 'gui' : 'frame')?.select();
+		// Not under the brush of the user
+		if (first && (!Texture.selected || ((chosen == 'gui') != (first == 'gui') && !touchedSince(AiEdit.since)))) findSheet(first == 'gui' ? 'gui' : 'frame')?.select();
 	});
 	const tooltip = (sheets.background || sheets.frame) && info.tooltip ? tooltipSize(info.tooltip.text) : null;
 	return {
@@ -144,7 +170,7 @@ export function itemPicture(source: string | undefined, ready?: () => void): She
 function look(): ToolResult {
 	const { tooltip, gui, item } = getInfo(), sheets = readSheets(), content: ToolResult['content'] = [];
 	const add = (text: string, p: Sheet) => content.push({ type: 'text', text }, { type: 'image', data: toPng(p), mimeType: 'image/png' });
-	if (tooltip && sheets.frame && sheets.background) add('The tooltip with its text, and below with its first line only:', showTooltip(sheets, tooltip));
+	if (tooltip && (sheets.frame || sheets.background)) add('The tooltip with its text, and below with its first line only:', showTooltip(sheets, tooltip));
 	if (gui && sheets.gui) {
 		const scale = makeLayout(gui.layout, gui).size[0] > 300 ? 2 : 3, p = renderGui({ sheet: sheets.gui, info: gui, item: itemPicture(item?.picture), scale });
 		add('The window:', onBackdrop([{ p, x: 12, y: 12 }], p.w + 24, p.h + 24));

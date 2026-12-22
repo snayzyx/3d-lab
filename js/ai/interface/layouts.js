@@ -2,6 +2,7 @@
 const grid = (x, y, columns, rows, role = 'slot') => Array.from({ length: columns * rows }, (_, i) => [x + i % columns * 18, y + Math.floor(i / columns) * 18, 18, role]);
 
 const chest = rows => ({ name: `Coffre, ${rows} rangée${rows > 1 ? 's' : ''}`, size: [176, 114 + rows * 18], slots: grid(8, 18, 9, rows), inventory: 31 + rows * 18 });
+const ROLES = ['slot', 'input', 'fuel', 'result'];
 export const LAYOUTS = {
 	chest_1: chest(1), chest_2: chest(2), chest_3: chest(3), chest_4: chest(4), chest_5: chest(5), chest_6: chest(6),
 	dispenser: { name: 'Distributeur', size: [176, 166], slots: grid(62, 17, 3, 3), center: true },
@@ -25,6 +26,9 @@ export function makeLayout(id, { size, slots, player = true } = {}) {
 	const top = player ? known.inventory ?? h - 82 : null, left = Math.round((w - 160) / 2);
 	const own = (slots ?? known.slots).map(slot => {
 		if (!Array.isArray(slot) || !Number.isInteger(slot[0]) || !Number.isInteger(slot[1])) throw new Error('A slot is [x, y], [x, y, size] or [x, y, size, role], in whole pixels.');
+		const [, , size = 18, role = 'slot'] = slot;
+		if (!Number.isInteger(size) || size < 16 || size > 64) throw new Error('The size of a slot is a whole number from 16 to 64. Usual: 18, or 26 for a result.');
+		if (!ROLES.includes(role)) throw new Error(`The role of a slot is one of ${ROLES.join(', ')}.`);
 		return [slot[0], slot[1], slot[2] ?? 18, slot[3] ?? 'slot'];
 	});
 	const all = [...own, ...(player ? [...grid(left, top, 9, 3, 'player'), ...grid(left, top + 58, 9, 1, 'player')] : [])].map(([x, y, size, role]) => ({ x, y, size, role }));

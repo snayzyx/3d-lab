@@ -1,7 +1,9 @@
 /** The project behind the "Interface" tab: its pictures, what the game needs to know about them, and the item they go with. */
 import { renderIcon } from '../look.ts';
+import { cleanName } from '../names.ts';
 import { createSheets } from '../studio/flat.js';
 import { LAYOUTS, makeLayout } from './layouts.js';
+import { readLines } from './render.js';
 
 export const FORMAT = 'lab_interface';
 export type SheetName = 'background' | 'frame' | 'gui';
@@ -28,7 +30,8 @@ export function readSheets(): Partial<Record<SheetName, Sheet>> {
 	const found: Partial<Record<SheetName, Sheet>> = {};
 	for (const name in SHEETS) {
 		const texture = findSheet(name as SheetName);
-		if (!texture?.width || !texture.height || !texture.canvas?.width) continue;
+		// With `error`, the file is gone and the picture is only a stand-in
+		if (!texture?.width || texture.error || !texture.height || !texture.canvas?.width) continue;
 		const { width, height } = texture.canvas;
 		found[name as SheetName] = { w: width, h: height, data: texture.ctx.getImageData(0, 0, width, height).data };
 	}
@@ -43,8 +46,8 @@ export function writeSheets(sheets: Partial<Record<SheetName, Sheet>>) {
 		if (made) texture = new Texture({ name: SHEETS[name].name, lab_sheet: name } as any);
 		// One made here lives in the project, not in a file of its own
 		(texture as any).internal = true;
-		const layer = texture.layers_enabled ? texture.getActiveLayer?.() ?? texture.layers[0] : null;
-		if (layer && texture.width == w && texture.height == h) writeLayers(texture, layer, data);
+		(texture as any).error = 0;
+		if (texture.layers_enabled && texture.layers.length && texture.width == w && texture.height == h) writeLayers(texture, data);
 		else {
 			if (texture.layers_enabled) { texture.layers_enabled = false; texture.layers.empty(); }
 			texture.canvas.width = texture.width = w;
@@ -61,16 +64,49 @@ export function writeSheets(sheets: Partial<Record<SheetName, Sheet>>) {
 	const order = Object.keys(SHEETS);
 	Texture.all.sort((a: any, b: any) => order.indexOf(a.lab_sheet) - order.indexOf(b.lab_sheet));
 }
-/** With layers, the change goes to the active one, and only where the result differs */
-function writeLayers(texture: Texture, layer: any, data: Uint8ClampedArray) {
-	const now = texture.ctx.getImageData(0, 0, texture.width, texture.height), [ox, oy] = layer.offset;
-	const own = layer.ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
-	for (let y = 0; y < own.height; y++) for (let x = 0; x < own.width; x++) {
-		const a = ((y + oy) * texture.width + x + ox) * 4;
-		if (x + ox < 0 || y + oy < 0 || x + ox >= texture.width || y + oy >= texture.height) continue;
-		if ([0, 1, 2, 3].some(k => now.data[a + k] != data[a + k])) for (let k = 0; k < 4; k++) own.data[(y * own.width + x) * 4 + k] = data[a + k];
+const OWN_LAYER = 'Claude';
+/**
+ * With layers, a change goes to the active one. Where that does not show, because something covers it, it goes to a
+ * layer on top, so that the layers of the user stay as they are.
+ */
+function writeLayers(texture: Texture, wanted: Uint8ClampedArray) {
+	const { width: w, height: h } = texture, layers = texture.layers as any[];
+	const read = () => texture.ctx.getImageData(0, 0, w, h).data;
+	const off = (a: Uint8ClampedArray, i: number, by: number) => [0, 1, 2, 3].some(k => Math.abs(a[i + k] - wanted[i + k]) > by) && (a[i + 3] > 0 || wanted[i + 3] > 0);
+	const before = read(), changed: number[] = [];
+	for (let i = 0; i < wanted.length; i += 4) if (off(before, i, 0)) changed.push(i);
+	if (!changed.length) return;
+
+	/** Runs `change` on the pixels of a layer; it gets where each one is in there */
+	const paint = (layer: any, list: number[], change: (data: Uint8ClampedArray, at: number, i: number) => void) => {
+		const { width, height } = layer.canvas, own = layer.ctx.getImageData(0, 0, width, height);
+		for (const i of list) {
+			const x = (i >> 2) % w - layer.offset[0], y = Math.floor((i >> 2) / w) - layer.offset[1];
+			if (x >= 0 && y >= 0 && x < width && y < height) change(own.data, (y * width + x) * 4, i);
+		}
+		layer.ctx.putImageData(own, 0, 0);
+	};
+	const color = (data: Uint8ClampedArray, at: number, i: number) => { for (let k = 0; k < 4; k++) data[at + k] = wanted[i + k]; };
+	const solid = (layer: any) => layer.type == 'pixel_layer' && !layer.in_limbo;
+	const active = [texture.getActiveLayer(), ...layers].find(solid);
+	const kept = active?.ctx.getImageData(0, 0, active.canvas.width, active.canvas.height);
+	if (active) paint(active, changed, color);
+	texture.updateLayerChanges(false);
+
+	const seen = read(), hidden = changed.filter(i => off(seen, i, 2));
+	if (hidden.length) {
+		let top = layers.at(-1);
+		if (!(solid(top) && top.name == OWN_LAYER && top != active && top.canvas.width == w && top.canvas.height == h)) {
+			top = new TextureLayer({ name: OWN_LAYER } as any, texture);
+			top.setSize(w, h);
+			layers.push(top);
+		}
+		if (kept) paint(active, hidden, (data, at) => { for (let k = 0; k < 4; k++) data[at + k] = kept.data[at + k]; });
+		// What must be see-through cannot be covered
+		const open = hidden.filter(i => wanted[i + 3] < 255);
+		if (open.length) for (const layer of layers) if (layer.type == 'pixel_layer') paint(layer, open, (data, at) => { data[at + 3] = 0; });
+		paint(top, hidden, color);
 	}
-	layer.ctx.putImageData(own, 0, 0);
 	texture.updateLayerChanges(true);
 }
 
@@ -138,16 +174,30 @@ function drawPlain({ type, layout = 'chest_3' }: Options, item: Info['item']) {
 }
 /** Adds a tooltip or a window to the open interface */
 export function addPlain(options: Options) {
-	const { sheets, info } = drawPlain(options, getInfo().item);
-	writeSheets(sheets as any);
+	const { sheets, info } = drawPlain(options, getInfo().item) as any, { tooltip } = getInfo(), there = readSheets();
+	// One of the two pictures of a tooltip may still be there
+	if (tooltip && options.type != 'gui') for (const part of ['background', 'frame'] as const) {
+		if (there[part]) { delete sheets[part]; info.tooltip[part] = tooltip[part]; }
+		info.tooltip.text = tooltip.text;
+	}
+	writeSheets(sheets);
 	setInfo({ ...getInfo(), ...info });
 	findSheet(options.type == 'gui' ? 'gui' : 'frame')?.select();
 }
 
+/** A tab opened without a model takes the name of what is drawn in it */
+export function nameAfterContent() {
+	if (Project.name != UNNAMED) return;
+	const { tooltip, gui } = getInfo(), [line] = tooltip ? readLines(tooltip.text) : [];
+	const name = cleanName(line ? line.map((run: any) => run.text).join('') : gui?.title);
+	if (name) Project.name = `${name} (interface)`;
+}
+const UNNAMED = 'interface';
+
 /** Opens a new tab. Without a type it stays empty, for Claude to fill. */
 export function openInterface(options: Options, link: Link | null): boolean {
 	if (!window.newProject((Formats as any)[FORMAT])) return false;
-	Project.name = link?.item?.name ? `${link.item.name} (interface)` : 'interface';
+	Project.name = link?.item?.name ? `${link.item.name} (interface)` : UNNAMED;
 	setInfo(link?.item ? { item: link.item } : {});
 	(Project as any).lab_materials = link?.materials ?? {};
 	if (options.type) addPlain(options);

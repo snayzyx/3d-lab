@@ -86,11 +86,21 @@ class Agent {
 	private queue: Promise<void> = Promise.resolve();
 	private seen: any = null;
 	/** What the connection in the main process was opened for */
-	private link: { session: string, settings: string } | null = null;
+	private link: { session: string, settings: string, flat: boolean } | null = null;
 
 	constructor(public project: ModelProject) {}
 
-	private open = <T>(work: () => T) => visit(this.project, work);
+	private open = <T>(work: () => T): Promise<T> => {
+		const { view } = this;
+		let before: string = null;
+		const timer = setTimeout(() => {
+			if (!view.busy || view.stopping) return;
+			before = view.activity;
+			view.activity = 'Claude attend que tu aies fini';
+		}, 1200);
+		const start = () => { clearTimeout(timer); if (before !== null) view.activity = before; };
+		return visit(this.project, () => { start(); return work(); }).finally(start);
+	};
 
 	private async answer(name: string, input: any): Promise<ToolResult> {
 		const { view } = this;
@@ -168,18 +178,18 @@ class Agent {
 	}
 
 	private async connect(conversation: Conversation) {
-		const settings = JSON.stringify(state.settings);
-		if (this.link && this.link.session == conversation.session_id && this.link.settings == settings) return;
+		const settings = JSON.stringify(state.settings), flat = isInterface(this.project);
+		if (this.link && this.link.flat == flat && this.link.session == conversation.session_id && this.link.settings == settings) return;
 		this.link = null;
 		await ipcRenderer.invoke('ai:start', {
 			agent: this.id,
-			tools: isInterface(this.project) ? FLAT_TOOLS : TOOLS,
-			systemPrompt: isInterface(this.project) ? FLAT_PROMPT : SYSTEM_PROMPT,
+			tools: flat ? FLAT_TOOLS : TOOLS,
+			systemPrompt: flat ? FLAT_PROMPT : SYSTEM_PROMPT,
 			resume: conversation.session_id,
 			model: state.settings.model,
 			effort: state.settings.effort,
 		});
-		this.link = { session: conversation.session_id, settings };
+		this.link = { session: conversation.session_id, settings, flat };
 	}
 
 	private setBusy(busy: boolean) {
@@ -272,11 +282,11 @@ class Agent {
 		} finally {
 			this.finish = null;
 			resetSandbox(project.uuid); // what one message defined does not leak into the next
-			const changed = AiEdit.end(project);
+			const one_step = AiEdit.isOneStep(project), changed = AiEdit.end(project);
 			if (changed && request.target) await this.open(() => this.selectReplacements(request.target)).catch(() => {});
 			if (conversation) {
 				if (end?.type == 'done' && end.usage) conversation.items.push({ role: 'usage', text: '', usage: end.usage });
-				const notice = end && noticeFor(end, changed, !!this.moving);
+				const notice = end && noticeFor(end, changed, one_step, !!this.moving);
 				if (notice) conversation.items.push(notice);
 				Conversations.save(project);
 			}
@@ -333,8 +343,8 @@ function compose(request: Request, target: Target | null, first: boolean): objec
 }
 
 /** What to tell the user at the end, if anything. */
-function noticeFor(event: AiEvent, changed: boolean, moving: boolean): Item | null {
-	const kept = changed ? " Ce qui est déjà fait est gardé, et Ctrl+Z l'annule d'un coup." : '';
+function noticeFor(event: AiEvent, changed: boolean, one_step: boolean, moving: boolean): Item | null {
+	const kept = !changed ? '' : one_step ? " Ce qui est déjà fait est gardé, et Ctrl+Z l'annule d'un coup." : ' Ce qui est déjà fait est gardé. Tu as aussi modifié le projet : Ctrl+Z revient étape par étape.';
 	if (event.type == 'unavailable') {
 		if (event.reason == 'missing') return { role: 'notice', retry: true, text: "Claude Code n'est pas installé sur cet ordinateur. Installe-le depuis claude.com/claude-code, puis réessaie." };
 		if (event.reason == 'logged_out') return { role: 'notice', retry: true, text: "Claude Code n'est pas connecté à ton compte. Ouvre un terminal, tape « claude », connecte-toi avec /login, puis réessaie." };
@@ -352,20 +362,23 @@ function targetNames(target: Target | null): string[] {
 }
 
 /** Opens the project a request moves to. The user goes along only if they are still where they asked. */
-async function openFor(origin: ModelProject, { flat, link }: { flat: boolean, link: Link | null }): Promise<ModelProject> {
-	const open = () => flat ? openInterface({}, link) : startProject();
-	const make = () => {
-		const from = Project as ModelProject | 0;
-		if (!open()) return null;
-		const made = Project as ModelProject;
-		if (from != origin) (from as ModelProject)?.select?.();
-		return made;
-	};
-	return Project == origin ? make() : visit(origin, () => {
-		const made = open() ? Project as ModelProject : null;
+async function openFor(origin: ModelProject, { flat, link }: { flat: boolean, link: Link | null }): Promise<ModelProject | null> {
+	let made: ModelProject | null = null, unused = false;
+	// Not in the middle of a stroke, even when the user stays where they are
+	await visit(origin, () => {
+		unused = isUndecided();
+		if (flat ? openInterface({}, link) : startProject()) made = Project as ModelProject;
 		if (made) origin.select();
-		return made;
-	});
+	}).catch(error => console.warn('[3D-Lab]', error)); // closed meanwhile
+	if (!made) return null;
+	if (Project == origin) made.select();
+	if (unused) {
+		// The chat had opened it only to hold the request
+		const at = Project as ModelProject;
+		await origin.close(true);
+		if (Project != at && ModelProject.all.includes(at)) at.select();
+	}
+	return made;
 }
 
 async function start(project: ModelProject, request: Request, repeated: boolean) {
@@ -374,11 +387,9 @@ async function start(project: ModelProject, request: Request, repeated: boolean)
 	const job = (async () => {
 		await agent.run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
 		if (!agent.moving) return;
-		const { brief } = agent.moving, moving = agent.moving, unused = Project == project && isUndecided();
+		const { moving } = agent, { brief } = moving;
 		agent.moving = null;
 		const next = await openFor(project, moving);
-		// The chat had opened it only to hold the request
-		if (next && unused) { await project.close(true); if (Project != next) next.select(); }
 		if (next) await start(next, { ...request, target: null, redo: false, brief }, false);
 	})();
 	agent.running = job;

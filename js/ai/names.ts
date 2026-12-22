@@ -13,3 +13,6 @@ export function toNodeName(name: string, allowed?: string): string {
 	}
 	return result || 'part';
 }
+
+/** Fit for a tab and for a file */
+export const cleanName = (name: unknown) => typeof name == 'string' ? name.replace(/[\\/:*?"<>|\p{C}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '';

@@ -32,11 +32,16 @@ export function setupVisits() {
 	}, true);
 }
 
+/** Whether the user has used the mouse or the keyboard in the editor since then */
+export const touchedSince = (time: number) => last_input > time;
+
 /** Whether the editor is on such a trip right now. What happens then does not concern the user. */
 export const isVisiting = () => visiting;
 
 function isCalm(project: ModelProject, since: number): boolean {
 	if (pressed) return false;
+	// A window such as brightness and contrast holds an edit until it is confirmed or cancelled
+	if (Dialog.open && (project as any).undo.current_save) return false;
 	const now = performance.now(), quiet = now - last_input > QUIET;
 	const open = [Project, project].some(p => p && (p as any).undo.current_save);
 	// `since` covers an edit that was opened without the mouse or the keyboard

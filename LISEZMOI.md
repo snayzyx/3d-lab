@@ -25,8 +25,11 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 
 - **Demander** : depuis un modèle ouvert, écris « fais-moi le tooltip assorti » ou « fais-moi une GUI de coffre, 3 rangées ». Claude ouvre un onglet Interface et reprend les couleurs et les matières du modèle. Tu peux aussi passer par **Outils > Créer un tooltip ou une GUI…**.
 - **Aperçu en jeu** : le panneau de gauche montre l'image comme Minecraft l'affiche et suit chaque coup de pinceau. Change le texte ou le titre pour voir comment le cadre s'étire.
-- **Retoucher** : peins sur l'image, ou entoure un endroit avec l'outil de sélection puis écris ta demande. Claude ne touche alors qu'à cette zone.
-- **Exporter le pack** : écrit un pack de ressources pour Minecraft Java 1.21.2 ou plus récent, et donne la commande qui met le tooltip sur un objet. Le jeu affiche le tooltip sans mod. L'image d'une GUI doit être affichée par ton mod ou ton plugin : la place des cases est écrite à côté, dans `gui_layouts`.
+- **Retoucher** : peins sur l'image, ou entoure un endroit avec l'outil de sélection puis écris ta demande. Claude ne touche alors qu'à cette zone. Les repères montrent les cases, les coins du tooltip et la place du texte ; le bouton à côté de la taille les cache.
+- **Exporter le pack** : écrit un pack de ressources et donne les commandes à coller dans le jeu.
+	- Tooltip : Minecraft Java 1.21.2 ou plus récent, sans mod.
+	- GUI de coffre 3 ou 6 rangées, ou d'entonnoir : sans mod aussi, à partir de 1.21.5. La commande donne un bloc qui s'ouvre avec ta GUI. Le mot « Inventaire » y reste gris foncé.
+	- Autres GUI : c'est ton mod ou ton plugin qui les affiche. L'image est dans `textures/gui/container`, la place des cases dans `gui_layouts`.
 
 Les conversations sont gardées dans `%APPDATA%\3D-Lab`, à part des fichiers `.bbmodel`. Ces fichiers restent lisibles par Blockbench.
 
