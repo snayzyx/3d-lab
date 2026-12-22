@@ -1,0 +1,379 @@
+/** The chat column: what the user sees of Claude. */
+import { DOMPurify, marked, Vue } from '../lib/libs';
+import { Interface, resizeWindow } from '../interface/interface';
+import { saveSettings, setupTurns, state, Turn, type AttachedImage } from './turn.ts';
+import type { FaceKey, Target } from './types.ts';
+
+const FACE_NAMES: Record<FaceKey, string> = { north: 'nord', south: 'sud', east: 'est', west: 'ouest', up: 'dessus', down: 'dessous' };
+const FORMATS = [
+	{ id: 'java_block', name: 'Bloc ou objet (Java)' },
+	{ id: 'modded_entity', name: 'Entité pour mod (Java)' },
+	{ id: 'bedrock', name: 'Entité Bedrock' },
+	{ id: 'free', name: 'Modèle libre' },
+];
+const MODELS = [['', 'Par défaut'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+const EFFORTS = [['', 'Par défaut'], ['low', 'Faible'], ['medium', 'Moyen'], ['high', 'Élevé'], ['xhigh', 'Très élevé'], ['max', 'Maximum']];
+const IDEAS = ['Une épée de glace', 'Un coffre au trésor en bois et en or', 'Un petit robot avec une antenne'];
+const MAX_CHIPS = 8;
+const MAX_IMAGES = 5;
+const MAX_IMAGE_SIDE = 1568; // Claude shrinks anything bigger
+const MIN_WIDTH = 280;
+const MIN_CENTER = 420;
+
+interface Chip { uuid: string, name: string, face?: FaceKey }
+
+function stored<T extends object>(key: string, fallback: T): T {
+	try {
+		return { ...fallback, ...JSON.parse(localStorage.getItem(key)) };
+	} catch {
+		return fallback;
+	}
+}
+const store = (key: string, value: object) => localStorage.setItem(key, JSON.stringify(value));
+
+const layout = stored('lab_chat_layout', { open: true, width: 340 });
+const chosen = stored('lab_chat_format', { format: 'java_block', version: '' });
+
+function applyLayout() {
+	const width = Math.round(Math.max(MIN_WIDTH, Math.min(layout.width, window.innerWidth * 0.5)));
+	document.body.classList.toggle('ai-open', layout.open);
+	document.body.style.setProperty('--ai-width', width + 'px');
+	const left = Interface.getModeData()?.left_bar_width ?? Interface.data.left_bar_width;
+	const right = Prop.show_right_bar ? Interface.getModeData()?.right_bar_width ?? Interface.data.right_bar_width : 0;
+	Interface.chat_needs_room = layout.open && window.innerWidth - width - left - right < MIN_CENTER;
+}
+
+/** What the user has selected in the editor. A selected group stands for its content. */
+function readSelection(): Chip[] {
+	if (!Project) return [];
+	const groups = Group.multi_selected as Group[];
+	const inside = (node: any): boolean => node.parent instanceof Group && (groups.includes(node.parent) || inside(node.parent));
+	return [...groups, ...Outliner.selected as any[]]
+		.filter(node => !inside(node))
+		.map(node => ({ uuid: node.uuid, name: node.name }));
+}
+
+async function readImage(file: Blob): Promise<AttachedImage> {
+	const bitmap = await createImageBitmap(file);
+	const draw = (side: number, type?: string) => {
+		const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+		canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+		canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+		return canvas.toDataURL(type, 0.9);
+	};
+	let url = draw(MAX_IMAGE_SIDE);
+	if (url.length > 3_000_000) url = draw(MAX_IMAGE_SIDE, 'image/jpeg');
+	const [, mimeType, data] = url.match(/^data:([^;]+);base64,(.*)$/s);
+	const thumb = draw(160);
+	bitmap.close();
+	return { data, mimeType, thumb };
+}
+
+const imagesIn = (data: DataTransfer | null) => Array.from(data?.files ?? []).filter(file => file.type.startsWith('image/'));
+
+const component = {
+	data: () => ({
+		state, layout, chosen,
+		text: '',
+		images: [] as AttachedImage[],
+		selection: [] as Chip[],
+		/** Faces clicked while aiming at faces, per cube. Blockbench notes a face on every click, so its record says nothing. */
+		faces: {} as Record<string, FaceKey[]>,
+		face_mode: false,
+		ignored: [] as string[],
+		project_open: false,
+		can_work: true,
+		show_settings: false,
+		dragging: false,
+		can_retry: false,
+		FORMATS, MODELS, EFFORTS, IDEAS, MAX_CHIPS,
+		versions: ModelProject.properties.java_block_version.options ?? {},
+	}),
+	computed: {
+		chips(): Chip[] {
+			return this.selection.flatMap((part: Chip): Chip[] => {
+				if (this.ignored.includes(part.uuid)) return [];
+				const faces = this.face_mode ? this.faces[part.uuid] : null;
+				return faces?.length ? faces.map((face: FaceKey) => ({ ...part, face })) : [part];
+			});
+		},
+		items() { return this.state.conversation?.items ?? []; },
+		can_send() { return !this.state.busy && this.can_work && !!(this.text.trim() || this.images.length); },
+		placeholder() {
+			if (!this.project_open) return 'Décris ce que tu veux créer';
+			return this.chips.length ? 'Que veux-tu changer dans la sélection ?' : 'Décris ce que tu veux créer ou changer';
+		},
+	},
+	watch: {
+		text() { this.$nextTick(this.fitInput); },
+		items: { deep: true, handler() { this.follow(); } },
+		'state.activity'() { this.follow(); },
+		'state.busy'() { this.can_retry = Turn.canRetry(); },
+		'state.conversation'() {
+			this.can_retry = Turn.canRetry();
+			this.$nextTick(() => { this.$refs.messages.scrollTop = 1e9; });
+		},
+	},
+	methods: {
+		render(text: string): string {
+			return DOMPurify.sanitize(marked(text) as string, {
+				ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr'],
+				ALLOWED_ATTR: [],
+			});
+		},
+		chipLabel: (chip: Chip) => chip.face ? `${chip.name} · face ${FACE_NAMES[chip.face]}` : chip.name,
+		target(): Target | null {
+			if (!this.chips.length) return null;
+			const target: Target = { nodes: [], faces: {} };
+			for (const { uuid, face } of this.chips as Chip[]) {
+				if (!target.nodes.includes(uuid)) target.nodes.push(uuid);
+				if (face) (target.faces[uuid] ??= []).push(face);
+			}
+			return target;
+		},
+		refresh() {
+			const before = this.selection.map((part: Chip) => part.uuid).join();
+			this.project_open = !!Project;
+			this.can_work = !Project || !!(Format.edit_mode && !Format.image_editor);
+			this.selection = readSelection();
+			if (this.selection.map((part: Chip) => part.uuid).join() != before) this.ignored = [];
+		},
+		onCanvasSelect({ element, face, event }: any) {
+			if (!this.face_mode || !(element instanceof Cube) || !face) return;
+			const several = event?.ctrlKey || event?.shiftKey || Pressing.ctrl || Pressing.shift;
+			const list: FaceKey[] = several ? [...(this.faces[element.uuid] ?? [])] : [];
+			if (!list.includes(face)) list.push(face);
+			this.faces = several ? { ...this.faces, [element.uuid]: list } : { [element.uuid]: list };
+			this.ignored = this.ignored.filter((uuid: string) => uuid != element.uuid);
+		},
+		removeChip(chip: Chip) {
+			const rest = chip.face ? this.faces[chip.uuid].filter((face: FaceKey) => face != chip.face) : [];
+			this.faces = { ...this.faces, [chip.uuid]: rest };
+			if (!rest.length) this.ignored.push(chip.uuid);
+		},
+		toggleFaces() {
+			this.face_mode = !this.face_mode;
+			this.faces = {};
+			// The move arrows cover the middle of the selected part and would catch the click
+			(Transformer as any).aiming_faces = this.face_mode;
+			Transformer.updateSelection();
+		},
+		async submit(redo = false) {
+			if (redo ? this.state.busy || !this.chips.length : !this.can_send) return;
+			if (!Project) {
+				store('lab_chat_format', this.chosen);
+				window.newProject(Formats[this.chosen.format]);
+				if (!Project) return;
+				if (this.chosen.format == 'java_block' && this.chosen.version) Project.java_block_version = this.chosen.version;
+				this.refresh();
+			}
+			const request = { text: this.text.trim(), images: this.images, target: this.target(), redo };
+			this.text = '';
+			this.images = [];
+			await Turn.send(request);
+		},
+		stop: () => Turn.stop(),
+		retry: () => Turn.retry(),
+		async clear() {
+			await Turn.clear();
+			this.$refs.input.focus();
+		},
+		saveSettings,
+		useIdea(idea: string) {
+			this.text = idea;
+			this.$refs.input.focus();
+		},
+		onKey(event: KeyboardEvent) {
+			// The editor listens on the document: keep its shortcuts out of the text, except those that act on the project
+			const ctrl = event.ctrlKey || event.metaKey;
+			const key = event.key.toLowerCase();
+			if (ctrl && key == 's') return;
+			event.stopPropagation();
+			if (ctrl && !this.text && (key == 'z' || key == 'y')) {
+				event.preventDefault();
+				if (Project) key == 'y' || event.shiftKey ? Undo.redo() : Undo.undo();
+			}
+		},
+		onEnter(event: KeyboardEvent) {
+			if (event.shiftKey || event.isComposing) return;
+			event.preventDefault();
+			this.submit();
+		},
+		async addImages(files: File[]) {
+			for (const file of files) {
+				if (this.images.length >= MAX_IMAGES) {
+					Blockbench.showQuickMessage(`${MAX_IMAGES} images au maximum par message`, 1600);
+					break;
+				}
+				try {
+					this.images.push(await readImage(file));
+				} catch {
+					Blockbench.showQuickMessage(`L'image « ${file.name} » n'est pas lisible`, 1600);
+				}
+			}
+		},
+		onPaste(event: ClipboardEvent) {
+			const files = imagesIn(event.clipboardData);
+			// Office apps add a picture of the text they copy
+			if (!files.length || event.clipboardData.getData('text/plain')) return;
+			event.preventDefault();
+			this.addImages(files);
+		},
+		onDrag(event: DragEvent) {
+			if (!Array.from(event.dataTransfer?.items ?? []).some(item => item.kind == 'file' && item.type.startsWith('image/'))) return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.dragging = true;
+		},
+		onDrop(event: DragEvent) {
+			this.dragging = false;
+			const files = imagesIn(event.dataTransfer);
+			if (!files.length) return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.addImages(files);
+		},
+		pickImages(event: Event) {
+			const input = event.target as HTMLInputElement;
+			this.addImages(Array.from(input.files));
+			input.value = '';
+		},
+		fitInput() {
+			const { input } = this.$refs;
+			input.style.height = 'auto';
+			input.style.height = Math.min(input.scrollHeight + 2, 180) + 'px';
+		},
+		/** Keeps the newest message in sight, unless the user scrolled up to read. */
+		follow() {
+			const list = this.$refs.messages as HTMLElement;
+			if (!list || list.scrollHeight - list.scrollTop - list.clientHeight > 80) return;
+			this.$nextTick(() => { list.scrollTop = list.scrollHeight; });
+		},
+		startResize(event: PointerEvent) {
+			const handle = event.target as HTMLElement;
+			handle.setPointerCapture(event.pointerId);
+			const move = (e: PointerEvent) => {
+				layout.width = Math.max(MIN_WIDTH, Math.min(window.innerWidth * 0.5, window.innerWidth - e.clientX));
+				applyLayout();
+				resizeWindow();
+			};
+			handle.addEventListener('pointermove', move);
+			handle.addEventListener('lostpointercapture', () => {
+				handle.removeEventListener('pointermove', move);
+				store('lab_chat_layout', layout);
+			}, { once: true });
+		},
+		toggle: () => Chat.toggle(),
+	},
+	template: `
+		<div id="ai_chat" :class="{dragging}" @keydown="onKey" @dragover="onDrag" @dragleave="dragging = false" @drop="onDrop">
+			<div class="ai_resizer" @pointerdown.prevent="startResize"></div>
+			<section data-ai="panel" aria-label="Chat avec Claude">
+				<header class="ai_bar">
+					<h2>Claude</h2>
+					<button type="button" data-ai="new" title="Nouvelle conversation" :disabled="state.busy || !items.length" @click="clear"><i class="material-icons">add_comment</i></button>
+					<button type="button" data-ai="settings" title="Modèle et effort" :aria-expanded="String(show_settings)" @click="show_settings = !show_settings"><i class="material-icons">tune</i></button>
+					<button type="button" data-ai="fold" title="Replier le chat" @click="toggle"><i class="material-icons">chevron_right</i></button>
+				</header>
+				<div class="ai_settings" v-if="show_settings">
+					<label>Modèle <select data-ai="model" v-model="state.settings.model" @change="saveSettings"><option v-for="[id, name] in MODELS" :value="id">{{ name }}</option></select></label>
+					<label>Effort <select data-ai="effort" v-model="state.settings.effort" @change="saveSettings"><option v-for="[id, name] in EFFORTS" :value="id">{{ name }}</option></select></label>
+					<p>« Par défaut » reprend les réglages de Claude Code. Un effort plus élevé donne de meilleurs modèles, plus lentement.</p>
+				</div>
+
+				<div class="ai_messages" data-ai="messages" ref="messages" aria-live="polite">
+					<div class="ai_empty" v-if="!items.length">
+						<p>Dis à Claude ce que tu veux modéliser. Pour changer une partie, sélectionne-la d'abord.</p>
+						<button type="button" v-for="idea in IDEAS" @click="useIdea(idea)">{{ idea }}</button>
+					</div>
+					<template v-for="(item, index) in items">
+						<div v-if="item.role == 'user'" class="ai_user" data-ai="user">
+							<div class="ai_about" v-if="item.redo || (item.targets && item.targets.length)"><b v-if="item.redo">Refaire</b> {{ (item.targets || []).join(', ') }}</div>
+							<div class="ai_thumbs" v-if="item.thumbs && item.thumbs.length"><img v-for="thumb in item.thumbs" :src="thumb" alt="Image jointe"></div>
+							<div v-if="item.text">{{ item.text }}</div>
+						</div>
+						<div v-else-if="item.role == 'claude'" class="ai_claude" data-ai="claude" v-html="render(item.text)"></div>
+						<div v-else-if="item.role == 'action'" class="ai_action" data-ai="action"><i class="material-icons" aria-hidden="true">check</i><span>{{ item.text }}</span></div>
+						<div v-else class="ai_notice" data-ai="notice">
+							<span>{{ item.text }}</span>
+							<button type="button" data-ai="retry" v-if="item.retry && can_retry && !state.busy && index == items.length - 1" @click="retry">Réessayer</button>
+						</div>
+					</template>
+					<div class="ai_status" data-ai="status" v-if="state.busy"><span class="ai_spinner"></span>{{ state.stopping ? 'Arrêt' : state.activity || 'Claude réfléchit' }}…</div>
+				</div>
+
+				<footer>
+					<div class="ai_format" v-if="!project_open">
+						<label>Format <select data-ai="format" v-model="chosen.format"><option v-for="format in FORMATS" :value="format.id">{{ format.name }}</option></select></label>
+						<label v-if="chosen.format == 'java_block'">Minecraft <select data-ai="version" v-model="chosen.version"><option v-for="(name, id) in versions" :value="id">{{ name }}</option></select></label>
+					</div>
+					<p class="ai_hint" v-if="!can_work">Claude ne sait pas encore travailler dans ce type de projet.</p>
+					<div class="ai_chips" v-if="chips.length">
+						<span v-for="chip in chips.slice(0, MAX_CHIPS)" :key="chip.uuid + (chip.face || '')" class="ai_chip" data-ai="chip"><span>{{ chipLabel(chip) }}</span><button type="button" :aria-label="'Ne pas viser ' + chip.name" @click="removeChip(chip)"></button></span>
+						<span v-if="chips.length > MAX_CHIPS" class="ai_more">et {{ chips.length - MAX_CHIPS }} de plus</span>
+					</div>
+					<div class="ai_images" v-if="images.length">
+						<span v-for="(image, index) in images" data-ai="image"><img :src="image.thumb" alt="Image à envoyer"><button type="button" aria-label="Retirer l'image" @click="images.splice(index, 1)"></button></span>
+					</div>
+					<textarea ref="input" data-ai="input" rows="2" v-model="text" :placeholder="placeholder" @keydown.enter="onEnter" @paste.stop="onPaste"></textarea>
+					<div class="ai_buttons">
+						<button type="button" class="ai_icon" title="Joindre une image" @click="$refs.file.click()"><i class="material-icons">image</i></button>
+						<input type="file" ref="file" accept="image/*" multiple hidden @change="pickImages">
+						<button type="button" class="ai_icon" data-ai="face-mode" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
+						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
+						<button v-if="state.busy" type="button" class="ai_main" data-ai="stop" :disabled="state.stopping" @click="stop">Stop</button>
+						<button v-else type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
+					</div>
+				</footer>
+			</section>
+		</div>`,
+};
+
+let view: any;
+
+export const Chat = {
+	target: (): Target | null => view.target(),
+	toggle() {
+		layout.open = !layout.open;
+		store('lab_chat_layout', layout);
+		applyLayout();
+		resizeWindow();
+		if (layout.open) view.$nextTick(() => view.$refs.input.focus());
+	},
+};
+
+export function setupChat() {
+	setupTurns();
+	const mount = document.createElement('div');
+	document.body.append(mount);
+	if (!FORMATS.some(format => format.id == chosen.format)) chosen.format = 'java_block';
+	const versions = Object.keys(ModelProject.properties.java_block_version.options ?? {});
+	if (!versions.includes(chosen.version)) chosen.version = versions.at(-1);
+	view = new Vue({ ...component, el: mount } as any);
+
+	const button = document.createElement('div');
+	button.id = 'ai_chat_open';
+	button.className = 'tool';
+	button.title = 'Afficher ou masquer le chat';
+	button.innerHTML = '<i class="material-icons icon">forum</i>';
+	button.addEventListener('click', Chat.toggle);
+	document.getElementById('settings_profiles_header_menu').before(button);
+
+	const refresh = () => view.refresh();
+	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo', () => setTimeout(refresh, 0));
+	Blockbench.on('canvas_select', data => {
+		view.onCanvasSelect(data);
+		setTimeout(refresh, 0);
+	});
+	window.addEventListener('resize', () => {
+		const before = Interface.chat_needs_room;
+		applyLayout();
+		if (Interface.chat_needs_room != before) resizeWindow();
+	});
+	Blockbench.on('select_mode', () => setTimeout(() => { applyLayout(); resizeWindow(); }, 0));
+	applyLayout();
+	resizeWindow();
+	refresh();
+}

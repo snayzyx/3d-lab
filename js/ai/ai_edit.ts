@@ -44,7 +44,9 @@ export const AiEdit = {
 			}
 			const before = first ? Undo.current_save : new UndoSystem.save(aspects());
 			try {
-				return fn();
+				const result = fn();
+				Project.saved = false;
+				return result;
 			} catch (error) {
 				before.load(new UndoSystem.save(aspects()));
 				if (first) {

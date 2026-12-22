@@ -1279,7 +1279,7 @@ export function makeSidebarFilled(target: Panel[] | 'left_bar' | 'right_bar', ex
 export function updateInterfacePanels() {
 
 	if (!Blockbench.isMobile) {
-		Interface.left_bar.style.display = Prop.show_left_bar ? 'flex' : 'none';
+		Interface.left_bar.style.display = Prop.show_left_bar && !Interface.chat_needs_room ? 'flex' : 'none'; // 3D-Lab: chat_needs_room
 		Interface.right_bar.style.display = Prop.show_right_bar ? 'flex' : 'none';
 
 		Interface.work_screen.style.setProperty(

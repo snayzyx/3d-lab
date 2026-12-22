@@ -118,7 +118,7 @@ export function setupResizeLines() {
 	new ResizeLine('left', {
 		condition() {
 			if (Blockbench.isMobile) return false;
-			if (!Prop.show_left_bar) return false;
+			if (!Prop.show_left_bar || Interface.chat_needs_room) return false; // 3D-Lab: chat_needs_room
 			if (!Mode.selected) return false;
 			for (let p of Interface.getLeftPanels(false)) {
 				if (p && BARS.condition(p.condition) && p.slot == 'left_bar') {

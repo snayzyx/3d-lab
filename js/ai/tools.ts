@@ -24,7 +24,7 @@ const list = (items: object) => ({ type: 'array', items, minItems: 1, maxItems: 
 export const TOOLS: ToolDef[] = [
 	{
 		name: 'get_project',
-		description: 'Format, limits, coordinate system and the full tree of parts with their ids. Call it first in every turn: the user may have changed or undone things.',
+		description: 'Format, limits, coordinate system and the full tree of parts with their ids, as they are now. Each user message already comes with this, unless the model is big.',
 		inputSchema: object({}),
 	},
 	{
@@ -95,7 +95,7 @@ function withContent(node: Node): Node[] {
 	return [node, ...(isGroup(node) ? node.children.flatMap(child => withContent(child as Node)) : [])];
 }
 
-function findNode(id: unknown): Node {
+export function findNode(id: unknown): Node {
 	if (typeof id != 'string' || id.length < 6) throw new ToolError(`"${id}" is not an id. Use the ids from get_project.`);
 	const found = allNodes().filter(node => node.uuid.startsWith(id));
 	if (!found.length) throw new ToolError(`No part has the id "${id}". It may have been removed; call get_project.`);
@@ -125,7 +125,7 @@ function describeLimits(): string[] {
 	return lines;
 }
 
-function getProject(target: Target | null): string {
+export function getProject(target: Target | null): string {
 	const lines = [
 		`Format: ${Format.name} (${Format.id})${Format.id == 'java_block' ? `, for Minecraft ${Project.java_block_version}` : ''}`,
 		`Units: 16 = one Minecraft block. Y is up. The front of the model faces north (-Z). The centre is x=${modelCenter()}, z=${modelCenter()}, and the ground is y=0.`,

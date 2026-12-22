@@ -5,6 +5,7 @@ import { translateUI } from "./languages";
 import { loadInstalledPlugins } from "./plugin_loader";
 import { animate, setupPreviews } from "./preview/preview";
 import { ipcRenderer, SystemInfo } from "./native_apis";
+import { setupChat } from "./ai/chat"; // 3D-Lab
 import { initializeDesktopApp, loadOpenWithBlockbenchFile } from "./desktop";
 import { AutoBackup } from "./auto_backup";
 import { initReferenceImages } from "./preview/reference_images";
@@ -163,5 +164,7 @@ if (Blockbench.isMobile) {
 }
 
 document.getElementById('page_wrapper').classList.remove('invisible');
+
+setupChat(); // 3D-Lab
 
 Blockbench.setup_successful = true;

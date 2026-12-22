@@ -15,8 +15,9 @@ export const Interface = {
 		start_screen_width: 1000,
 		modes: {},
 	},
+	chat_needs_room: false, // 3D-Lab: the window is too narrow for the chat and both sidebars
 	get left_bar_width() {
-		if (Prop.show_left_bar && Interface.getLeftPanels(false).length) { 
+		if (Prop.show_left_bar && !Interface.chat_needs_room && Interface.getLeftPanels(false).length) { // 3D-Lab: chat_needs_room
 			return Interface.getModeData()?.left_bar_width ?? Interface.data.left_bar_width;
 		}
 		return 0;

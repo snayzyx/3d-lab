@@ -1,0 +1,96 @@
+// 3D-Lab: links the windows to Claude. One connection per window, one request at a time in the whole app.
+import { app, ipcMain } from 'electron';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ClaudeCodeConnection, findClaude } from './claude_code.js';
+import { ConversationStore } from './conversations.js';
+
+/** @type {Map<number, {connection: ClaudeCodeConnection, calls: Map<string, Function>}>} */
+const links = new Map();
+const closing = new Set();
+const watched = new WeakSet();
+let cleaned = false;
+
+const refusal = text => ({ isError: true, content: [{ type: 'text', text }] });
+
+function closeLink(id) {
+	const link = links.get(id);
+	if (!link) return Promise.resolve();
+	links.delete(id);
+	for (const answer of link.calls.values()) answer(refusal('The editor was closed.'));
+	link.calls.clear();
+	const done = link.connection.close().catch(error => console.error('[3D-Lab]', error)).finally(() => closing.delete(done));
+	closing.add(done);
+	return done;
+}
+
+function watch(contents) {
+	if (watched.has(contents)) return;
+	watched.add(contents);
+	const { id } = contents;
+	contents.on('destroyed', () => closeLink(id));
+	contents.on('render-process-gone', () => closeLink(id));
+	contents.on('did-start-navigation', details => {
+		if (details.isMainFrame && !details.isSameDocument) closeLink(id);
+	});
+}
+
+export function setupBridge() {
+	const work_dir = path.join(app.getPath('userData'), 'ai_session');
+	const store = new ConversationStore(path.join(app.getPath('userData'), 'ai_conversations'));
+
+	ipcMain.handle('ai:start', async (event, { tools, systemPrompt, resume, model, effort }) => {
+		const { sender } = event;
+		watch(sender);
+		await closeLink(sender.id);
+		if (!cleaned) {
+			// Left behind by a crash. Safe here: the profile belongs to one running app.
+			cleaned = true;
+			fs.rmSync(work_dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+		}
+		fs.mkdirSync(work_dir, { recursive: true });
+		const calls = new Map();
+		const connection = new ClaudeCodeConnection({
+			// The variable lets the tests put a stand-in in Claude's place
+			command: process.env.LAB_CLAUDE_COMMAND ? JSON.parse(process.env.LAB_CLAUDE_COMMAND) : findClaude(),
+			workDir: work_dir,
+			onCall: (name, input) => new Promise(resolve => {
+				if (sender.isDestroyed()) return resolve(refusal('The editor was closed.'));
+				const id = randomUUID();
+				calls.set(id, resolve);
+				sender.send('ai:tool-call', { id, name, input });
+			}),
+		});
+		connection.on('event', message => {
+			if (!sender.isDestroyed()) sender.send('ai:event', message);
+		});
+		links.set(sender.id, { connection, calls });
+		await connection.start({ tools, systemPrompt, resume, model, effort });
+	});
+	/** Returns why the message was not sent, or null. */
+	ipcMain.handle('ai:send', (event, content) => {
+		if ([...links.values()].some(link => link.connection.busy)) return 'busy';
+		const link = links.get(event.sender.id);
+		if (!link) return 'closed';
+		link.connection.send(content);
+		return null;
+	});
+	ipcMain.on('ai:stop', event => links.get(event.sender.id)?.connection.stop());
+	ipcMain.handle('ai:close', event => closeLink(event.sender.id));
+	ipcMain.on('ai:tool-result', (event, { id, result }) => {
+		const calls = links.get(event.sender.id)?.calls;
+		calls?.get(id)?.(result);
+		calls?.delete(id);
+	});
+
+	ipcMain.handle('ai:conversation-load', (event, model_path) => store.load(model_path));
+	ipcMain.handle('ai:conversation-save', (event, model_path, conversation) => store.save(model_path, conversation));
+
+	app.on('will-quit', event => {
+		if (!links.size && !closing.size) return;
+		event.preventDefault();
+		for (const id of [...links.keys()]) closeLink(id);
+		Promise.all([...closing, store.settled()]).finally(() => app.quit());
+	});
+}

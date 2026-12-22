@@ -1,3 +1,4 @@
+import { confirmStop } from "../ai/turn"; // 3D-Lab
 import { AutoBackup } from "../auto_backup";
 import { FormElementOptions } from "../interface/form";
 import { setProjectTitle } from "../interface/interface";
@@ -380,7 +381,10 @@ export class ModelProject {
 	}
 	select(): boolean {
 		if (this === Project) return true;
-		if (this.locked || Project.locked) return false;
+		if (this.locked || Project.locked) {
+			if (UndoSystem.locked) UndoSystem.refuse(WAIT_FOR_CLAUDE); // 3D-Lab
+			return false;
+		}
 		if (!ModelProject.all.includes(this)) return false;
 		if (Project) {
 			Project.unselect();
@@ -487,7 +491,7 @@ export class ModelProject {
 		}
 	}
 	async close(force?: boolean) {
-		if (this.locked) return false;
+		if (this.locked && !await confirmStop(this)) return false; // 3D-Lab
 		let last_selected: ModelProject | 0 = Project;
 		try {
 			let result = this.select();
@@ -712,8 +716,16 @@ ModelProject.prototype.menu = new Menu([
 	'tab_overview',
 ])
 
+// 3D-Lab: the open project belongs to Claude while it works. Going on would put the new content into it.
+const WAIT_FOR_CLAUDE = 'Claude travaille sur ce projet. Attends la fin ou arrête-le.';
+function requireUnlockedProject() {
+	if (!Project.locked) return;
+	UndoSystem.refuse(WAIT_FOR_CLAUDE);
+	throw new Error('The open project is locked');
+}
 // Setup ModelProject for loaded project
 export function setupProject(format: ModelFormat | string, uuid?: string): boolean {
+	requireUnlockedProject(); // 3D-Lab
 	if (typeof format == 'string' && Formats[format]) format = Formats[format];
 	if (uuid && ModelProject.all.find(project => project.uuid == uuid)) uuid = null;
 	if (typeof format == 'string') format = Formats.free;
@@ -736,6 +748,7 @@ export function setupProject(format: ModelFormat | string, uuid?: string): boole
 }
 // Setup brand new project
 export function newProject(format: ModelFormat | string): boolean {
+	requireUnlockedProject(); // 3D-Lab
 	if (typeof format == 'string') format = Formats[format] ?? Formats.free;
 	let project = new ModelProject({format});
 	project.select();
@@ -946,7 +959,10 @@ onVueSetup(() => {
 		},
 		methods: {
 			openNewTab() {
-				if (Project.locked) return;
+				if (Project.locked) {
+					if (UndoSystem.locked) UndoSystem.refuse(WAIT_FOR_CLAUDE); // 3D-Lab
+					return;
+				}
 				this.last_opened_project = Project.uuid;
 				this.new_tab.visible = true;
 				this.new_tab.select();

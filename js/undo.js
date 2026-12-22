@@ -1,8 +1,8 @@
 export class UndoSystem {
 	/** 3D-Lab: true while Claude is working. Manual edits are refused. */
 	static locked = false;
-	static refuse() {
-		Blockbench.showQuickMessage('Claude travaille. Arrête-le pour modifier à la main.', 1600);
+	static refuse(message = 'Claude travaille. Arrête-le pour modifier à la main.') {
+		Blockbench.showQuickMessage(message, 1600);
 	}
 
 	constructor() {

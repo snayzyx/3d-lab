@@ -17,9 +17,15 @@ export async function launchApp({ env = {}, root = ROOT, userData } = {}) {
 		env: { ...process.env, ...env },
 	});
 	const page = await app.firstWindow();
+	page.setDefaultTimeout(8000);
 	const errors = [];
 	page.on('pageerror', error => errors.push(String(error)));
-	await page.waitForFunction(() => window.Blockbench?.setup_successful === true, null, { timeout: 30000 });
+	await page.waitForFunction(() => window.Blockbench?.setup_successful === true || window.ErrorLog?.length, null, { timeout: 30000 });
+	const failure = await page.evaluate(() => window.Blockbench?.setup_successful ? null : JSON.stringify(window.ErrorLog));
+	if (failure) {
+		await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+		throw new Error('The editor did not start: ' + failure);
+	}
 	return {
 		app, page, userData, errors,
 		async close({ keep = false } = {}) {
@@ -55,3 +61,7 @@ export function snapshot(page) {
 		return JSON.parse(JSON.stringify(model));
 	});
 }
+
+/** Launch options that swap Claude Code for the scripted stand-in. */
+export const fakeClaude = (extra = {}) => ({ env: { LAB_CLAUDE_COMMAND: JSON.stringify([process.execPath, path.join(ROOT, 'tests/fixtures/fake_claude.mjs')]), ...extra } });
+export const script = (...steps) => 'SCRIPT:' + Buffer.from(JSON.stringify(steps)).toString('base64');

@@ -4,6 +4,7 @@ import url from 'url'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
+import { setupBridge } from './ai/bridge.js' // 3D-Lab
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -272,6 +273,7 @@ ipcMain.on('open-in-default-app', async (event, path) => {
 })
 
 app.on('ready', () => {
+	setupBridge(); // 3D-Lab
 
 	createWindow();
 

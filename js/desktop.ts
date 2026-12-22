@@ -1,4 +1,4 @@
-import { UpdateInfo } from 'electron-updater';
+import { confirmStop } from './ai/turn'; // 3D-Lab
 import { addStartScreenSection } from './interface/start_screen';
 import { electron, app, fs, PathModule, currentwindow, shell, ipcRenderer, process, nativeImage, SystemInfo } from './native_apis';
 import { separateThousands } from './util/math_util';
@@ -19,7 +19,7 @@ export const recent_projects = (function() {
 })() as RecentProjectData[];
 
 
-app.setAppUserModelId('blockbench');
+app.setAppUserModelId('fr.3dlab.editor'); // 3D-Lab
 
 
 export function initializeDesktopApp() {
@@ -680,6 +680,11 @@ window.onbeforeunload = function (event) {
 	} catch(err) {}
 
 
+	if (Project.locked && !Blockbench.hasFlag('allow_closing')) { // 3D-Lab
+		confirmStop(Project).then(stopped => stopped && window.close());
+		event.returnValue = true;
+		return true;
+	}
 	if (Blockbench.hasFlag('allow_closing')) {
 		try {
 			if (!Blockbench.hasFlag('allow_reload')) {
