@@ -2,6 +2,8 @@
  * Groups everything Claude changes for one message into a single history entry,
  * and keeps manual edits out of it. Blockbench tracks only one open edit at a time.
  */
+import { forgetLost } from './movement.ts';
+
 let label = '';
 let opened = false;
 
@@ -18,6 +20,7 @@ function aspects(): any {
 		...(Format.display_mode ? { display_slots: DisplayMode.slots } : {}),
 		// Upstream would otherwise also edit the symmetric part, even outside the selection
 		mirror_modeling: false,
+		lab: true,
 	};
 }
 
@@ -31,6 +34,7 @@ export const AiEdit = {
 		if (Undo.current_save) throw new Error('Une modification manuelle est en cours');
 		label = entry_label;
 		opened = false;
+		forgetLost();
 		AiEdit.active = true;
 		UndoSystem.locked = true;
 	},

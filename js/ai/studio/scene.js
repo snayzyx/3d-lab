@@ -31,7 +31,7 @@ export function createScene(context = {}) {
 	const bones = context.bones !== false;
 	const materials = Object.assign(Object.create(null), context.materials);
 	const existing = context.nodes ?? [];
-	const plan = { groups: [], cubes: [], repaints: [], removes: [], animations: [], display: {}, density: context.density ?? 1, notes: [] };
+	const plan = { groups: [], cubes: [], repaints: [], removes: [], animations: [], retimes: [], display: {}, density: context.density ?? 1, notes: [] };
 	const used = new Set();
 	let counter = 0;
 	let side = '';
@@ -235,7 +235,9 @@ export function createScene(context = {}) {
 			? existing.filter(node => matches(pattern, node.name))
 			: existing.filter(node => pattern.length >= 6 && node.id.startsWith(pattern)).concat(existing.filter(node => node.name == pattern));
 		if (!list.length) throw new Error(`${what}: nothing in the project is called "${id}".`);
-		return [...new Set(list)];
+		const here = remaining(plan, list, existing);
+		if (!here.length && what != 'remove') throw new Error(`${what}: "${id}" was removed.`);
+		return [...new Set(here)];
 	};
 	function into(id, fn) {
 		const node = find(id, 'into').find(node => node.group);
@@ -296,7 +298,8 @@ export function createScene(context = {}) {
 		if (!(seconds > 0 && seconds <= 120)) throw new Error(`anim "${name}": the length is in seconds, from 0 to 120.`);
 		if (!['loop', 'once', 'hold'].includes(loop)) throw new Error(`anim "${name}": loop is 'loop', 'once' or 'hold'.`);
 		const tracks = [], planted = [];
-		const names = [...plan.groups.map(item => ({ key: item.key, name: item.name })), ...existing.filter(node => node.group && !plan.removes.includes(node.id)).map(node => ({ key: node.id, name: node.name }))];
+		let keep = false;
+		const names = [...plan.groups.map(item => ({ key: item.key, name: item.name })), ...remaining(plan, existing, existing).filter(node => node.group).map(node => ({ key: node.id, name: node.name }))];
 		const channel = (kind, rest) => (target, keys, options = {}) => {
 			if (typeof options == 'string') options = { ease: options };
 			const targets = names.filter(bone => matches(String(target), bone.name));
@@ -321,6 +324,8 @@ export function createScene(context = {}) {
 		};
 		fn({
 			rot: channel('rotation', [0, 0, 0]), pos: channel('position', [0, 0, 0]), scale: channel('scale', [1, 1, 1]),
+			/** Groups this animation does not mention go on as before */
+			keep() { keep = true; },
 			/** Keeps the end of a limb in place, or moves it on its own path, while the body moves. The two groups above bend. */
 			plant(targets, move = null, options = {}) {
 				const list = names.filter(bone => matches(String(targets), bone.name));
@@ -342,8 +347,10 @@ export function createScene(context = {}) {
 		for (const job of planted) plan.notes.push(...plant(job, { name, seconds, loop, tracks, bones: skeleton(plan, context) }));
 		if (plan.animations.reduce((sum, a) => sum + a.tracks.reduce((n, t) => n + t.keys.length, 0), 0) + tracks.reduce((n, t) => n + t.keys.length, 0) > MAX_KEYS) throw new Error('Too many animation keys.');
 		plan.animations = plan.animations.filter(a => a.name != name);
-		plan.animations.push({ name: String(name), length: seconds, loop, tracks });
+		plan.animations.push({ name: String(name), length: seconds, loop, tracks, keep });
 	}
+	/** Another speed for an animation of the project */
+	function retime(name, seconds) { plan.retimes.push({ name: String(name), seconds }); }
 	function display(slot, value) {
 		if (!context.canDisplay) throw new Error('This format has no display settings.');
 		if (typeof slot == 'string' && !value) return void (plan.display_preset = slot);
@@ -358,7 +365,7 @@ export function createScene(context = {}) {
 	}
 
 	const api = {
-		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, display,
+		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, retime, display,
 		tone: (color, k) => '#' + ramp(color)[Math.max(0, Math.min(6, Math.round(k) + 3))].map(n => Math.round(n).toString(16).padStart(2, '0')).join('').replace(/ff$/, ''),
 		rnd: (...seed) => hash(...seed) / 4294967296,
 		sin: Math.sin, cos: Math.cos, abs: Math.abs, min: Math.min, max: Math.max, floor: Math.floor, round: Math.round, sqrt: Math.sqrt, PI: Math.PI, TAU: Math.PI * 2,
@@ -367,6 +374,12 @@ export function createScene(context = {}) {
 	return { api, plan, materials, used, finish: () => finish(plan, materials, context) };
 }
 
+/** The ones among `list` that the script did not remove, by themselves or with a group around them */
+function remaining(plan, list, nodes) {
+	if (!plan.removes.length) return list;
+	const byId = new Map(nodes.map(node => [node.id, node]));
+	return list.filter(node => { for (let at = node; at; at = byId.get(at.parent)) if (plan.removes.includes(at.id)) return false; return true; });
+}
 /** Every group, new or already there, by key */
 const skeleton = (plan, context) => new Map([...(context.nodes ?? []).filter(node => node.group).map(node => ({ key: node.id, ...node, rotation: node.rotation ?? [0, 0, 0] })), ...plan.groups].map(bone => [bone.key, bone]));
 const matches = (pattern, name) => pattern == name || (pattern.includes('*') && new RegExp('^' + pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(name));
@@ -600,8 +613,9 @@ function finish(plan, materials, context) {
 		});
 	}
 	settleFaces(plan.cubes);
-	plan.notes.push(...checkGround(plan, skeleton(plan, context), context.nodes ?? []));
-	const others = (context.nodes ?? []).filter(node => node.world && !plan.removes.includes(node.id));
+	const staying = remaining(plan, context.nodes ?? [], context.nodes ?? []);
+	plan.notes.push(...checkGround(plan, skeleton(plan, context), staying));
+	const others = staying.filter(node => node.world);
 	const loose = looseParts(plan.cubes, others);
 	if (loose.length) plan.notes.push(`These parts touch nothing: ${loose.slice(0, 12).join(', ')}${loose.length > 12 ? '…' : ''}. If they should float, pass {loose: true}.`);
 	for (const cube of plan.cubes) countPixels(cube, plan.density);
@@ -613,7 +627,7 @@ function finish(plan, materials, context) {
 		const node = byId.get(id);
 		const list = node.group ? (context.nodes ?? []).filter(other => !other.group && isUnder(other, id, byId)) : [node];
 		if (!list.length) throw new Error(`repaint: "${node.name}" has no cube to paint.`);
-		for (const target of list) if (!plan.removes.includes(target.id)) plan.repainted.push(paintExisting(target, material, faces, plan.density));
+		for (const target of remaining(plan, list, context.nodes ?? [])) plan.repainted.push(paintExisting(target, material, faces, plan.density));
 	}
 	const extra = paintBoxes(plan.repainted, materials, { ...context });
 	for (const cube of plan.repainted) for (const face of FACES) if (cube.faces[face]) cube.faces[face].picture += plan.pictures.length;

@@ -18,7 +18,7 @@ mat(name, '#rrggbb' | ['#dark',...,'#light'] for exact tones, kind?, opts?)
   kinds: metal (bevelled, recessed), plates (riveted sheets), panel (framed, ornament in the middle), smooth (soft shading, light edges), ribs, tiles (roof), planks, log, bricks, stone, cobble, plaster, ground, leaves, vines (see-through, hanging), crystal (facets), gem (cut stone, bright centre), glow, window, grille, cloth, wrap (wound strips), leather, fur, feathers, scales, skin, bone, rope, cracks (lava, runes; back:'#crust'), liquid, flame, smoke, plain (the exact colour, flat; used when no kind is given)
   opts: drip:'#c' (colour running down from the top edge: verdigris, snow, slime, blood), grow:'#c' (climbing from the bottom), moss:'#c' (patches), trim:'#c' (border in another colour), light:0-15 (glows), alpha:0-1, contrast (0 flat, 1 normal), hue:0 (shades without shifting the hue), size (pattern size in pixels), seed
 pix(name, ['..X..','.XXX.'], {X:'#ff0'}, baseMaterial?)   exact pixels, centred and enlarged to fit: eyes, faces, symbols. '.' shows the base
-paint(name, p => {...}, {base?})   free painting: p.w p.h p.face p.px(x,y,c) p.rect(x,y,w,h,c) p.line(x0,y0,x1,y1,c) p.disc(x,y,r,c) p.tone(c,-3..3) p.noise(x,y,size) p.use(material,x?,y?,w?,h?)
+paint(name, p => {...}, {base?})   free painting, in a function that uses nothing from outside it: p.w p.h p.face p.px(x,y,c) p.rect(x,y,w,h,c) p.line(x0,y0,x1,y1,c) p.disc(x,y,r,c) p.tone(c,-3..3) p.noise(x,y,size) p.use(material,x?,y?,w?,h?)
 detail(n)   pixels per unit: 1 is Minecraft's own look, 2 a detailed pack, 4 a small item drawn finely. Without it: what the project uses already, or 1
 
 Shapes
@@ -38,10 +38,12 @@ anim(name, seconds, 'loop'|'once'|'hold', k => {
   k.rot('leg_*', (t,i) => [sin(t*TAU + i*PI)*25, 0, 0])   t goes 0..1 over the animation, i is the index of the matching group. * matches several groups
   k.pos('body', {0:[0,0,0], .5:[0,1,0], 1:[0,0,0]}, 'smooth'|'linear'|'step')   keys by time 0..1. Added to the resting pose
   k.plant('foot_*', (t,i) => [x,y,z], {from:0, to:1, bend:[0,0,-1]})   keeps feet or leaning hands where they rest, or moves them along a path from there (function, keys, or nothing), while the body moves: the two groups above bend by themselves. Needs thigh > shin > foot groups with pivots at hip, knee and ankle. from/to limit it in time, bend is where the knee points
+  k.keep()   on an existing animation: groups not mentioned go on moving as before. Without it they stop
   k.scale(...)   k.flip('flame_*', turns)   shows the groups one after the other, like a flip book
 })
 A positive x turn swings a hanging limb forwards and tips a standing body backwards. Whenever feet touch the ground, move the body and plant the feet instead of turning the legs. Big actions come from the whole body: hips first, then torso, head and limbs. A fall ends flat on the ground, limbs included.
-A loop must end as it starts. Give attacks anticipation, a fast strike and a settle; let secondary parts follow later. Same name replaces.
+A loop must end as it starts. Give attacks anticipation, a fast strike and a settle; let secondary parts follow later. Same name replaces the movement; sounds, marks and settings stay.
+retime(name, seconds)   an existing animation faster or slower, unchanged otherwise
 display('tool' | 'block' | 'item') for Java items: how they are held and shown. display(slot, {rot,pos,scale}) for one place.
 
 Existing parts, by id or name (* allowed)

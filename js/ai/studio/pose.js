@@ -86,7 +86,9 @@ export function plant({ bone: { key, name: label }, index, move, options }, anim
 	const isPoint = v => Array.isArray(v) && v.length == 3 && v.every(Number.isFinite);
 	const checked = v => { if (!isPoint(v)) throw new Error(`anim "${name}": plant("${label}") moves by [x, y, z] numbers, got ${JSON.stringify(v)}.`); return v; };
 	checked(bend);
-	if (move && typeof move == 'object' && !Array.isArray(move)) path.push({ ease: options.ease == 'linear' ? 'linear' : 'smooth', keys: Object.entries(move).map(([t, v]) => [Number(t) * seconds, checked(v)]).sort((a, b) => a[0] - b[0]) });
+	const isPath = move && typeof move == 'object' && !Array.isArray(move);
+	if (isPath && !(Object.keys(move).length && Object.keys(move).every(t => t >= 0 && t <= 1))) throw new Error(`anim "${name}": times go from 0 (start) to 1 (end), got ${Object.keys(move).join(', ') || 'none'} in plant("${label}").`);
+	if (isPath) path.push({ ease: options.ease == 'linear' ? 'linear' : 'smooth', keys: Object.entries(move).map(([t, v]) => [Number(t) * seconds, checked(v)]).sort((a, b) => a[0] - b[0]) });
 	const offset = time => typeof move == 'function' ? checked(move(time / seconds, index, label)) : path.length ? valueAt(path[0], time, animation.loop) : move ? checked(move) : NONE;
 	const { from = 0, to = 1, fade = 0.1 } = options;
 	const weight = t => clamp(1 - Math.max(from - t, t - to, 0) / Math.max(fade, 1e-4), 0, 1);
@@ -138,10 +140,10 @@ export function plant({ bone: { key, name: label }, index, move, options }, anim
 }
 
 /** Tells about parts that go through the ground, and falls that end in the air, in models that stand on it */
-export function checkGround(plan, bones, nodes) {
+export function checkGround(plan, bones, nodes) { // `nodes`: what stays of the project
 	if (!plan.animations.length) return [];
 	const still = reader({ tracks: [] }), notes = [];
-	const solids = [...plan.cubes.filter(cube => !cube.flat), ...nodes.filter(node => node.world && !plan.removes.includes(node.id))].map(({ name, parent, world: { m, at, half } }) => {
+	const solids = [...plan.cubes.filter(cube => !cube.flat), ...nodes.filter(node => node.world)].map(({ name, parent, world: { m, at, half } }) => {
 		const place = placeOf(bones, parent, still, null), back = inverse(place.m);
 		return { name, parent: parent ?? null, corners: [0, 1, 2, 3, 4, 5, 6, 7].map(i => apply(back, sub(add(at, apply(m, half.map((n, k) => i >> k & 1 ? n : -n))), place.t))) };
 	});

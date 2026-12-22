@@ -1,24 +1,53 @@
 /** Entry point of the script worker. It has no access to Node, files, the network or the editor: it only answers with data. */
 import { createScene, paintBoxes, paintExisting } from './scene.js';
-import { KINDS } from './paint.js';
+import { KINDS, Pixels } from './paint.js';
 
 const evaluate = globalThis.eval;
 const SOURCE = 'script.js';
 
 /** Materials cross over and are saved as plain data, so painting functions travel as text */
-const revive = materials => Object.fromEntries(Object.entries(materials ?? {}).map(([name, m]) => [name, typeof m.fn == 'string' ? { ...m, fn: evaluate(`(${m.fn}\n)`) } : m]));
-const pack = (materials, names) => Object.fromEntries([...names].filter(name => !materials[name].reach).map(name => {
+const compile = text => {
+	try { return evaluate(`(${text}\n)`); } catch (error) {
+		// Written as a method, `name(p) {...}`
+		try { return Object.values(evaluate(`({${text}\n})`))[0]; } catch { throw error; }
+	}
+};
+/** Read only when used: one that is broken must not stop the others */
+const revive = materials => Object.fromEntries(Object.entries(materials ?? {}).map(([name, m]) => {
+	if (typeof m.fn != 'string') return [name, m];
+	let made;
+	return [name, { ...m, fn: p => {
+		try { (made ??= compile(m.fn))(p); } catch (error) { throw new Error(`The saved material "${name}" no longer works (${error.message}). Define it again.`); }
+	} }];
+}));
+/** Whether a painting function still works without the rest of its script */
+function standsAlone(text, own, materials) {
+	const hidden = own.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+	for (const [name] of hidden) delete globalThis[name];
+	try {
+		for (const face of ['north', 'up']) compile(text)(new Pixels(8, 8, { face, materials }));
+		return true;
+	} catch (error) {
+		return !(error instanceof ReferenceError || error instanceof SyntaxError);
+	} finally {
+		for (const [name, value] of hidden) Object.defineProperty(globalThis, name, value);
+	}
+}
+const pack = (materials, names, own) => Object.fromEntries([...names].filter(name => !materials[name].reach).map(name => {
 	const m = { ...materials[name] };
 	if (m.fn) m.fn = String(m.fn);
 	return [name, JSON.parse(JSON.stringify(m))];
-}));
+}).filter(([, m]) => !m.fn || standsAlone(m.fn, own, materials)));
 
+const given = new Set(Object.getOwnPropertyNames(globalThis));
 function run({ script, context }) {
 	const scene = createScene({ ...context, materials: revive(context.materials) });
 	Object.assign(globalThis, scene.api);
+	for (const name in scene.api) given.add(name);
 	evaluate(`${script}\n//# sourceURL=${SOURCE}`);
 	const plan = scene.finish();
-	return { ...plan, materials: pack(scene.materials, scene.used) };
+	const own = Object.getOwnPropertyNames(globalThis).filter(name => !given.has(name) && Object.getOwnPropertyDescriptor(globalThis, name).configurable);
+	return { ...plan, materials: pack(scene.materials, scene.used, own) };
 }
 /** Paints cubes that are already in the project, for a change of size */
 function repaint({ jobs, materials, density, context }) {

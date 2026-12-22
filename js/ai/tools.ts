@@ -1,12 +1,13 @@
 /** The tools Claude gets, and the only code through which it touches the project. */
 import { AiEdit } from './ai_edit.ts';
-import { applyPictures, Leftovers, plainColor, projectDetail } from './atlas.ts';
-import { build, repaintFor } from './build.ts';
+import { applyPictures, copyFaces, Leftovers, plainColor, projectDetail } from './atlas.ts';
+import { build, readMaterial, repaintFor, writeMaterial } from './build.ts';
 import { describeKinds, isUndecided } from './kind.ts';
+import { describeLost, readAnimation, rememberMovement } from './movement.ts';
 import { renderViews, VIEWS, type ViewAngle } from './look.ts';
 import { toNodeName } from './names.ts';
 import { adopt, checkCube, checkGroupRotation, findNode, guard, isCube, isGroup, modelCenter, parentUuid, readParent, readVec, refresh, round, shortId, ToolError, withContent, type CubeShape, type Node, type Vec } from './nodes.ts';
-import { FACES, type Target, type ToolDef, type ToolResult } from './types.ts';
+import { FACES, type FaceKey, type Target, type ToolDef, type ToolResult } from './types.ts';
 
 const MAX_ITEMS = 400;
 const MAX_LISTED = 90;
@@ -24,8 +25,8 @@ export const TOOLS: ToolDef[] = [
 	},
 	{
 		name: 'get_elements',
-		description: 'Every detail of some parts.',
-		inputSchema: object({ ids: list({ type: 'string' }) }, ['ids']),
+		description: 'Every detail of some parts, or the keys of an animation (of some groups only, with ids). Read an animation before changing one you did not write.',
+		inputSchema: object({ ids: list({ type: 'string' }), animation: { type: 'string' } }),
 	},
 	{
 		name: 'build',
@@ -159,7 +160,9 @@ export function getProject(target: Target | null): string {
 	return lines.join('\n');
 }
 
-function getElements({ ids }: any): string {
+function getElements({ ids, animation }: any): string {
+	if (!ids && !animation) throw new ToolError('Give ids, or the name of an animation.');
+	if (animation) return readAnimation(animation, ids ? ids.map(findNode).flatMap(withContent) : null);
 	return JSON.stringify(ids.map((id: string) => {
 		const node = findNode(id) as any;
 		return {
@@ -233,8 +236,14 @@ async function update({ items }: any, target: Target | null) {
 		&& [0, 1, 2].some(i => Math.abs((data.to[i] - data.from[i]) - (part.to[i] - part.from[i])) > 1e-6));
 	const look = resized.length ? await repaintFor(resized.map(({ part, data }: any) => ({ cube: part, from: data.from, to: data.to }))) : null;
 
+	// In the box layout the size decides where each face is in the texture
+	const boxed = resized.map(({ part }: any) => part as Cube).filter((cube: Cube) => cube.box_uv && FACES.some(face => cube.faces[face].getTexture()));
+
 	return AiEdit.mutate(() => {
 		const touched: Node[] = [];
+		const kept = new Map(boxed.map((cube: Cube) => [cube, copyFaces(cube)] as const));
+		const jobs = [...look?.jobs ?? [], ...boxed.filter((cube: Cube) => !look?.jobs.some(job => job.cube == cube)).map((cube: Cube) => ({ cube, faces: {} }))];
+		const leftovers = new Leftovers(jobs.map(job => job.cube), (cube, face) => cube.box_uv || jobs.find(job => job.cube == cube).faces[face] !== undefined);
 		for (const { node, item, parent, changes } of plans) {
 			for (const { part, data } of changes) {
 				if (isGroup(part) || data.from) (part as any).extend(data);
@@ -246,7 +255,7 @@ async function update({ items }: any, target: Target | null) {
 			}
 			if (parent !== undefined) node.addTo(parent ?? 'root');
 		}
-		if (look) applyPictures(look.jobs, look.pictures, projectDetail() ?? 1);
+		if (jobs.length) applyPictures(jobs, look?.pictures ?? [], projectDetail() ?? 1, { kept, leftovers });
 		refresh(touched);
 		return { updated: plans.length };
 	});
@@ -261,14 +270,28 @@ function remove({ ids }: any, target: Target | null) {
 	}
 	return AiEdit.mutate(() => {
 		const leftovers = new Leftovers(nodes.flatMap(withContent).filter(isCube));
+		const lost = rememberMovement(nodes.flatMap(withContent));
 		for (const node of nodes) {
 			if (OutlinerNode.uuids[node.uuid]) (node as any).remove(false);
 		}
 		leftovers.wipe();
 		Canvas.updateAllBones();
 		updateSelection();
-		return { deleted: nodes.length };
+		const notes = describeLost(lost);
+		return { deleted: nodes.length, ...(notes.length ? { check: notes.join(' ') } : {}) };
 	});
+}
+
+/** Swaps and flips the pictures of the faces, as in a mirror. The shape is set apart. */
+function mirrorLook(cube: Cube, axis: number) {
+	const { name } = cube;
+	const look = readMaterial(cube);
+	(cube as any).flip(axis, 0);
+	cube.name = name;
+	if (!look) return;
+	const pair = [['east', 'west'], ['up', 'down'], ['north', 'south']][axis] as FaceKey[];
+	const other = (face: FaceKey) => pair.includes(face) ? pair[1 - pair.indexOf(face)] : face;
+	(cube as any).lab_material = writeMaterial(look.material, Object.fromEntries(Object.entries(look.faces).map(([face, material]) => [other(face as FaceKey), material])));
 }
 
 function duplicate({ ids, offset, mirror, mirror_center, name }: any, target: Target | null) {
@@ -311,8 +334,9 @@ function duplicate({ ids, offset, mirror, mirror_center, name }: any, target: Ta
 				[...node.children].forEach(child => copy(child, made));
 			} else {
 				made = new Cube(data);
-				made.extend(place(node.from, node.to, node.origin, node.rotation));
 				made.addTo(parent).init();
+				if (axis >= 0) mirrorLook(made, axis);
+				made.extend(place(node.from, node.to, node.origin, node.rotation));
 			}
 			copies[shortId(node)] = shortId(made);
 			all.push(made);

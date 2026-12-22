@@ -270,6 +270,8 @@ function copyFace(cube: Cube, face: FaceKey): HTMLCanvasElement | null {
 	return canvas;
 }
 
+export const copyFaces = (cube: Cube): Partial<Record<FaceKey, HTMLCanvasElement | null>> => Object.fromEntries(FACES.map(face => [face, copyFace(cube, face)]));
+
 /** Whether a face still shows exactly this picture */
 export function showsPicture(cube: Cube, face: FaceKey, picture: Picture): boolean {
 	if (picture.frames > 1) return true;
@@ -355,9 +357,9 @@ function keepBareCubes(jobs: PictureJob[], pictures: Picture[], density: number)
 	}
 }
 
-/** Shows pictures on faces, without changing what any other part shows. */
-export function applyPictures(jobs: PictureJob[], pictures: Picture[], density: number) {
-	jobs = jobs.filter(job => Object.keys(job.faces).length);
+/** Shows pictures on faces, without changing what any other part shows. `before`: what cubes looked like, when their size has just changed. */
+export function applyPictures(jobs: PictureJob[], pictures: Picture[], density: number, before?: { kept: Map<Cube, ReturnType<typeof copyFaces>>, leftovers: Leftovers }) {
+	jobs = jobs.filter(job => Object.keys(job.faces).length || before?.kept.has(job.cube));
 	if (!jobs.length) return;
 	const wanted = new Map(jobs.map(job => [job.cube, job.faces] as const));
 	const isStill = (index: number | null | undefined) => typeof index == 'number' && !(pictures[index].frames > 1);
@@ -367,7 +369,7 @@ export function applyPictures(jobs: PictureJob[], pictures: Picture[], density: 
 		const faces = wanted.get(cube);
 		return !!faces && (cube.box_uv || faces[face] !== undefined);
 	};
-	const leftovers = new Leftovers([...wanted.keys()], changes);
+	const leftovers = before?.leftovers ?? new Leftovers([...wanted.keys()], changes);
 
 	const blocks: Block[] = [];
 	const shared = new Map<number, { faces: [Cube, FaceKey][] }>();
@@ -379,7 +381,7 @@ export function applyPictures(jobs: PictureJob[], pictures: Picture[], density: 
 	};
 	for (const { cube, faces } of jobs) {
 		if (cube.box_uv) {
-			const kept = Object.fromEntries(FACES.filter(face => faces[face] === undefined).map(face => [face, copyFace(cube, face)]));
+			const kept = Object.fromEntries(FACES.filter(face => faces[face] === undefined).map(face => [face, before?.kept.get(cube)?.[face] ?? copyFace(cube, face)]));
 			const net = netRects(cube, tex);
 			const key = Object.keys(kept).length ? cube.uuid : JSON.stringify([net, faces]);
 			if (nets.has(key)) {

@@ -104,3 +104,6 @@ test('parts that sink below the ground and falls that end in the air are reporte
 	assert.equal(notes('loop', k => { k.pos('corps', { 0: [0, 0, 0], 0.5: [0, -6, 0], 1: [0, 0, 0] }); k.plant('pied_*'); }), '');
 	assert.equal(run(s => { s.group('o', [0, 9, 0], () => s.box('oeil', 'm', [0, 0, 0], [2, 2, 2])); s.anim('vol', 1, 'hold', k => k.pos('o', { 0: [0, 0, 0], 1: [0, 5, 0] })); }).notes.join(), '', 'it was already in the air');
 });
+test('keys outside the animation, and empty ones, are refused like everywhere else', () => {
+	for (const move of [{ 0: [0, 0, 0], 2: [0, 0, -4] }, {}, { a: [0, 0, 0] }]) assert.throws(() => run(s => { LEGS(s); s.anim('a', 2, k => k.plant('pied_*', move)); }), /from 0 \(start\) to 1 \(end\)/);
+});

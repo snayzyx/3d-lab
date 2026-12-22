@@ -4,6 +4,7 @@ import { chooseKind } from './kind.ts';
 // @ts-ignore not typed upstream
 import { display_presets } from '../display_mode/display_mode';
 import { applyPictures, fixedDensity, Leftovers, projectDetail, showsPicture, type Picture, type PictureJob } from './atlas.ts';
+import { checkRetime, describeLost, findAnimation as search, rememberMovement, retime, returnMovement, trimAnimations } from './movement.ts';
 import { toNodeName } from './names.ts';
 import { runInSandbox } from './studio/sandbox.ts';
 import { adopt, checkCube, checkGroupRotation, defaultParent, findNode, guard, isCube, isGroup, modelCenter, refresh, shortId, ToolError, withContent, type Node } from './nodes.ts';
@@ -17,13 +18,26 @@ export function setupBuild() {
 	// Written only when used; the condition alone would also keep them from being read again
 	new Property(ModelProject, 'object', 'lab_materials', {
 		exposed: false, condition: () => Object.keys(Project?.lab_materials ?? {}).length > 0,
-		merge(instance, data) { if (data.lab_materials && typeof data.lab_materials == 'object') instance.lab_materials = structuredClone(data.lab_materials); },
+		merge(instance, data) {
+			if (!isRecord(data.lab_materials)) return;
+			instance.lab_materials = Object.fromEntries(Object.entries(structuredClone(data.lab_materials)).filter(([, m]) => isRecord(m)));
+		},
 	});
 	new Property(ModelProject, 'number', 'lab_detail', {
 		exposed: false, condition: () => !!Project?.lab_detail,
 		merge(instance, data) { if (data.lab_detail >= 0.5 && data.lab_detail <= 8) instance.lab_detail = data.lab_detail; },
 	});
+	Blockbench.on('create_undo_save', ({ save, aspects }: any) => {
+		if (aspects.lab) save.lab = JSON.parse(JSON.stringify({ materials: Project.lab_materials ?? {}, detail: Project.lab_detail ?? 0 }));
+	});
+	Blockbench.on('load_undo_save', ({ save }: any) => {
+		if (!save.lab) return;
+		Project.lab_materials = JSON.parse(JSON.stringify(save.lab.materials));
+		Project.lab_detail = save.lab.detail;
+		if (save.animations) trimAnimations(save.animations);
+	});
 }
+const isRecord = (value: any) => !!value && typeof value == 'object' && !Array.isArray(value);
 
 /** `copper`, or `copper|north:eye,up:gold` when some faces differ */
 export function writeMaterial(material: string, faces: Partial<Record<FaceKey, string>>): string {
@@ -110,17 +124,20 @@ export async function build({ script, format, version }: { script: string, forma
 		return { cube, job, faces };
 	});
 	const animations = plan.animations;
+	const retimes = plan.retimes.map((item: any) => checkRetime(item, target));
+	if (target && (Object.keys(plan.display).length || plan.display_preset)) throw new ToolError('The user selected some parts: how the whole item is held stays as it is.');
 	if (target) for (const animation of animations) {
 		for (const { bone } of animation.tracks) if (!keys.has(bone)) guard(target, 'shape', findNode(bone));
 		const before = findAnimation(animation.name);
 		if (before && Math.abs(before.length - animation.length) > 0.01) throw new ToolError(`"${before.name}" lasts ${before.length} s and also moves parts outside the selection. Keep that length.`);
 	}
-	if (!groups.length && !cubes.length && !removes.length && !repaints.length && !animations.length && !Object.keys(plan.display).length && !plan.display_preset) {
+	if (!groups.length && !cubes.length && !removes.length && !repaints.length && !animations.length && !retimes.length && !Object.keys(plan.display).length && !plan.display_preset) {
 		throw new ToolError('The script built nothing. Call box, group, repaint, anim…');
 	}
 
 	const result = AiEdit.mutate(() => {
 		const leftovers = removes.length ? new Leftovers(removes.flatMap(withContent).filter(isCube)) : null;
+		const lost = rememberMovement(removes.flatMap(withContent));
 		for (const node of removes) if (OutlinerNode.uuids[node.uuid]) (node as any).remove(false);
 
 		const made = new Map<string, Group>();
@@ -156,7 +173,10 @@ export async function build({ script, format, version }: { script: string, forma
 		Project.lab_materials = { ...Project.lab_materials, ...plan.materials };
 		Project.lab_detail = plan.density;
 		refresh(all);
-		for (const animation of animations) addAnimation(animation, made, !!target);
+		returnMovement([...made.values()]);
+		retimes.forEach(retime);
+		const notes = animations.flatMap((animation: any) => addAnimation(animation, made, !!target));
+		notes.push(...describeLost(lost.filter(entry => !animations.some((a: any) => findAnimation(a.name)?.uuid == entry.animation))), ...plan.notes);
 		applyDisplay(plan, cubes);
 		adopt(target, all);
 		return {
@@ -165,7 +185,7 @@ export async function build({ script, format, version }: { script: string, forma
 			...(removes.length ? { removed: removes.length } : {}), ...(repaints.length ? { repainted: repaints.length } : {}),
 			...(animations.length ? { animations: animations.map((a: any) => a.name).join(', ') } : {}),
 			size: modelSize(),
-			...(plan.notes.length ? { check: plan.notes.join(' ') } : {}),
+			...(notes.length ? { check: notes.join(' ') } : {}),
 		};
 	});
 	return result;
@@ -190,29 +210,29 @@ function modelSize(): string {
 }
 
 const animationName = (name: string) => Format.id.startsWith('bedrock') && !name.includes('.') ? `animation.${toNodeName(Project.name || 'model', '\\w')}.${toNodeName(name, '\\w')}` : name;
-/** Bedrock names carry the name of the model, which may have changed since */
-const findAnimation = (name: string) => {
-	const all = (window as any).Animation.all as any[];
-	return all.find(a => a.name == animationName(name)) ?? all.find(a => a.name.startsWith('animation.') && a.name.endsWith('.' + name));
-};
+const findAnimation = (name: string) => search(name, animationName(name));
 
-/** Replaces an animation of the same name. With `merge`, the bones it does not mention keep their movement. */
-function addAnimation({ name, length, loop, tracks }: any, made: Map<string, Group>, merge: boolean) {
-	const AnimationClass = (window as any).Animation;
+/** Gives groups their movement. Sounds, marks and settings of an animation of that name stay. Returns remarks. */
+function addAnimation({ name, length, loop, tracks, keep }: any, made: Map<string, Group>, scoped: boolean): string[] {
 	const before = findAnimation(name);
-	const label = before?.name ?? animationName(name);
-	const animators: Record<string, any> = merge && before ? before.getUndoCopy({}, false).animators ?? {} : {};
-	if (merge && before) loop = before.loop;
-	before?.remove(false, false);
-	const moved = new Set(tracks.map(({ bone }: any) => (made.get(bone) ?? findNode(bone)).uuid));
-	for (const uuid of moved as Set<string>) delete animators[uuid];
+	const animators: Record<string, any> = {};
 	for (const { bone, channel, ease, keys } of tracks) {
 		const group = made.get(bone) ?? findNode(bone) as Group;
 		animators[group.uuid] ??= { name: group.name, type: 'bone', keyframes: [] };
 		for (const [time, [x, y, z]] of keys) animators[group.uuid].keyframes.push({ channel, time, interpolation: ease, data_points: [{ x: String(x), y: String(y), z: String(z) }] });
 	}
-	const animation = new AnimationClass({ name: label, loop, length, snapping: 100, animators });
-	animation.add(false);
+	if (!before) {
+		new (window as any).Animation({ name: animationName(name), loop, length, snapping: 100, animators }).add(false);
+		return [];
+	}
+	const still: string[] = [];
+	for (const uuid of Object.keys(before.animators)) {
+		if (uuid == 'effects' || (!animators[uuid] && (keep || scoped))) continue;
+		if (!animators[uuid] && before.animators[uuid].keyframes.length) still.push(OutlinerNode.uuids[uuid]?.name ?? before.animators[uuid].name);
+		before.removeAnimator(uuid);
+	}
+	before.extend({ length, ...(scoped ? {} : { loop }), animators });
+	return still.length ? [`"${before.name}" no longer moves ${still.slice(0, 12).join(', ')}${still.length > 12 ? '…' : ''}: call k.keep() in it if they should go on as before.`] : [];
 }
 
 /** Where a hand holds an upright tool, and how big it looks in each place */
