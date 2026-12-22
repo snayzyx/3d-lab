@@ -18,6 +18,8 @@ export async function launchApp({ env = {}, root = ROOT, userData } = {}) {
 	});
 	const page = await app.firstWindow();
 	page.setDefaultTimeout(8000);
+	// The mouse of whoever sits at this computer stays out of it
+	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => window.setIgnoreMouseEvents(true)));
 	const errors = [];
 	page.on('pageerror', error => errors.push(String(error)));
 	await page.waitForFunction(() => window.Blockbench?.setup_successful === true || window.ErrorLog?.length, null, { timeout: 30000 });

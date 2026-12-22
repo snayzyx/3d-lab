@@ -77,12 +77,11 @@ test('Ctrl+Z right after a message undoes it, even from the text box', async () 
 	await el('input').fill('texte'); await el('input').press('Control+z');
 	assert.equal(await page.evaluate(() => Cube.all.length), 2);
 });
-test('while Claude works: stop is offered, editing is blocked, the camera is free', async () => {
+test('while Claude works: stop is offered, and the editor and the camera stay free', async () => {
 	await page.evaluate(() => Preview.selected.loadAnglePreset(DefaultCameraPresets[0]));
 	await say(script({ wait: 6000 }));
 	await el('stop').waitFor();
-	assert.equal(await page.evaluate(() => document.body.classList.contains('ai-busy')), true);
-	assert.equal(await page.evaluate(() => Transformer.visible), false);
+	assert.deepEqual(await page.evaluate(() => { const count = Cube.all.length; BarItems.add_cube.click(); const result = [Cube.all.length - count, Transformer.visible]; Undo.undo(); return [...result, Cube.all.length - count]; }), [1, true, 0]);
 	const box = await page.locator('#preview canvas').first().boundingBox();
 	const camera = () => page.evaluate(() => Preview.selected.camera.position.toArray().join());
 	const before = await camera();
@@ -90,7 +89,6 @@ test('while Claude works: stop is offered, editing is blocked, the camera is fre
 	await page.waitForTimeout(80);
 	assert.notEqual(await camera(), before);
 	await el('stop').click(); await idle();
-	assert.equal(await page.evaluate(() => document.body.classList.contains('ai-busy')), false);
 	assert.match(await el('messages').innerText(), /Arrêté/);
 });
 test('a double click on send does not stop Claude; after stop the keyboard stays in the chat', async () => {

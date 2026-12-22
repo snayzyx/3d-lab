@@ -1,4 +1,4 @@
-import { confirmStop } from './ai/turn'; // 3D-Lab
+import { confirmStop, Turn } from './ai/turn'; // 3D-Lab
 import { addStartScreenSection } from './interface/start_screen';
 import { electron, app, fs, PathModule, currentwindow, shell, ipcRenderer, process, nativeImage, SystemInfo } from './native_apis';
 import { separateThousands } from './util/math_util';
@@ -680,8 +680,8 @@ window.onbeforeunload = function (event) {
 	} catch(err) {}
 
 
-	if (Project.locked && !Blockbench.hasFlag('allow_closing')) { // 3D-Lab
-		confirmStop(Project).then(stopped => stopped && window.close());
+	if (Turn.anyBusy && !Blockbench.hasFlag('allow_closing')) { // 3D-Lab
+		confirmStop().then(stopped => stopped && window.close());
 		event.returnValue = true;
 		return true;
 	}

@@ -7,10 +7,12 @@ import { applyPictures, fixedDensity, Leftovers, projectDetail, showsPicture, ty
 import { checkRetime, describeLost, findAnimation as search, rememberMovement, retime, returnMovement, trimAnimations } from './movement.ts';
 import { toNodeName } from './names.ts';
 import { runInSandbox } from './studio/sandbox.ts';
+import type { Steps } from './visits.ts';
 import { adopt, checkCube, checkGroupRotation, defaultParent, findNode, guard, isCube, isGroup, modelCenter, refresh, shortId, ToolError, withContent, type Node } from './nodes.ts';
 import { FACES, type FaceKey, type Target } from './types.ts';
 
 const MAX_SCRIPT = 200000;
+const MAX_TRIES = 3;
 
 /** What Claude used stays with the project, so that a later message can use it again without describing it. */
 export function setupBuild() {
@@ -79,11 +81,12 @@ const context = () => ({
 });
 
 interface BuildInput { script?: string, fix?: { old: string, new: string }[], format?: string, version?: string }
-/** The last script of this message. Claude corrects it instead of writing it again. */
-let last: BuildInput & { built: boolean } | null = null;
-export const forgetScript = () => { last = null; };
+/** The last script of the message in each project. Claude corrects it instead of writing it again. */
+const scripts = new WeakMap<ModelProject, BuildInput & { built: boolean }>();
+export const forgetScript = (project: ModelProject) => { scripts.delete(project); };
 
 function corrected({ fix, format, version }: BuildInput): BuildInput {
+	const last = scripts.get(Project as ModelProject);
 	if (!last) throw new ToolError('There is no script to correct in this message yet. Send script.');
 	if (last.built) throw new ToolError('That script already built its parts: they would be there twice. Send a new script with only what changes.');
 	let { script } = last;
@@ -95,12 +98,13 @@ function corrected({ fix, format, version }: BuildInput): BuildInput {
 	return { script, format: format ?? last.format, version: version ?? last.version };
 }
 
-export async function build(input: BuildInput, target: Target | null) {
+export function* build(input: BuildInput, target: Target | null): Steps<any> {
 	if ((input.script === undefined) == (input.fix === undefined)) throw new ToolError('Give either script or fix.');
 	const job = input.fix ? corrected(input) : input;
-	last = { ...job, built: false };
+	const last = { ...job, built: false };
+	scripts.set(Project as ModelProject, last);
 	try {
-		const result = await runScript(job, target);
+		const result = yield* runScript(job, target);
 		last.built = !!(result.boxes || result.groups);
 		return result;
 	} catch (error) {
@@ -109,14 +113,19 @@ export async function build(input: BuildInput, target: Target | null) {
 	}
 }
 
-async function runScript({ script, format, version }: BuildInput, target: Target | null) {
+function* runScript({ script, format, version }: BuildInput, target: Target | null): Steps<any> {
 	if (typeof script != 'string' || !script.trim()) throw new ToolError('script is empty.');
 	if (script.length > MAX_SCRIPT) throw new ToolError('This script is too long. Use loops and functions, or split it.');
 	chooseKind(format, version, script);
-	const project = Project;
-	const plan = await runInSandbox('run', { script, context: { ...context(), nodes: describeNodes(), materials: JSON.parse(JSON.stringify(Project.lab_materials ?? {})) } })
-		.catch(error => { throw new ToolError(error.message); });
-	if (Project != project || !AiEdit.active) throw new ToolError('The project was closed.');
+	const room = Project.uuid;
+	let plan: any;
+	for (let tries = 0, seen = null; !seen || (AiEdit.doneSince(seen) && tries < MAX_TRIES); tries++) {
+		// Again when the user changed the model while the script ran: it measured what is no longer there
+		seen = AiEdit.mark();
+		const input = { script, context: { ...context(), nodes: describeNodes(), materials: JSON.parse(JSON.stringify(Project.lab_materials ?? {})) } };
+		plan = yield () => runInSandbox(room, 'run', input).catch(error => { throw new ToolError(error.message); });
+	}
+	if (!AiEdit.active) throw new ToolError('This request is over.');
 
 	// The worker is not trusted: names and numbers are checked like any other input
 	const keys = new Map<string, any>(plan.groups.map((group: any) => [group.key, group]));
@@ -303,7 +312,7 @@ function applyDisplay(plan: any, cubes: any[]) {
 }
 
 /** Pictures for cubes that change size and still look the way their material made them. Others keep theirs, stretched. */
-export async function repaintFor(changes: { cube: Cube, from: number[], to: number[] }[]): Promise<{ jobs: PictureJob[], pictures: Picture[] } | null> {
+export function* repaintFor(changes: { cube: Cube, from: number[], to: number[] }[]): Steps<{ jobs: PictureJob[], pictures: Picture[] } | null> {
 	const materials = Project.lab_materials ?? {};
 	const usable = changes.filter(({ cube }) => {
 		const look = readMaterial(cube);
@@ -316,9 +325,8 @@ export async function repaintFor(changes: { cube: Cube, from: number[], to: numb
 		jobs: usable.map(change => ({ node: size(change), ...readMaterial(change.cube) })),
 		materials: JSON.parse(JSON.stringify(materials)), density, context: rest,
 	});
-	const paint = (input: object) => runInSandbox('repaint', input).catch(error => { throw new ToolError(error.message); });
-	const old = await paint(input(({ cube }) => node(cube, cube.from, cube.to)));
-	const { cubes, pictures } = await paint(input(({ cube, from, to }) => node(cube, from, to)));
+	const room = Project.uuid, sizes = [input(({ cube }) => node(cube, cube.from, cube.to)), input(({ cube, from, to }) => node(cube, from, to))];
+	const [old, { cubes, pictures }] = yield () => Promise.all(sizes.map(size => runInSandbox(room, 'repaint', size))).catch(error => { throw new ToolError(error.message); });
 	return {
 		pictures,
 		jobs: usable.map(({ cube }, i) => {

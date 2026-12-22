@@ -7,6 +7,7 @@ import { describeLost, readAnimation, rememberMovement } from './movement.ts';
 import { renderViews, VIEWS, type ViewAngle } from './look.ts';
 import { toNodeName } from './names.ts';
 import { adopt, checkCube, checkGroupRotation, findNode, guard, isCube, isGroup, modelCenter, parentUuid, readParent, readVec, refresh, round, shortId, ToolError, withContent, type CubeShape, type Node, type Vec } from './nodes.ts';
+import { follow, type Steps } from './visits.ts';
 import { FACES, type FaceKey, type Target, type ToolDef, type ToolResult } from './types.ts';
 
 const MAX_ITEMS = 400;
@@ -184,7 +185,7 @@ function getElements({ ids, animation }: any): string {
 
 // Changing: each function checks everything first, then changes everything in one step
 
-async function update({ items }: any, target: Target | null) {
+function* update({ items }: any, target: Target | null): Steps<any> {
 	const seen = new Set<Node>();
 	const plans = items.map((item: any) => {
 		const node = findNode(item.id) as any;
@@ -239,7 +240,9 @@ async function update({ items }: any, target: Target | null) {
 
 	const resized = plans.flatMap(({ changes }: any) => changes).filter(({ part, data }: any) => isCube(part) && data.from
 		&& [0, 1, 2].some(i => Math.abs((data.to[i] - data.from[i]) - (part.to[i] - part.from[i])) > 1e-6));
-	const look = resized.length ? await repaintFor(resized.map(({ part, data }: any) => ({ cube: part, from: data.from, to: data.to }))) : null;
+	const mark = AiEdit.mark();
+	const look = resized.length ? yield* repaintFor(resized.map(({ part, data }: any) => ({ cube: part, from: data.from, to: data.to }))) : null;
+	if (look && AiEdit.doneSince(mark)) return yield* update({ items }, target); // the user changed the model meanwhile
 
 	// In the box layout the size decides where each face is in the texture
 	const boxed = resized.map(({ part }: any) => part as Cube).filter((cube: Cube) => cube.box_uv && FACES.some(face => cube.faces[face].getTexture()));
@@ -423,14 +426,18 @@ function checkInput(tool: ToolDef, schema: any, value: any, at = '') {
 
 export { findNode, parentOf } from './nodes.ts';
 
-export async function runTool(name: string, input: any, target: Target | null): Promise<ToolResult> {
+/** `open` opens the project for each step. Without it, the open project is the one, and nothing else changes it. */
+export async function runTool(name: string, input: any, target: Target | null, open: <R>(work: () => R) => R | Promise<R> = work => work()): Promise<ToolResult> {
 	try {
 		const tool = TOOLS.find(tool => tool.name == name);
 		if (!tool) throw new ToolError(`There is no tool "${name}".`);
-		if (!Project) throw new ToolError('No project is open.');
 		input ??= {};
 		checkInput(tool, tool.inputSchema, input);
-		const result = await HANDLERS[name](input, target);
+		const result = await follow((function* (): Steps<any> {
+			if (!Project) throw new ToolError('No project is open.');
+			const answer = HANDLERS[name](input, target);
+			return answer?.[Symbol.iterator] && typeof answer != 'string' ? yield* answer : answer;
+		})(), open);
 		if (result?.content) return result;
 		return { content: [{ type: 'text', text: typeof result == 'string' ? result : JSON.stringify(result) }] };
 	} catch (error) {

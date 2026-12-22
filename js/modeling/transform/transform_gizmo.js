@@ -1217,7 +1217,7 @@ import { TransformerModule } from "./transform_modules";
 				let module = TransformerModule.active;
 				if (module) {
 					let result = module.updateGizmo({});
-					this.visible = (result !== false) && Canvas.show_gizmos && !this.aiming_faces && !Project.locked; // 3D-Lab: the last two
+					this.visible = (result !== false) && Canvas.show_gizmos && !this.aiming_faces; // 3D-Lab: the last one
 					if (!this.visible) {
 						this.axis = this.hoverAxis = null;
 					}
@@ -1297,7 +1297,6 @@ import { TransformerModule } from "./transform_modules";
 				}
 			}
 			function onPointerDown( event ) {
-				if (UndoSystem.locked) return; // 3D-Lab
 				
 				document.addEventListener( "mouseup", onPointerUp, false );
 

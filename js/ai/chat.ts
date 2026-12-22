@@ -43,6 +43,9 @@ function stored<T extends object>(key: string, fallback: T): T {
 }
 const store = (key: string, value: object) => localStorage.setItem(key, JSON.stringify(value));
 
+/** What was being written in each tab. The start screen has its own. */
+const drafts = new Map<string, { text: string, images: AttachedImage[] }>();
+
 const layout = stored('lab_chat_layout', { open: true, width: 340 });
 
 function applyLayout() {
@@ -96,6 +99,7 @@ const component = {
 		face_mode: false,
 		ignored: [] as string[],
 		project_open: false,
+		tab: '',
 		can_work: true,
 		dragging: false,
 		can_retry: false,
@@ -118,8 +122,8 @@ const component = {
 				return faces?.length ? faces.map((face: FaceKey) => ({ ...part, face })) : [part];
 			});
 		},
-		items() { return this.state.conversation?.items ?? []; },
-		can_send() { return !this.state.busy && this.can_work && !!(this.text.trim() || this.images.length); },
+		items() { return this.state.now.conversation?.items ?? []; },
+		can_send() { return !this.state.now.busy && this.can_work && !!(this.text.trim() || this.images.length); },
 		placeholder() {
 			if (!this.project_open) return 'Décris ce que tu veux créer';
 			return this.chips.length ? 'Que veux-tu changer dans la sélection ?' : 'Décris ce que tu veux créer ou changer';
@@ -128,9 +132,9 @@ const component = {
 	watch: {
 		text() { this.$nextTick(this.fitInput); },
 		items: { deep: true, handler() { this.follow(); } },
-		'state.activity'() { this.follow(); },
-		'state.busy'() { this.can_retry = Turn.canRetry(); },
-		'state.conversation'() {
+		'state.now.activity'() { this.follow(); },
+		'state.now.busy'() { this.can_retry = Turn.canRetry(); },
+		'state.now.conversation'() {
 			this.can_retry = Turn.canRetry();
 			this.$nextTick(() => { this.$refs.messages.scrollTop = 1e9; });
 		},
@@ -156,10 +160,18 @@ const component = {
 		},
 		refresh() {
 			const before = this.selection.map((part: Chip) => part.uuid).join();
+			this.openDraft(Project ? Project.uuid : '');
 			this.project_open = !!Project;
 			this.can_work = !Project || !!(Format.edit_mode && !Format.image_editor);
 			this.selection = readSelection();
 			if (this.selection.map((part: Chip) => part.uuid).join() != before) this.ignored = [];
+		},
+		openDraft(tab: string) {
+			if (tab == this.tab) return;
+			drafts.set(this.tab, { text: this.text, images: this.images });
+			const { text, images } = drafts.get(tab) ?? { text: '', images: [] };
+			drafts.delete(tab);
+			Object.assign(this, { tab, text, images });
 		},
 		onCanvasSelect({ element, face, event }: any) {
 			if (!this.face_mode || !(element instanceof Cube) || !face) return;
@@ -182,10 +194,14 @@ const component = {
 			Transformer.updateSelection();
 		},
 		async submit(redo = false) {
-			if (redo ? this.state.busy || !this.chips.length : !this.can_send) return;
+			if (redo ? this.state.now.busy || !this.chips.length : !this.can_send) return;
 			if (!Project) {
+				const { text, images } = this;
 				if (!startProject()) return;
+				this.text = '';
+				this.images = [];
 				this.refresh();
+				Object.assign(this, { text, images });
 			}
 			const request = { text: this.text.trim(), images: this.images, target: this.target(), redo };
 			this.text = '';
@@ -296,7 +312,7 @@ const component = {
 			<section data-ai="panel" aria-label="Chat avec Claude">
 				<header class="ai_bar">
 					<h2>Claude</h2>
-					<button type="button" data-ai="new" title="Nouvelle conversation" :disabled="state.busy || !items.length" @click="clear"><i class="material-icons">add_comment</i></button>
+					<button type="button" data-ai="new" title="Nouvelle conversation" :disabled="state.now.busy || !items.length" @click="clear"><i class="material-icons">add_comment</i></button>
 					<button type="button" data-ai="fold" title="Replier le chat" @click="toggle"><i class="material-icons">chevron_right</i></button>
 				</header>
 				<div class="ai_messages" data-ai="messages" ref="messages" aria-live="polite">
@@ -315,10 +331,10 @@ const component = {
 						<div v-else-if="item.role == 'usage'" class="ai_usage" data-ai="usage" :title="usageDetail(item.usage)">{{ usageText(item.usage) }}</div>
 						<div v-else class="ai_notice" data-ai="notice">
 							<span>{{ item.text }}</span>
-							<button type="button" data-ai="retry" v-if="item.retry && can_retry && !state.busy && index == items.length - 1" @click="retry">Réessayer</button>
+							<button type="button" data-ai="retry" v-if="item.retry && can_retry && !state.now.busy && index == items.length - 1" @click="retry">Réessayer</button>
 						</div>
 					</template>
-					<div class="ai_status" data-ai="status" v-if="state.busy"><span class="ai_spinner"></span>{{ state.stopping ? 'Arrêt' : state.activity || 'Claude réfléchit' }}…</div>
+					<div class="ai_status" data-ai="status" v-if="state.now.busy"><span class="ai_spinner"></span>{{ state.now.stopping ? 'Arrêt' : state.now.activity || 'Claude réfléchit' }}…</div>
 				</div>
 
 				<footer>
@@ -335,8 +351,8 @@ const component = {
 						<button type="button" class="ai_icon" title="Joindre une image" @click="$refs.file.click()"><i class="material-icons">image</i></button>
 						<input type="file" ref="file" accept="image/*" multiple hidden @change="pickImages">
 						<button type="button" class="ai_icon" data-ai="face-mode" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
-						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
-						<button v-if="state.busy" key="main" type="button" class="ai_main" data-ai="stop" :disabled="state.stopping" @click="stop">Stop</button>
+						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.now.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
+						<button v-if="state.now.busy" key="main" type="button" class="ai_main" data-ai="stop" :disabled="state.now.stopping" @click="stop">Stop</button>
 						<button v-else key="main" type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
 					</div>
 					<div class="ai_choices">

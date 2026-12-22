@@ -73,7 +73,7 @@ test('hostile answers and polluted built-ins do not get through', async () => {
 	const start = await snapshot(page);
 	await build(`Object.prototype.polluted=1;Array.prototype.map=()=>[];postMessage({id:1,result:{}});box('a',mat('m','#fff'),[0,0,0],[1,1,1])`);
 	assert.equal(await page.evaluate(() => ({}).polluted), undefined);
-	await page.evaluate(() => Lab.resetSandbox());
+	await page.evaluate(() => Lab.resetSandbox(Project.uuid));
 	await newProject(page, 'free');
 	assert.deepEqual((await snapshot(page)).elements, start.elements);
 	await ok(`box('a',mat('m','#fff'),[0,0,0],[1,1,1])`);
@@ -88,7 +88,7 @@ test('an endless script is stopped, and the next one works', async () => {
 test('stopping frees a running script at once', async () => {
 	const [text, ms] = await page.evaluate(async () => {
 		Lab.AiEdit.start('x'); const start = performance.now();
-		const job = Lab.runTool('build', { script: 'for(;;);' }, null); setTimeout(() => Lab.resetSandbox(), 200);
+		const job = Lab.runTool('build', { script: 'for(;;);' }, null); setTimeout(() => Lab.resetSandbox(Project.uuid), 200);
 		const r = await job; Lab.AiEdit.end(); return [r.content[0].text, performance.now() - start];
 	});
 	assert.match(text, /stopped/); assert.ok(ms < 1500, `${ms} ms`);
@@ -104,7 +104,7 @@ test('functions stay for the next build, materials stay with the file', async ()
 	await ok(`mat('or','#ffcc00','metal');paint('damier',p=>p.each((x,y)=>(x+y)%2?'#000000':'#ffffff'));var vis=x=>box('vis','or',[x,0,0],[1,1,1]);vis(0);box('d','damier',[1,0,0],[1,1,1])`);
 	await ok(`vis(2)`);
 	const file = path.join(lab.userData, 'garde.bbmodel');
-	await page.evaluate(async file => { Project.save_path = file; Codecs.project.write(Codecs.project.compile(), file); Project.saved = true; await Project.close(true); Lab.resetSandbox(); }, file);
+	await page.evaluate(async file => { const { uuid } = Project; Project.save_path = file; Codecs.project.write(Codecs.project.compile(), file); Project.saved = true; await Project.close(true); Lab.resetSandbox(uuid); }, file);
 	await page.evaluate(file => Blockbench.read([file], {}, files => loadModelFile(files[0])), file);
 	await page.waitForFunction(() => Cube.all.length == 3);
 	assert.match((await runTool(page, 'get_project', {})).text, /or \(metal #ffcc00\)/);
@@ -140,7 +140,7 @@ test('scripts start every time, also right after a stop and with memory being cl
 			new Promise(resolve => setTimeout(resolve, 5000, { error: true, text: `start ${i} hangs` })),
 		]);
 		assert.equal(r.error, false, r.text);
-		await page.evaluate(() => { Lab.resetSandbox(); for (let i = 0; i < 100; i++) new Uint8Array(1e5); });
+		await page.evaluate(() => { Lab.resetSandbox(Project.uuid); for (let i = 0; i < 100; i++) new Uint8Array(1e5); });
 	}
 });
 test('every way to set how an item is shown', async () => {

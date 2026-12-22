@@ -28,12 +28,13 @@ export class ScriptError extends Error {}
 
 type Waiting = Map<number, (answer: any) => void>;
 interface Room { frame: HTMLIFrameElement, waiting: Waiting, port: MessagePort | null, ready: Promise<boolean>, close(): void }
-let room: Room | null = null;
+/** One for each project: what the script of one agent defines does not reach the others */
+const rooms = new Map<string, Room>();
 let counter = 0;
 
 /** Starts the sandbox if it is not there yet. Worth calling ahead of time: the first start can take a few seconds on a busy computer. */
-export function warmUp(): Room {
-	if (room) return room;
+export function warmUp(key = ''): Room {
+	if (rooms.has(key)) return rooms.get(key);
 	const frame = document.createElement('iframe');
 	const waiting: Waiting = new Map();
 	let settle: (ready: boolean) => void;
@@ -63,14 +64,15 @@ export function warmUp(): Room {
 	frame.setAttribute('aria-hidden', 'true');
 	frame.srcdoc = FRAME;
 	document.body.append(frame);
-	return room = made;
+	rooms.set(key, made);
+	return made;
 }
 
 /** Forgets everything earlier scripts left behind, and stops one that is still running. */
-export function resetSandbox(reason = 'The user stopped this request.') {
-	const current = room;
-	room = null;
+export function resetSandbox(key = '', reason = 'The user stopped this request.') {
+	const current = rooms.get(key);
 	if (!current) return;
+	rooms.delete(key);
 	current.close();
 	for (const answer of current.waiting.values()) answer({ error: { message: reason } });
 	current.waiting.clear();
@@ -85,20 +87,20 @@ function findLine(frame: HTMLIFrameElement, script: string): Promise<number | nu
 	});
 }
 
-export async function runInSandbox(task: string, input: any): Promise<any> {
-	const own = warmUp();
+export async function runInSandbox(key: string, task: string, input: any): Promise<any> {
+	const own = warmUp(key);
 	const id = ++counter;
 	const answer: any = await new Promise(resolve => {
-		let timer = setTimeout(() => resetSandbox('The script could not start. Try once more.'), START_LIMIT);
+		let timer = setTimeout(() => resetSandbox(key, 'The script could not start. Try once more.'), START_LIMIT);
 		own.waiting.set(id, value => {
 			clearTimeout(timer);
 			resolve(value);
 		});
 		own.ready.then(ready => {
-			if (!ready || room != own) return;
+			if (!ready || rooms.get(key) != own) return;
 			// Only the script's own time counts, not the start
 			clearTimeout(timer);
-			timer = setTimeout(() => resetSandbox(`The script ran for more than ${TIME_LIMIT / 1000} seconds. Look for an endless loop, or build less at once.`), TIME_LIMIT);
+			timer = setTimeout(() => resetSandbox(key, `The script ran for more than ${TIME_LIMIT / 1000} seconds. Look for an endless loop, or build less at once.`), TIME_LIMIT);
 			own.port.postMessage({ id, task, input });
 		});
 	});

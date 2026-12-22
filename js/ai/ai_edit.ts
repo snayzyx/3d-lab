@@ -1,11 +1,13 @@
 /**
- * Groups everything Claude changes for one message into a single history entry,
- * and keeps manual edits out of it. Blockbench tracks only one open edit at a time.
+ * Groups what Claude changes for one message into a single history entry. When the user does something by hand
+ * in between, that gets its own entry, and Claude goes on in a new one after it.
  */
 import { forgetLost } from './movement.ts';
 
-let label = '';
-let opened = false;
+interface Session { label: string, changed: boolean, entry: any }
+type Mark = [number, number, any, string];
+const sessions = new WeakMap<ModelProject, Session>();
+const current = () => Project ? sessions.get(Project) : undefined;
 
 function aspects(): any {
 	return {
@@ -24,57 +26,65 @@ function aspects(): any {
 	};
 }
 
+/** All of it is about the open project. */
 export const AiEdit = {
-	active: false,
+	get active() { return !!current(); },
 	/** Whether this session has changed the project */
-	get changed() { return opened; },
+	get changed() { return !!current()?.changed; },
 
-	start(entry_label: string) {
-		if (AiEdit.active) throw new Error('A session is already open');
-		if (Undo.current_save) throw new Error('Une modification manuelle est en cours');
-		label = entry_label;
-		opened = false;
+	start(label: string) {
+		if (current()) throw new Error('A session is already open');
+		sessions.set(Project as ModelProject, { label, changed: false, entry: null });
 		forgetLost();
-		AiEdit.active = true;
-		UndoSystem.locked = true;
 	},
 
-	/** Runs `fn`, the only code allowed to change the project during a session. Restores the project if it throws. */
+	/** Runs `fn`, the only code that changes the project for Claude. Restores the project if it throws. */
 	mutate<T>(fn: () => T): T {
-		if (!AiEdit.active) throw new Error('No open session');
-		UndoSystem.locked = false;
+		const session = current();
+		if (!session) throw new Error('No open session');
+		const undo = (Project as any).undo;
+		const before = undo.current_save = new UndoSystem.save(aspects());
+		let result: T;
 		try {
-			const first = !opened;
-			if (first) {
-				Undo.initEdit(aspects());
-				opened = true;
-			}
-			const before = first ? Undo.current_save : new UndoSystem.save(aspects());
-			try {
-				const result = fn();
-				Project.saved = false;
-				return result;
-			} catch (error) {
-				before.load(new UndoSystem.save(aspects()));
-				if (first) {
-					delete Undo.current_save;
-					opened = false;
-				}
-				throw error;
-			}
-		} finally {
-			UndoSystem.locked = true;
+			result = fn();
+		} catch (error) {
+			before.load(new UndoSystem.save(aspects()));
+			delete undo.current_save;
+			throw error;
 		}
+		if (session.entry && undo.index == undo.history.length && undo.history.at(-1) == session.entry) {
+			delete undo.current_save;
+			session.entry.post = new UndoSystem.save(aspects());
+			Blockbench.dispatchEvent('finished_edit', { aspects: session.entry.post.aspects, message: session.label });
+		} else {
+			session.entry = undo.finishEdit(session.label, aspects());
+		}
+		session.changed = true;
+		Project.saved = false;
+		return result;
 	},
 
-	/** Closes the session. Returns whether a history entry was made. */
-	end(): boolean {
-		if (!AiEdit.active) return false;
-		UndoSystem.locked = false;
-		AiEdit.active = false;
-		if (!opened) return false;
-		opened = false;
-		Undo.finishEdit(label, aspects());
-		return true;
+	/** Closes the session. Returns whether it changed something. */
+	end(project = Project as ModelProject): boolean {
+		const session = project && sessions.get(project);
+		if (!session) return false;
+		sessions.delete(project);
+		return session.changed;
+	},
+
+	/** Remembers where the history is */
+	mark(): Mark {
+		const { index, history } = (Project as any).undo;
+		return [index, history.length, history[index - 1], Format.id];
+	},
+	/** What was done by hand since then, or null */
+	doneSince([index, length, entry, format]: Mark): string[] | null {
+		const undo = (Project as any).undo;
+		if (Format.id != format) return [`converted to ${Format.id}`]; // this empties the history
+		if (undo.index == index && undo.history.length == length && undo.history[index - 1] == entry) return null;
+		const from = undo.history.indexOf(entry), own = current()?.entry;
+		const done = undo.history.slice(from < 0 && entry ? 0 : from + 1, undo.index).filter((e: any) => e.type != 'selection' && e != own).map((e: any) => String(e.action));
+		if (undo.index < index || (entry && from < 0)) done.unshift('undo');
+		return done.length ? done : null;
 	},
 };

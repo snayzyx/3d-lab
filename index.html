@@ -121,6 +121,7 @@
 					:class="{
 						selected: project.selected,
 						new_tab: project.is_new_tab,
+						ai_working: project.ai_state == 'working', ai_done: project.ai_state == 'done', /* 3D-Lab */
 						dragging: index == drag_target_index,
 						move_back:  (drag_position_index !== null && index > drag_target_index && drag_position_index >= index),
 						move_forth: (drag_position_index !== null && index < drag_target_index && drag_position_index <= index)

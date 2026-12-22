@@ -15,9 +15,10 @@ export function needAnimation(name: unknown) {
 }
 
 interface Lost { group: string, uuid: string, animation: string, label: string, data: any }
-/** Movement of groups removed since the message began */
-let lost: Lost[] = [];
-export const forgetLost = () => { lost = []; };
+/** Movement of groups removed since the message began, for each project */
+const kept = new WeakMap<ModelProject, Lost[]>();
+const missing = () => kept.get(Project as ModelProject) ?? [];
+export const forgetLost = () => { kept.delete(Project as ModelProject); };
 
 /** Call it before the groups go: the editor drops their movement with them. */
 export function rememberMovement(nodes: Node[]): Lost[] {
@@ -26,22 +27,22 @@ export function rememberMovement(nodes: Node[]): Lost[] {
 		for (const key of data.keyframes) delete key.uuid;
 		return { group: group.name, uuid: group.uuid, animation: a.uuid, label: a.name, data };
 	}));
-	lost.push(...found);
+	kept.set(Project as ModelProject, [...missing(), ...found]);
 	return found;
 }
 /** A group made again under the same name moves like the one before. */
 export function returnMovement(groups: Group[]) {
-	lost = lost.filter(entry => {
+	kept.set(Project as ModelProject, missing().filter(entry => {
 		if (OutlinerNode.uuids[entry.uuid]) return false; // the removal was taken back
 		const animation = all().find(a => a.uuid == entry.animation), group = groups.find(g => g.name == entry.group);
 		if (!animation || !group || animation.animators[group.uuid]?.keyframes.length) return true;
 		animation.extend({ animators: { [group.uuid]: { ...entry.data, name: group.name } } });
 		return false;
-	});
+	}));
 }
 /** What is still missing of what was just removed */
 export function describeLost(entries: Lost[]): string[] {
-	const gone = entries.filter(entry => lost.includes(entry));
+	const gone = entries.filter(entry => missing().includes(entry));
 	if (!gone.length) return [];
 	const names = [...new Set(gone.map(entry => entry.group))];
 	return [`The movement of ${names.slice(0, 12).join(', ')}${names.length > 12 ? '…' : ''} in ${[...new Set(gone.map(entry => entry.label))].join(', ')} went away with ${names.length > 1 ? 'them' : 'it'}. A group made again under the same name in this message gets it back.`];

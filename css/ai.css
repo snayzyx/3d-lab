@@ -39,13 +39,44 @@ body.ai-open #ai_chat_open > .icon {
 	color: var(--color-accent);
 }
 
-/* While Claude works, the panels rest. The 3D view stays live for the camera. */
-body.ai-busy .sidebar,
-body.ai-busy #top_slot,
-body.ai-busy #bottom_slot,
-body.ai-busy #main_toolbar {
+/* A ring that turns while Claude works in a tab, a dot when it finished while the user was elsewhere */
+.project_tab.ai_working,
+.project_tab.ai_done {
+	position: relative;
+}
+.project_tab.ai_working > .icon {
+	opacity: 0;
+}
+.project_tab.ai_working::before,
+.project_tab.ai_done::before {
+	content: '';
+	position: absolute;
+	box-sizing: border-box;
 	pointer-events: none;
-	opacity: 0.5;
+	border-radius: 50%;
+}
+.project_tab.ai_working::before {
+	left: 11px;
+	top: calc(50% - 7px);
+	width: 14px;
+	height: 14px;
+	border: 2px solid var(--color-accent);
+	border-right-color: transparent;
+	animation: ai_tab_working 0.9s linear infinite;
+}
+.project_tab.ai_done::before {
+	left: 20px;
+	top: 6px;
+	width: 9px;
+	height: 9px;
+	background: #4fd18b;
+	border: 1px solid var(--color-frame);
+}
+@keyframes ai_tab_working {
+	to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.project_tab.ai_working::before { animation-duration: 6s; }
 }
 
 #ai_chat button {

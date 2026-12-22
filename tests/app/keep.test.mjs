@@ -124,7 +124,7 @@ test('one bad material never blocks the others', async () => {
 	await newProject(page, 'free');
 	await ok("const C='#ff0000';const P={oeil(p){p.rect(0,0,p.w,p.h,'#00ff00')}};paint('fixe',p=>p.rect(0,0,p.w,p.h,C));paint('oeil',P.oeil);box('a','fixe',[0,0,0],[2,2,2]);box('b','oeil',[4,0,0],[2,2,2])");
 	assert.deepEqual(await page.evaluate(() => Object.keys(Project.lab_materials).sort()), ['m', 'oeil'], 'what depends on the rest of its script cannot be used again, so it is not offered');
-	await page.evaluate(() => Lab.resetSandbox());
+	await page.evaluate(() => Lab.resetSandbox(Project.uuid));
 	await ok("box('c','oeil',[8,0,0],[2,2,2])");
 	const id = await page.evaluate(() => Cube.all[0].uuid);
 	assert.equal((await runTool(page, 'update', { items: [{ id, scale: [2, 1, 1] }] })).error, false);

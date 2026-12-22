@@ -1,4 +1,4 @@
-/** One message to Claude, from sending to the single history entry it leaves. */
+/** Messages to Claude, from sending to the history entry they leave. Each project has its own agent; they work side by side. */
 import { Vue } from '../lib/libs';
 import { ipcRenderer } from '../native_apis';
 import { describeAction, describeBuild } from './actions.ts';
@@ -6,9 +6,11 @@ import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
 import { describeKind, isUndecided, startProject } from './kind.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
+import { ToolError } from './nodes.ts';
 import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
 import { forgetScript } from './build.ts';
 import { resetSandbox, warmUp } from './studio/sandbox.ts';
+import { isVisiting, setupVisits, visit } from './visits.ts';
 import type { AiEvent, Target, ToolResult } from './types.ts';
 
 export interface AttachedImage {
@@ -41,12 +43,18 @@ function readSettings(): { model: string, effort: string } {
 	}
 }
 
-/** Everything the chat shows. */
+/** What the chat shows of one project */
+interface View {
+	busy: boolean
+	stopping: boolean
+	activity: string
+	conversation: Conversation | null
+}
+const blank = (): View => ({ busy: false, stopping: false, activity: '', conversation: null });
+
+/** Everything the chat shows. `now` is about the open project. */
 export const state = Vue.observable({
-	busy: false,
-	stopping: false,
-	activity: '',
-	conversation: null as Conversation | null,
+	now: blank(),
 	/** Empty: what Claude Code uses by default */
 	settings: readSettings(),
 });
@@ -55,101 +63,250 @@ export function saveSettings() {
 	localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
 }
 
-/** The project the request is about */
-let working: ModelProject | null = null;
-let looks = 0;
-let new_paragraph = false;
-/** Set when the request goes on in a new project */
-let moving: { brief: string } | null = null;
-let target: Target | null = null;
-let running: Promise<void> | null = null;
-let finish: ((event: AiEvent) => void) | null = null;
-let tool_queue: Promise<void> = Promise.resolve();
-/** What the connection in the main process was opened for */
-let link: { conversation: Conversation, session: string, settings: string } | null = null;
-const last_requests = new WeakMap<Conversation, Request>();
-
 const refusal = (text: string): ToolResult => ({ isError: true, content: [{ type: 'text', text }] });
+const nameOf = (project: ModelProject) => (project as any).getDisplayName(false) || 'ton modèle';
 
-async function answerTool(name: string, input: any): Promise<ToolResult> {
-	if (!state.busy || state.stopping) return refusal('The user stopped this request. Nothing was changed.');
-	if (!returnToWork()) return refusal('The project was closed.');
-	if (name == 'look' && looks >= MAX_LOOKS) return refusal('You already looked four times for this message. Finish now, and tell the user what you would still improve.');
-	if (name == 'new_model') return moveOut(input);
-	const { conversation } = state;
-	new_paragraph = true;
-	const { doing, done } = describeAction(name, input);
-	state.activity = doing;
-	const undecided = isUndecided();
-	const result = await runTool(name, input, target);
-	if (name == 'look' && !result.isError) looks++;
-	if (undecided && name == 'build' && !result.isError) conversation.items.push({ role: 'action', text: describeKind() });
-	// Claude corrects refused calls by itself; the user only sees what happened
-	if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : done });
-	state.activity = '';
-	return result;
-}
+/** The agent of one project. */
+class Agent {
+	/** Names it in the main process */
+	id = guid();
+	view: View = Vue.observable(blank());
+	running: Promise<void> | null = null;
+	last: Request | null = null;
+	/** Set when the request goes on in a new project */
+	moving: { brief: string } | null = null;
 
-/** The request goes on in its own project, whatever put it away meanwhile. */
-function returnToWork(): boolean {
-	if (!working || Project == working) return !!working;
-	if (!ModelProject.all.includes(working)) return false;
-	console.warn('[3D-Lab] The project of the request was put away. Taking it back.');
-	if (Project) Project.locked = false;
-	working.locked = false;
-	try { return working.select(); } finally { working.locked = true; }
-}
+	private looks = 0;
+	private new_paragraph = false;
+	private target: Target | null = null;
+	private finish: ((event: AiEvent) => void) | null = null;
+	private queue: Promise<void> = Promise.resolve();
+	private seen: any = null;
+	/** What the connection in the main process was opened for */
+	private link: { session: string, settings: string } | null = null;
 
-/** Another model is wanted: ends this request here, `send` takes it up again in a new project. */
-function moveOut(input: any): ToolResult {
-	if (target) return refusal('The user selected parts of this model: the request is about them.');
-	if (AiEdit.changed) return refusal('You already changed this project for this message. Finish here.');
-	if (!Outliner.root.length) return refusal('This project is empty: build here.');
-	moving = { brief: typeof input?.brief == 'string' ? input.brief : '' };
-	state.stopping = true;
-	return { content: [{ type: 'text', text: 'The request goes on in the new project.' }] };
-}
+	constructor(public project: ModelProject) {}
 
-ipcRenderer.on('ai:tool-call', (event, { id, name, input }) => {
-	tool_queue = tool_queue.then(async () => {
-		const result = await answerTool(name, input).catch(error => refusal(String(error)));
-		ipcRenderer.send('ai:tool-result', { id, result });
-		if (moving) ipcRenderer.send('ai:stop');
-	});
-});
-ipcRenderer.on('ai:event', (event, message: AiEvent) => {
-	const { conversation } = state;
-	if (!state.busy || !conversation) return;
-	if (message.type == 'session') {
-		conversation.session_id = link.session = message.id;
-	} else if (message.type == 'text') {
-		const last = conversation.items.at(-1);
-		if (last?.role == 'claude') last.text += (new_paragraph ? '\n\n' : '') + message.delta;
-		else if (message.delta.trim()) conversation.items.push({ role: 'claude', text: message.delta });
-		new_paragraph = false;
-	} else if (message.type == 'preparing') {
-		state.activity = describeAction(message.name, {}).doing;
-	} else if (message.type == 'done' || message.type == 'unavailable') {
-		finish?.(message);
+	private open = <T>(work: () => T) => visit(this.project, work);
+
+	private async answer(name: string, input: any): Promise<ToolResult> {
+		const { view } = this;
+		if (!view.busy || view.stopping) return refusal('The user stopped this request. Nothing was changed.');
+		if (name == 'look' && this.looks >= MAX_LOOKS) return refusal('You already looked four times for this message. Finish now, and tell the user what you would still improve.');
+		if (name == 'new_model') return this.open(() => this.moveOut(input));
+		const { conversation } = view;
+		this.new_paragraph = true;
+		// A call that waits for a good moment may outlive its request
+		const open = <T>(work: () => T) => this.open(() => {
+			if (view.stopping) throw new ToolError('The user stopped this request.');
+			return work();
+		});
+		let done: string, undecided = false, by_hand: string[] | null = null;
+		const result = await runTool(name, input, this.target, (work => open(() => {
+			if (done === undefined) {
+				const words = describeAction(name, input);
+				done = words.done;
+				view.activity = words.doing;
+				undecided = isUndecided();
+				by_hand = this.seen && AiEdit.doneSince(this.seen);
+			}
+			const answer = work();
+			if (undecided && !isUndecided() && name == 'build') conversation.items.push({ role: 'action', text: describeKind() });
+			this.seen = AiEdit.mark();
+			return answer;
+		})) as any);
+		if (name == 'look' && !result.isError) this.looks++;
+		// Claude corrects refused calls by itself; the user only sees what happened
+		if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : done });
+		view.activity = '';
+		if (by_hand) result.content.push({ type: 'text', text: `Before this, the user changed the model by hand: ${by_hand.slice(-12).join(', ')}. That is their work: keep it. Call get_project if it matters for what you do next.` });
+		return result;
 	}
-});
 
-async function connect(conversation: Conversation) {
-	const settings = JSON.stringify(state.settings);
-	if (link?.conversation == conversation && link.session == conversation.session_id && link.settings == settings) return;
-	link = null;
-	await ipcRenderer.invoke('ai:start', {
-		tools: TOOLS,
-		systemPrompt: SYSTEM_PROMPT,
-		resume: conversation.session_id,
-		model: state.settings.model,
-		effort: state.settings.effort,
-	});
-	link = { conversation, session: conversation.session_id, settings };
+	/** Another model is wanted: ends this request here, `send` takes it up again in a new project. */
+	private moveOut(input: any): ToolResult {
+		if (this.target) return refusal('The user selected parts of this model: the request is about them.');
+		if (AiEdit.changed) return refusal('You already changed this project for this message. Finish here.');
+		if (!Outliner.root.length) return refusal('This project is empty: build here.');
+		this.moving = { brief: typeof input?.brief == 'string' ? input.brief : '' };
+		this.view.stopping = true;
+		return { content: [{ type: 'text', text: 'The request goes on in the new project.' }] };
+	}
+
+	onCall(id: string, name: string, input: any) {
+		this.queue = this.queue.then(async () => {
+			const result = await this.answer(name, input).catch(error => refusal(String(error?.message ?? error)));
+			ipcRenderer.send('ai:tool-result', { agent: this.id, id, result });
+			if (this.moving) ipcRenderer.send('ai:stop', this.id);
+		});
+	}
+
+	onEvent(message: AiEvent) {
+		const { view } = this, { conversation } = view;
+		if (!view.busy || !conversation) return;
+		if (message.type == 'session') {
+			conversation.session_id = message.id;
+			if (this.link) this.link.session = message.id;
+		} else if (message.type == 'text') {
+			const last = conversation.items.at(-1);
+			if (last?.role == 'claude') last.text += (this.new_paragraph ? '\n\n' : '') + message.delta;
+			else if (message.delta.trim()) conversation.items.push({ role: 'claude', text: message.delta });
+			this.new_paragraph = false;
+		} else if (message.type == 'preparing') {
+			view.activity = describeAction(message.name, {}).doing;
+		} else if (message.type == 'done' || message.type == 'unavailable') {
+			this.finish?.(message);
+		}
+	}
+
+	private async connect(conversation: Conversation) {
+		const settings = JSON.stringify(state.settings);
+		if (this.link && this.link.session == conversation.session_id && this.link.settings == settings) return;
+		this.link = null;
+		await ipcRenderer.invoke('ai:start', {
+			agent: this.id,
+			tools: TOOLS,
+			systemPrompt: SYSTEM_PROMPT,
+			resume: conversation.session_id,
+			model: state.settings.model,
+			effort: state.settings.effort,
+		});
+		this.link = { session: conversation.session_id, settings };
+	}
+
+	private setBusy(busy: boolean) {
+		const { view, project } = this;
+		view.busy = busy;
+		view.stopping = false;
+		view.activity = '';
+		(project as any).ai_state = busy ? 'working' : Project == project ? '' : 'done';
+		if (!busy && !this.moving && Project != project && ModelProject.all.includes(project)) Blockbench.showQuickMessage(`Claude a fini : ${nameOf(project)}`, 2500);
+	}
+
+	/** When Claude replaced the selected parts, the new ones take over the selection. Otherwise the next message would cover the whole project. */
+	private selectReplacements(before: Target | null) {
+		if (!before || before.nodes.some(uuid => OutlinerNode.uuids[uuid]) || Outliner.selected.length || (Group.multi_selected as Group[]).length) return;
+		const made = this.target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
+		for (const uuid of made) {
+			if (made.includes(parentOf(uuid))) continue;
+			const node = OutlinerNode.uuids[uuid] as any;
+			if (node instanceof Group) node.multiSelect();
+			else node.markAsSelected();
+		}
+		updateSelection();
+	}
+
+	/** The outcome is told in the conversation. */
+	async run(request: Request, repeated: boolean) {
+		const { project, view } = this;
+		this.setBusy(true);
+		this.last = request;
+		this.looks = 0;
+		this.moving = null;
+		this.seen = null;
+		forgetScript(project);
+		warmUp(project.uuid);
+		let end: AiEvent, conversation: Conversation;
+		try {
+			conversation = view.conversation = await Conversations.load(project);
+			let gone = false;
+			const content = await this.open(() => {
+				AiEdit.end(); // left open by a failure
+				AiEdit.start(`Claude : ${request.redo ? 'refaire' : request.text.replace(/\s+/g, ' ').slice(0, 40) || 'image'}`);
+				this.seen = AiEdit.mark();
+				const target = this.target = request.target && JSON.parse(JSON.stringify(request.target)) as Target;
+				if (target) {
+					target.nodes = target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
+					target.beside = target.nodes.filter(uuid => !target.faces[uuid]?.length).map(parentOf);
+				}
+				if (repeated) {
+					if (conversation.items.at(-1)?.role == 'notice') conversation.items.pop();
+				} else {
+					conversation.items.push({
+						role: 'user',
+						text: request.text,
+						...(target ? { targets: targetNames(target) } : {}),
+						...(request.redo ? { redo: true } : {}),
+						...(request.images?.length ? { thumbs: request.images.map(image => image.thumb).filter(Boolean) } : {}),
+					});
+				}
+				gone = target && !target.nodes.length;
+				return gone ? null : compose(request, target);
+			});
+			Conversations.save(project);
+			if (gone) {
+				// Going on would hand Claude the whole project instead
+				conversation.items.push({ role: 'notice', text: "Ce que tu avais sélectionné n'existe plus. Sélectionne autre chose et renvoie ta demande." });
+				return;
+			}
+			const ended = new Promise<AiEvent>(resolve => { this.finish = resolve; });
+			await this.connect(conversation);
+			if (view.stopping) end = { type: 'done', ok: false, stopped: true };
+			else {
+				let refused = await ipcRenderer.invoke('ai:send', { agent: this.id, content });
+				if (refused == 'closed') {
+					this.link = null;
+					await this.connect(conversation);
+					refused = await ipcRenderer.invoke('ai:send', { agent: this.id, content });
+				}
+				if (refused) end = { type: 'done', ok: false, stopped: false, error: "Claude travaille déjà sur quatre projets, c'est le maximum. Attends que l'un d'eux soit fini, puis réessaie." };
+				else {
+					if (view.stopping) ipcRenderer.send('ai:stop', this.id); // asked while the message was leaving
+					end = await ended;
+				}
+			}
+			await this.queue;
+			if (end.type == 'unavailable') this.link = null;
+		} catch (error) {
+			console.error('[3D-Lab]', error);
+			this.link = null;
+			end = { type: 'done', ok: false, stopped: false, error: String((error as Error)?.message ?? error) };
+		} finally {
+			this.finish = null;
+			resetSandbox(project.uuid); // what one message defined does not leak into the next
+			const changed = AiEdit.end(project);
+			if (changed && request.target) await this.open(() => this.selectReplacements(request.target)).catch(() => {});
+			if (conversation) {
+				if (end?.type == 'done' && end.usage) conversation.items.push({ role: 'usage', text: '', usage: end.usage });
+				const notice = end && noticeFor(end, changed, !!this.moving);
+				if (notice) conversation.items.push(notice);
+				Conversations.save(project);
+			}
+			this.setBusy(false);
+		}
+	}
+
+	async stop() {
+		if (!this.view.busy) return;
+		this.moving = null;
+		if (!this.view.stopping) {
+			this.view.stopping = true;
+			resetSandbox(this.project.uuid);
+			ipcRenderer.send('ai:stop', this.id);
+		}
+		await this.running;
+	}
+	async clear() {
+		if (this.view.busy) return;
+		this.link = null;
+		Conversations.clear(this.project);
+		await Promise.all([ipcRenderer.invoke('ai:close', this.id), Conversations.settled()]);
+	}
 }
+
+const agents = new Map<ModelProject, Agent>();
+function agentOf(project: ModelProject): Agent {
+	if (!agents.has(project)) agents.set(project, new Agent(project));
+	return agents.get(project);
+}
+const agentById = (id: string) => [...agents.values()].find(agent => agent.id == id);
+const working = () => [...agents.values()].filter(agent => agent.view.busy);
+
+ipcRenderer.on('ai:tool-call', (event, { agent, id, name, input }) => agentById(agent)?.onCall(id, name, input));
+ipcRenderer.on('ai:event', (event, { agent, message }: { agent: string, message: AiEvent }) => agentById(agent)?.onEvent(message));
 
 /** The request as Claude gets it, with the project as it is right now. */
-function compose(request: Request): object[] {
+function compose(request: Request, target: Target | null): object[] {
 	let project = getProject(target);
 	const lines = project.split('\n');
 	if (lines.length > MAX_STATE_LINES) {
@@ -166,7 +323,7 @@ function compose(request: Request): object[] {
 }
 
 /** What to tell the user at the end, if anything. */
-function noticeFor(event: AiEvent, changed: boolean): Item | null {
+function noticeFor(event: AiEvent, changed: boolean, moving: boolean): Item | null {
 	const kept = changed ? " Ce qui est déjà fait est gardé, et Ctrl+Z l'annule d'un coup." : '';
 	if (event.type == 'unavailable') {
 		if (event.reason == 'missing') return { role: 'notice', retry: true, text: "Claude Code n'est pas installé sur cet ordinateur. Installe-le depuis claude.com/claude-code, puis réessaie." };
@@ -179,191 +336,112 @@ function noticeFor(event: AiEvent, changed: boolean): Item | null {
 	return { role: 'notice', retry: true, text: event.error || "Claude n'a pas pu répondre." };
 }
 
-function setBusy(project: ModelProject, busy: boolean) {
-	state.busy = busy;
-	state.stopping = false;
-	state.activity = '';
-	project.locked = busy;
-	document.body.classList.toggle('ai-busy', busy);
-	Transformer.updateSelection(); // hides the arrows, or brings them back
-}
-
 function targetNames(target: Target | null): string[] {
 	return target?.nodes.map(uuid => OutlinerNode.uuids[uuid]?.name).filter(Boolean) ?? [];
 }
 
-/** When Claude replaced the selected parts, the new ones take over the selection. Otherwise the next message would cover the whole project. */
-function selectReplacements(before: Target | null) {
-	if (!before || before.nodes.some(uuid => OutlinerNode.uuids[uuid])) return;
-	const made = target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
-	for (const uuid of made) {
-		if (made.includes(parentOf(uuid))) continue;
-		const node = OutlinerNode.uuids[uuid] as any;
-		if (node instanceof Group) node.multiSelect();
-		else node.markAsSelected();
-	}
-	updateSelection();
+/** Opens the project a request moves to. The user goes along only if they are still where they asked. */
+async function openFor(origin: ModelProject): Promise<ModelProject> {
+	const make = () => {
+		const from = Project as ModelProject | 0;
+		if (!startProject()) return null;
+		const made = Project as ModelProject;
+		if (from != origin) (from as ModelProject)?.select?.();
+		return made;
+	};
+	return Project == origin ? make() : visit(origin, () => {
+		const made = startProject() ? Project as ModelProject : null;
+		if (made) origin.select();
+		return made;
+	});
 }
 
-async function run(request: Request, repeated: boolean) {
-	const project = working = Project as ModelProject;
-	setBusy(project, true);
-	forgetScript();
-	looks = 0;
-	moving = null;
-	warmUp();
-	let end: AiEvent;
-	try {
-		// Claude builds the model at rest: the other modes pose it or put a player around it
-		if (!Modes.edit) (Modes.options.edit as Mode)?.select();
-		// Blockbench drops an unfinished edit when the next one starts; so do we
-		delete Undo.current_save;
-		Undo.closeAmendEditMenu();
-		AiEdit.start(`Claude : ${request.redo ? 'refaire' : request.text.replace(/\s+/g, ' ').slice(0, 40) || 'image'}`);
-
-		const conversation = state.conversation = await Conversations.load(project);
-		last_requests.set(conversation, request);
-		target = request.target && JSON.parse(JSON.stringify(request.target));
-		if (target) {
-			target.nodes = target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
-			target.beside = target.nodes.filter(uuid => !target.faces[uuid]?.length).map(parentOf);
-		}
-		if (repeated) {
-			if (conversation.items.at(-1)?.role == 'notice') conversation.items.pop();
-		} else {
-			conversation.items.push({
-				role: 'user',
-				text: request.text,
-				...(target ? { targets: targetNames(target) } : {}),
-				...(request.redo ? { redo: true } : {}),
-				...(request.images?.length ? { thumbs: request.images.map(image => image.thumb).filter(Boolean) } : {}),
-			});
-		}
-		Conversations.save(project);
-		if (target && !target.nodes.length) {
-			// Going on would hand Claude the whole project instead
-			conversation.items.push({ role: 'notice', text: "Ce que tu avais sélectionné n'existe plus. Sélectionne autre chose et renvoie ta demande." });
-			return;
-		}
-
-		const content = compose(request);
-		const ended = new Promise<AiEvent>(resolve => { finish = resolve; });
-		await connect(conversation);
-		if (state.stopping) end = { type: 'done', ok: false, stopped: true };
-		else {
-			let refused = await ipcRenderer.invoke('ai:send', content);
-			if (refused == 'closed') {
-				link = null;
-				await connect(conversation);
-				refused = await ipcRenderer.invoke('ai:send', content);
-			}
-			if (refused) end = { type: 'done', ok: false, stopped: false, error: 'Claude travaille déjà dans une autre fenêtre de 3D-Lab. Attends la fin, puis réessaie.' };
-			else {
-				if (state.stopping) ipcRenderer.send('ai:stop'); // asked while the message was leaving
-				end = await ended;
-			}
-		}
-		await tool_queue;
-		if (end.type == 'unavailable') link = null;
-	} catch (error) {
-		console.error('[3D-Lab]', error);
-		link = null;
-		end = { type: 'done', ok: false, stopped: false, error: String((error as Error)?.message ?? error) };
-	} finally {
-		finish = null;
-		resetSandbox(); // what one message defined does not leak into the next
-		let changed = false;
-		try {
-			returnToWork();
-			changed = AiEdit.end();
-			if (changed) selectReplacements(request.target);
-		} finally {
-			working = null;
-			setBusy(project, false);
-			if (end?.type == 'done' && end.usage) state.conversation?.items.push({ role: 'usage', text: '', usage: end.usage });
-			const notice = end && noticeFor(end, changed);
-			if (notice) state.conversation?.items.push(notice);
-			Conversations.save(project);
-		}
-	}
+async function start(project: ModelProject, request: Request, repeated: boolean) {
+	const agent = agentOf(project);
+	if (agent.view.busy) return;
+	const job = (async () => {
+		await agent.run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
+		if (!agent.moving) return;
+		const { brief } = agent.moving;
+		agent.moving = null;
+		const next = await openFor(project);
+		if (next) await start(next, { ...request, target: null, redo: false, brief }, false);
+	})();
+	agent.running = job;
+	await job;
 }
 
+/** Without a project given, everything is about the open one. */
 export const Turn = {
-	get busy() { return state.busy; },
-	get conversation() { return state.conversation; },
+	get busy() { return !!Project && !!agents.get(Project)?.view.busy; },
+	get anyBusy() { return working().length > 0; },
+	isBusy: (project: ModelProject) => !!agents.get(project)?.view.busy,
+	get conversation() { return state.now.conversation; },
 
 	/** Resolves when Claude is done, whatever the outcome. The target is the one given now. */
 	async send(request: Request, repeated = false) {
-		if (state.busy || !Project) return;
-		running = (async () => {
-			await run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
-			if (!moving) return;
-			const { brief } = moving;
-			moving = null;
-			if (startProject()) await run({ ...request, target: null, redo: false, brief }, false);
-		})();
-		await running;
+		if (Project) await start(Project, request, repeated);
 	},
 	/** Keeps what is already done. */
-	async stop() {
-		if (!state.busy) return;
-		moving = null;
-		if (!state.stopping) {
-			state.stopping = true;
-			resetSandbox();
-			ipcRenderer.send('ai:stop');
-		}
-		await running;
+	async stop(project = Project as ModelProject) {
+		await agents.get(project)?.stop();
 	},
-	canRetry() {
-		return !!state.conversation && last_requests.has(state.conversation);
-	},
+	canRetry: () => !!Project && !!agents.get(Project)?.last,
 	async retry() {
-		if (Turn.canRetry()) await Turn.send(last_requests.get(state.conversation), true);
+		if (Turn.canRetry()) await Turn.send(agents.get(Project as ModelProject).last, true);
 	},
 	/** Starts an empty conversation. The model does not change. */
 	async clear() {
-		if (state.busy || !Project) return;
-		link = null;
-		Conversations.clear(Project);
-		await Promise.all([ipcRenderer.invoke('ai:close'), Conversations.settled()]);
+		if (!Project) return;
+		const agent = agentOf(Project);
+		await agent.clear();
+		agent.last = null;
 	},
 };
 
-/** Asks before closing a project Claude is working on. Returns whether it may close. */
-export function confirmStop(project: ModelProject): Promise<boolean> {
-	if (!state.busy || project != Project) return Promise.resolve(!project.locked);
+/** Asks before closing a project Claude is working on, or the window. Returns whether it may close. */
+export function confirmStop(project?: ModelProject): Promise<boolean> {
+	const list = project ? working().filter(agent => agent.project == project) : working();
+	if (!list.length) return Promise.resolve(true);
 	if (Dialog.open?.id == 'lab_stop_confirm') return Promise.resolve(false);
 	return new Promise(resolve => {
 		new Dialog({
 			id: 'lab_stop_confirm',
 			title: 'Claude travaille encore',
-			lines: ['Fermer ce projet arrête Claude.'],
+			lines: [project ? 'Fermer ce projet arrête Claude.' : `Claude travaille sur ${list.map(agent => `« ${nameOf(agent.project)} »`).join(', ')}. Fermer la fenêtre l'arrête.`],
 			buttons: ['Arrêter et fermer', 'Continuer'],
 			onButton(button) {
 				if (button != 0) return resolve(false);
-				Turn.stop().then(() => resolve(true));
+				Promise.all(list.map(agent => agent.stop())).then(() => resolve(true));
 			},
 		}).show();
 	});
 }
 
 function followProject() {
-	if (state.busy) return; // the request keeps its own conversation
-	state.conversation = Conversations.peek(Project);
-	const project = Project;
+	if (isVisiting()) return;
+	const project = Project as ModelProject | 0;
+	if (!project) {
+		state.now = blank();
+		return;
+	}
+	(project as any).ai_state = agentOf(project).view.busy ? 'working' : '';
+	const { view } = agentOf(project);
+	state.now = view;
+	view.conversation = Conversations.peek(project) ?? view.conversation;
 	// A file being opened gets its path right after its project is selected
-	if (project) setTimeout(async () => {
-		const conversation = await Conversations.load(project);
-		if (Project == project) state.conversation = conversation;
-	}, 0);
+	setTimeout(async () => { view.conversation = await Conversations.load(project); }, 0);
 }
 
 export function setupTurns() {
-	Blockbench.on('select_project', followProject);
-	Blockbench.on('unselect_project select_no_project', ({ project }: { project?: ModelProject } = {}) => {
-		if (!state.busy) state.conversation = null;
-		else if (project && project == working) console.warn('[3D-Lab] Left the project of the request:', new Error().stack);
+	setupVisits();
+	Blockbench.on('select_project unselect_project select_no_project', followProject);
+	Blockbench.on('close_project', ({ project }: { project: ModelProject }) => {
+		const agent = agents.get(project);
+		if (!agent) return;
+		agents.delete(project);
+		resetSandbox(project.uuid);
+		ipcRenderer.invoke('ai:close', agent.id);
 	});
 	Blockbench.on('saved_state_changed', ({ project, saved }: { project: ModelProject, saved: boolean }) => {
 		if (saved) Conversations.save(project);

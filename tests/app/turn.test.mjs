@@ -43,7 +43,7 @@ test('stop keeps what is done, in one undo step', async () => {
 	await turn;
 	assert.ok(Date.now() - start < 2000);
 	assert.deepEqual(await names(), ['kept']);
-	assert.equal(await page.evaluate(() => Lab.Turn.busy || Lab.AiEdit.active || UndoSystem.locked || !!Project.locked), false);
+	assert.equal(await page.evaluate(() => Lab.Turn.busy || Lab.AiEdit.active || !!Project.locked), false);
 	await page.evaluate(() => Undo.undo());
 	assert.deepEqual(await names(), []);
 });
@@ -88,44 +88,42 @@ test('a look that shows nothing does not count', async () => {
 	await send(script(look, look, { tool: 'look', input: { part: 'rien' } }, cube('a'), look, look, look, look));
 	assert.equal((await items()).filter(i => i.role == 'claude').map(i => i.text).join('').match(/"image"/g).length, 4);
 });
-test('a request finds its project again when something else put it away', async () => {
+test('a request goes on in its project, whatever the user opens meanwhile', async () => {
 	await newProject(page, 'free');
 	const leave = kind => page.evaluate(kind => {
-		const project = Project; project.locked = false;
-		if (kind == 'none') { Interface.tab_bar.new_tab.visible = true; Interface.tab_bar.new_tab.select(); selectNoProject(); }
-		else ModelProject.all.find(p => p != project).select();
-		project.locked = true;
+		if (kind == 'none') Interface.tab_bar.openNewTab();
+		else ModelProject.all.find(p => p != Project).select();
+		return Project ? Project.uuid : null;
 	}, kind);
+	const mine = await page.evaluate(() => Project.uuid);
 	for (const kind of ['none', 'other']) {
-		const project = await page.evaluate(() => Project.uuid), count = (await names()).length, history = await page.evaluate(() => Undo.history.length);
+		await page.evaluate(id => ModelProject.all.find(p => p.uuid == id).select(), mine);
+		const count = (await names()).length, history = await page.evaluate(() => Undo.history.length);
 		const turn = send(script(cube('a'), { wait: 600 }, cube('b'), { text: 'Fini.' }));
 		await page.waitForFunction(count => Cube.all.length == count + 1, count);
-		await leave(kind);
+		const there = await leave(kind);
 		await turn;
-		assert.equal(await page.evaluate(() => Project.uuid), project);
+		assert.equal(await page.evaluate(() => Project ? Project.uuid : null), there);
+		await page.evaluate(id => ModelProject.all.find(p => p.uuid == id).select(), mine);
 		assert.equal((await names()).length, count + 2);
 		assert.equal(await page.evaluate(() => Undo.history.length), history + 1);
 		assert.equal((await items()).at(-1).text, 'Fini.');
-		assert.equal(await page.evaluate(() => !!Project.locked || Lab.Turn.busy || UndoSystem.locked), false);
 	}
-	// Also when nothing follows
-	const project = await page.evaluate(() => Project.uuid), turn = send(script(cube('c'), { wait: 600 }));
-	await until(() => Cube.all.some(c => c.name == 'c'));
-	await leave('none'); await turn;
-	assert.deepEqual(await page.evaluate(() => [Project.uuid, !!Project.locked, Undo.history.length]), [project, false, 3]);
 });
 test('images are passed on', async () => {
 	await send(script({ echo: true }), { images: [{ data: 'QUJD', mimeType: 'image/png' }] });
 	assert.match((await items()).at(-1).text, /"media_type":"image\/png","data":"QUJD"/);
 });
-test('other tabs, new projects and closing wait for Claude', async () => {
+test('other tabs and new projects stay available; closing the project asks first', async () => {
 	await newProject(page, 'bedrock');
-	const before = await page.evaluate(() => [Project.uuid, ModelProject.all.length]);
+	const [mine, count] = await page.evaluate(() => [Project.uuid, ModelProject.all.length]);
 	const turn = send(script({ wait: 6000 }));
 	await until(() => Lab.Turn.busy);
-	assert.equal(await page.evaluate(() => ModelProject.all[0].select()), false);
-	await page.evaluate(() => { try { window.newProject(Formats.free); } catch {} try { setupProject(Formats.free); } catch {} Interface.tab_bar.openNewTab(); });
-	assert.deepEqual(await page.evaluate(() => [Project.uuid, ModelProject.all.length]), before);
+	assert.equal(await page.evaluate(() => { const other = ModelProject.all[0]; other.select(); return Project == other; }), true);
+	await newProject(page, 'free');
+	assert.equal(await page.evaluate(() => ModelProject.all.length), count + 1);
+	await page.evaluate(() => Project.close(true));
+	await page.evaluate(id => ModelProject.all.find(p => p.uuid == id).select(), mine);
 	// keep working
 	const refused = page.evaluate(() => Project.close(true));
 	await page.locator('dialog#lab_stop_confirm').waitFor();
@@ -138,7 +136,7 @@ test('other tabs, new projects and closing wait for Claude', async () => {
 	await page.locator('dialog#lab_stop_confirm button').nth(0).click();
 	assert.equal(await closed, true);
 	await turn;
-	assert.equal(await page.evaluate(() => ModelProject.all.length), before[1] - 1);
+	assert.equal(await page.evaluate(() => ModelProject.all.length), count - 1);
 });
 test('a conversation comes back with its file, and is not stored in the file', async () => {
 	await newProject(page, 'bedrock');
@@ -164,21 +162,22 @@ test('a part replaced by delete then create stays in its group and stays selecte
 	await until(() => document.querySelector('[data-ai=chip]')?.innerText.trim() == 'lame neuve');
 	assert.deepEqual(await page.evaluate(() => Lab.Chat.target().nodes.map(id => OutlinerNode.uuids[id].name)), ['lame neuve']);
 });
-test('converting the format and renaming wait for Claude', async () => {
-	await page.evaluate(() => Cube.all[0].select());
-	const turn = send(script({ wait: 6000 }));
-	await until(() => Lab.Turn.busy);
-	const state = () => page.evaluate(() => [Format.id, Undo.history.length, Blockbench.hasFlag('renaming') || false]);
-	const start = await state();
-	await page.evaluate(() => { Formats.free.convertTo(); BarItems.rename.trigger(); });
-	assert.deepEqual(await state(), start);
-	await page.evaluate(() => Lab.Turn.stop()); await turn;
+test('the user can convert the format meanwhile: Claude hears about it and goes on', async () => {
+	await newProject(page, 'bedrock');
+	const turn = send(script(cube('a'), { wait: 600 }, { ...cube('b'), report: true }));
+	await until(() => Cube.all.length == 1);
+	await page.evaluate(() => { Formats.free.convertTo(); });
+	await turn;
+	assert.deepEqual([await page.evaluate(() => Format.id), await names()], ['free', ['a', 'b']]);
+	assert.match((await items()).filter(i => i.role == 'claude').map(i => i.text).join(''), /by hand.*converted to free/);
+	await page.evaluate(() => Undo.undo());
+	assert.deepEqual(await names(), ['a']);
 });
-test('Claude works and looks in edit mode', async () => {
+test('Claude works and looks in edit mode, and the user keeps theirs', async () => {
 	await newProject(page, 'java_block', '26.3');
-	await page.evaluate(() => Modes.options.display.select());
+	await page.evaluate(() => { Modes.options.display.select(); window.modes = []; Blockbench.on('finished_edit', window.note_mode = () => modes.push(Modes.selected.id)); });
 	await send(script(cube('a')));
-	assert.equal(await page.evaluate(() => Modes.selected.id), 'edit');
+	assert.deepEqual(await page.evaluate(() => { Blockbench.removeListener('finished_edit', note_mode); return [modes, Modes.selected.id]; }), [['edit'], 'display']);
 });
 test('the computer stays awake while Claude works, and only then', async () => {
 	const awake = () => lab.app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 200 }, (_, id) => powerSaveBlocker.isStarted(id)).filter(Boolean).length);

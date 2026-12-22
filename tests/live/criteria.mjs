@@ -76,7 +76,7 @@ try {
 		await page.evaluate(() => Lab.Turn.stop());
 		check('4. arrêt en moins de 2 s', Date.now() - start < 2000, `${Date.now() - start} ms`);
 		await turn;
-		check('4. projet valide', await page.evaluate(() => !UndoSystem.locked && !Project.locked && !!Codecs.project.compile()));
+		check('4. projet valide', await page.evaluate(() => !Project.locked && !!Codecs.project.compile()));
 		await save('epee');
 	} else if (scenario == 'creature') {
 		await newProject(page, 'bedrock');

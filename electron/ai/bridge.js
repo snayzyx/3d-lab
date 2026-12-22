@@ -1,4 +1,4 @@
-// 3D-Lab: links the windows to Claude. One connection per window, one request at a time in the whole app.
+// 3D-Lab: links the windows to Claude. One connection per agent, a few of them at work at the same time.
 import { app, ipcMain, powerSaveBlocker } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -6,7 +6,10 @@ import path from 'node:path';
 import { ClaudeCodeConnection, findClaude, readDefaults } from './claude_code.js';
 import { ConversationStore } from './conversations.js';
 
-/** @type {Map<number, {connection: ClaudeCodeConnection, calls: Map<string, Function>}>} */
+const MAX_BUSY = 4;
+/** Connections kept open for the next message. Each is a running program. */
+const MAX_RESTING = 3;
+/** By agent, in the order of their last message. @type {Map<string, {window: number, connection: ClaudeCodeConnection, calls: Map<string, Function>}>} */
 const links = new Map();
 const closing = new Set();
 const watched = new WeakSet();
@@ -41,10 +44,11 @@ function watch(contents) {
 	if (watched.has(contents)) return;
 	watched.add(contents);
 	const { id } = contents;
-	contents.on('destroyed', () => closeLink(id));
-	contents.on('render-process-gone', () => closeLink(id));
+	const closeAll = () => { for (const [agent, link] of [...links]) if (link.window == id) closeLink(agent); };
+	contents.on('destroyed', closeAll);
+	contents.on('render-process-gone', closeAll);
 	contents.on('did-start-navigation', details => {
-		if (details.isMainFrame && !details.isSameDocument) closeLink(id);
+		if (details.isMainFrame && !details.isSameDocument) closeAll();
 	});
 }
 
@@ -52,10 +56,12 @@ export function setupBridge() {
 	const work_dir = path.join(app.getPath('userData'), 'ai_session');
 	const store = new ConversationStore(path.join(app.getPath('userData'), 'ai_conversations'));
 
-	ipcMain.handle('ai:start', async (event, { tools, systemPrompt, resume, model, effort }) => {
+	ipcMain.handle('ai:start', async (event, { agent, tools, systemPrompt, resume, model, effort }) => {
 		const { sender } = event;
 		watch(sender);
-		await closeLink(sender.id);
+		await closeLink(agent);
+		const resting = [...links].filter(([, link]) => !link.connection.busy);
+		for (const [id] of resting.slice(0, Math.max(0, resting.length + 1 - MAX_RESTING))) closeLink(id);
 		if (!cleaned) {
 			// Left behind by a crash. Safe here: the profile belongs to one running app.
 			cleaned = true;
@@ -73,31 +79,33 @@ export function setupBridge() {
 				if (!connection.busy || connection.stopping) return resolve(refusal('This request is over. Nothing was changed.'));
 				const id = randomUUID();
 				calls.set(id, resolve);
-				sender.send('ai:tool-call', { id, name, input });
+				sender.send('ai:tool-call', { agent, id, name, input });
 			}),
 		});
 		connection.on('event', message => {
 			updateAwake();
-			if (!sender.isDestroyed()) sender.send('ai:event', message);
+			if (!sender.isDestroyed()) sender.send('ai:event', { agent, message });
 		});
-		links.set(sender.id, { connection, calls });
+		links.set(agent, { window: sender.id, connection, calls });
 		const defaults = readDefaults();
 		await connection.start({ tools, systemPrompt, resume, model: model || defaults.model, effort: effort || defaults.effort });
 	});
 	ipcMain.handle('ai:defaults', () => readDefaults());
 	/** Returns why the message was not sent, or null. */
-	ipcMain.handle('ai:send', (event, content) => {
-		if ([...links.values()].some(link => link.connection.busy)) return 'busy';
-		const link = links.get(event.sender.id);
+	ipcMain.handle('ai:send', (event, { agent, content }) => {
+		const link = links.get(agent);
 		if (!link) return 'closed';
+		if (link.connection.busy || [...links.values()].filter(link => link.connection.busy).length >= MAX_BUSY) return 'busy';
+		links.delete(agent);
+		links.set(agent, link);
 		link.connection.send(content);
 		updateAwake();
 		return null;
 	});
-	ipcMain.on('ai:stop', event => links.get(event.sender.id)?.connection.stop());
-	ipcMain.handle('ai:close', event => closeLink(event.sender.id));
-	ipcMain.on('ai:tool-result', (event, { id, result }) => {
-		const calls = links.get(event.sender.id)?.calls;
+	ipcMain.on('ai:stop', (event, agent) => links.get(agent)?.connection.stop());
+	ipcMain.handle('ai:close', (event, agent) => closeLink(agent));
+	ipcMain.on('ai:tool-result', (event, { agent, id, result }) => {
+		const calls = links.get(agent)?.calls;
 		calls?.get(id)?.(result);
 		calls?.delete(id);
 	});

@@ -15,7 +15,9 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Une seule face** : active « Cibler la face », puis clique sur la face. Claude peut seulement la repeindre.
 - **Refaire** : demande une autre version de la sélection.
 - **Image de référence** : colle-la ou dépose-la dans le chat.
-- **Annuler** : un seul Ctrl+Z annule tout ce qu'a fait un message.
+- **Plusieurs demandes en même temps** : chaque onglet a son Claude, et quatre peuvent travailler à la fois. Un cercle tourne sur l'onglet pendant le travail, une pastille verte dit que c'est fini.
+- **Continuer pendant ce temps** : change d'onglet, modélise, peins, annule, enregistre, même dans le modèle sur lequel Claude travaille. Il attend que tu relâches la souris, garde ce que tu as fait et en tient compte.
+- **Annuler** : un seul Ctrl+Z annule tout ce qu'a fait un message. Si tu as modifié le modèle entre-temps, tes gestes et les siens s'annulent séparément.
 - **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code. L'effort moyen suffit pour presque tout et consomme nettement moins ; garde l'effort élevé pour les grosses créatures.
 - **Tokens** : le chat affiche ce que chaque message a coûté. Laisse le curseur dessus pour le détail.
 

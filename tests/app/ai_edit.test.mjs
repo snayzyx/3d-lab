@@ -64,20 +64,23 @@ test('a session without changes leaves no history entry', async () => {
 	assert.deepEqual(result, [false, 0, false, false]);
 });
 
-test('manual edits, undo and redo are refused during a session, and work again after', async () => {
+test('what the user does by hand between two changes keeps its own history entry', async () => {
 	const result = await page.evaluate(() => {
 		const { AiEdit } = window.Lab;
-		BarItems.add_cube.click();
+		const add = name => AiEdit.mutate(() => { new Cube({ name, from: [0, 0, 0], to: [1, 1, 1] }).init(); });
+		const names = () => Cube.all.map(c => c.name).join();
 		AiEdit.start('Claude');
-		let refused = false;
-		try { BarItems.add_cube.click(); } catch (err) { refused = true; }
-		Undo.undo();
-		const during = Cube.all.length;
+		add('a'); add('b');
+		const mark = AiEdit.mark(), quiet = AiEdit.doneSince(mark);
+		BarItems.add_cube.click(); Cube.all.at(-1).name = 'main';
+		const heard = AiEdit.doneSince(mark)?.length;
+		add('c'); add('d');
 		AiEdit.end();
-		Undo.undo();
-		return { refused, during, after: Cube.all.length };
+		const seen = [names()];
+		while (Undo.index) { Undo.undo(); seen.push(names()); }
+		return { quiet, heard, seen: seen.map(n => n.split(',').filter(Boolean).length) };
 	});
-	assert.deepEqual(result, { refused: true, during: 1, after: 0 });
+	assert.deepEqual(result, { quiet: null, heard: 1, seen: [5, 3, 2, 0] });
 });
 
 test('a change that throws keeps the session usable and closable', async () => {
