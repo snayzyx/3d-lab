@@ -1,6 +1,7 @@
 /** The tools Claude gets, and the only code through which it touches the project. */
 import { AiEdit } from './ai_edit.ts';
 import { COLOR_PATTERN, colorCubes, plainColor, type ColorJob } from './color.ts';
+import { renderViews, VIEWS, type ViewAngle } from './look.ts';
 import { toNodeName } from './names.ts';
 import { checkScope, type ScopeAction } from './scope.ts';
 import { FACES, type FaceKey, type Target, type ToolDef, type ToolResult } from './types.ts';
@@ -68,6 +69,11 @@ export const TOOLS: ToolDef[] = [
 		name: 'set_color',
 		description: 'Plain colours, for whole parts (`color`) or single faces (`faces`). A group colours everything inside it.',
 		inputSchema: object({ items: list(object({ id: { type: 'string' }, color, faces: faceColors }, ['id'])) }, ['items']),
+	},
+	{
+		name: 'look',
+		description: 'Pictures of the whole model. Use it after building or a big change, to check the silhouette, gaps and colours.',
+		inputSchema: object({ views: { type: 'array', items: { type: 'string', enum: Object.keys(VIEWS) }, minItems: 1, maxItems: 8, description: 'Default: iso and iso_back' } }),
 	},
 ];
 
@@ -496,6 +502,17 @@ function setColor({ items }: any, target: Target | null) {
 	});
 }
 
+function look({ views = ['iso', 'iso_back'] }: { views?: ViewAngle[] }): ToolResult {
+	const unknown = views.find(view => !VIEWS[view]);
+	if (unknown !== undefined || !views.length) throw new ToolError(`Views are ${Object.keys(VIEWS).join(', ')}.`);
+	const images = renderViews(views);
+	if (!images) throw new ToolError('There is nothing visible to look at yet.');
+	return { content: images.flatMap((data, i) => [
+		{ type: 'text' as const, text: `${views[i]}: seen ${VIEWS[views[i]].label}` },
+		{ type: 'image' as const, data, mimeType: 'image/png' },
+	]) };
+}
+
 function refresh(nodes: Node[]) {
 	const elements = nodes.filter(node => !isGroup(node)) as OutlinerElement[];
 	Canvas.updateAllBones();
@@ -505,7 +522,7 @@ function refresh(nodes: Node[]) {
 const HANDLERS: Record<string, (input: any, target: Target | null) => any> = {
 	get_project: (_, target) => getProject(target),
 	get_elements: getElements,
-	create, update, delete: remove, duplicate, set_color: setColor,
+	create, update, delete: remove, duplicate, set_color: setColor, look,
 };
 
 /** Light check of the shape of the input; values are checked by each tool. */
