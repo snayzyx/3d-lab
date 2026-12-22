@@ -17,9 +17,13 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Image de référence** : colle-la ou dépose-la dans le chat.
 - **Plusieurs demandes en même temps** : chaque onglet a son Claude, et quatre peuvent travailler à la fois. Un cercle tourne sur l'onglet pendant le travail, une pastille verte dit que c'est fini.
 - **Continuer pendant ce temps** : change d'onglet, modélise, peins, annule, enregistre, même dans le modèle sur lequel Claude travaille. Il attend que tu relâches la souris, garde ce que tu as fait et en tient compte.
-- **Annuler** : un seul Ctrl+Z annule tout ce qu'a fait un message. Si tu as modifié le modèle entre-temps, tes gestes et les siens s'annulent séparément.
+- **Annuler** : le bouton « Annuler » sous la réponse, ou un seul Ctrl+Z, annule tout ce qu'a fait un message. « Rétablir » le remet. Si tu as modifié le modèle entre-temps, tes gestes et les siens s'annulent séparément.
+- **Voir le résultat** : sous la réponse, « Voir » sélectionne ce que Claude a changé et le centre dans la vue. Un bouton par animation la joue directement.
+- **Enchaîner** : écris la suite pendant que Claude travaille, elle part quand il a fini. Le crayon reprend un message en attente. Si tu arrêtes Claude, les messages en attente reviennent dans la zone de texte.
+- **Notification** : si 3D-Lab n'est pas au premier plan quand Claude finit, Windows te prévient.
+- **Clavier** : Ctrl+K va dans le chat, Échap revient à l'éditeur, flèche haut rappelle tes derniers messages.
 - **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code. L'effort moyen suffit pour presque tout et consomme nettement moins ; garde l'effort élevé pour les grosses créatures.
-- **Tokens** : le chat affiche ce que chaque message a coûté. Laisse le curseur dessus pour le détail.
+- **Tokens** : le chat affiche le temps et les tokens de chaque message. Laisse le curseur dessus pour le détail.
 
 ### Tooltips et GUI
 

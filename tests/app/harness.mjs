@@ -20,6 +20,9 @@ export async function launchApp({ env = {}, root = ROOT, userData } = {}) {
 	page.setDefaultTimeout(8000);
 	// The mouse of whoever sits at this computer stays out of it
 	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => window.setIgnoreMouseEvents(true)));
+	// Nor do tests show notifications on their desktop
+	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(window => { window.flashFrame = () => {}; }));
+	await page.evaluate(() => { window.told = []; window.Notification = class { constructor(title, { body }) { Object.assign(this, { title, body }); window.told.push(this); } }; });
 	const errors = [];
 	page.on('pageerror', error => errors.push(String(error)));
 	await page.waitForFunction(() => window.Blockbench?.setup_successful === true || window.ErrorLog?.length, null, { timeout: 30000 });

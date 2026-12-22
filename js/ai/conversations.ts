@@ -12,6 +12,8 @@ export interface Item {
 	/** Small versions of the attached pictures, as data URLs */
 	thumbs?: string[]
 	usage?: Usage
+	/** How long Claude took */
+	seconds?: number
 	/** Offer to send the message again */
 	retry?: boolean
 }

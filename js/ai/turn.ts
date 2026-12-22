@@ -1,6 +1,6 @@
 /** Messages to Claude, from sending to the history entry they leave. Each project has its own agent; they work side by side. */
 import { Vue } from '../lib/libs';
-import { ipcRenderer } from '../native_apis';
+import { currentwindow, ipcRenderer } from '../native_apis';
 import { describeAction, describeBuild, describeDrawing } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
@@ -8,6 +8,7 @@ import { describeKind, isUndecided, startProject } from './kind.ts';
 import { describeInterface, FLAT_TOOLS } from './interface/draw.ts';
 import { getInfo, isInterface, linkTo, openInterface, SHEETS, type Link } from './interface/project.ts';
 import { FLAT_PROMPT } from './interface/prompt.ts';
+import { outcomeOf, selectNodes, stepOf, toggleStep, type Outcome } from './outcome.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
 import { ToolError } from './nodes.ts';
 import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
@@ -52,8 +53,16 @@ interface View {
 	stopping: boolean
 	activity: string
 	conversation: Conversation | null
+	/** When Claude began, in ms */
+	since: number
+	/** Messages written meanwhile. They leave one by one when Claude is done. */
+	waiting: Request[]
+	/** Those that did not leave, for the text box */
+	returned: Request[]
+	/** What the last message changed */
+	outcome: Outcome | null
 }
-const blank = (): View => ({ busy: false, stopping: false, activity: '', conversation: null });
+const blank = (): View => ({ busy: false, stopping: false, activity: '', conversation: null, since: 0, waiting: [], returned: [], outcome: null });
 
 /** Everything the chat shows. `now` is about the open project. */
 export const state = Vue.observable({
@@ -78,6 +87,8 @@ class Agent {
 	last: Request | null = null;
 	/** Set when the request goes on in a new project */
 	moving: { brief: string, link: Link | null, flat: boolean } | null = null;
+	/** The history entry of the last message, when it has just one */
+	entry: any = null;
 
 	private looks = 0;
 	private new_paragraph = false;
@@ -195,33 +206,47 @@ class Agent {
 	private setBusy(busy: boolean) {
 		const { view, project } = this;
 		view.busy = busy;
+		view.since = Date.now();
 		view.stopping = false;
 		view.activity = '';
 		(project as any).ai_state = busy ? 'working' : Project == project ? '' : 'done';
-		if (!busy && !this.moving && Project != project && ModelProject.all.includes(project)) Blockbench.showQuickMessage(`Claude a fini : ${nameOf(project)}`, 2500);
+	}
+	/** For the user who is in another tab, or in another program */
+	private announce(ok: boolean) {
+		const { project } = this;
+		if (!ModelProject.all.includes(project)) return;
+		const title = ok ? 'Claude a fini' : "Claude n'a pas pu finir";
+		if (Project != project) Blockbench.showQuickMessage(`${title} : ${nameOf(project)}`, 2500);
+		if (document.hasFocus()) return;
+		currentwindow.flashFrame(true);
+		const notification = new Notification(title, { body: nameOf(project) });
+		notification.onclick = () => {
+			if (currentwindow.isMinimized()) currentwindow.restore();
+			currentwindow.focus();
+			if (ModelProject.all.includes(project) && Project != project) project.select();
+		};
 	}
 
 	/** When Claude replaced the selected parts, the new ones take over the selection. Otherwise the next message would cover the whole project. */
-	private selectReplacements(before: Target | null) {
-		if (!before || before.nodes.some(uuid => OutlinerNode.uuids[uuid]) || Outliner.selected.length || (Group.multi_selected as Group[]).length) return;
+	private followReplacements(before: Target) {
+		if (!before.nodes.length || before.nodes.some(uuid => OutlinerNode.uuids[uuid])) return;
 		const made = this.target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
-		for (const uuid of made) {
-			if (made.includes(parentOf(uuid))) continue;
-			const node = OutlinerNode.uuids[uuid] as any;
-			if (node instanceof Group) node.multiSelect();
-			else node.markAsSelected();
+		const top = made.filter(uuid => !made.includes(parentOf(uuid)));
+		for (const { target } of this.view.waiting) {
+			if (target?.nodes.length && target.nodes.every(uuid => before.nodes.includes(uuid))) Object.assign(target, { nodes: top, faces: {} });
 		}
-		updateSelection();
+		if (!Outliner.selected.length && !(Group.multi_selected as Group[]).length) selectNodes(top);
 	}
 
-	/** The outcome is told in the conversation. */
-	async run(request: Request, repeated: boolean) {
+	/** The outcome is told in the conversation. Returns whether waiting messages may leave. */
+	async run(request: Request, repeated: boolean): Promise<boolean> {
 		const { project, view } = this;
 		this.setBusy(true);
 		this.last = request;
 		this.looks = 0;
 		this.moving = null;
 		this.seen = null;
+		this.entry = view.outcome = null;
 		forgetScript(project);
 		warmUp(project.uuid);
 		let end: AiEvent, conversation: Conversation;
@@ -255,7 +280,7 @@ class Agent {
 			if (gone) {
 				// Going on would hand Claude the whole project instead
 				conversation.items.push({ role: 'notice', text: "Ce que tu avais sélectionné n'existe plus. Sélectionne autre chose et renvoie ta demande." });
-				return;
+				return false;
 			}
 			const ended = new Promise<AiEvent>(resolve => { this.finish = resolve; });
 			await this.connect(conversation);
@@ -282,16 +307,24 @@ class Agent {
 		} finally {
 			this.finish = null;
 			resetSandbox(project.uuid); // what one message defined does not leak into the next
-			const one_step = AiEdit.isOneStep(project), changed = AiEdit.end(project);
-			if (changed && request.target) await this.open(() => this.selectReplacements(request.target)).catch(() => {});
+			const one_step = AiEdit.isOneStep(project), entries = AiEdit.entries(project), changed = AiEdit.end(project);
+			if (changed && request.target) await this.open(() => this.followReplacements(request.target)).catch(() => {});
+			if (changed && ModelProject.all.includes(project)) {
+				view.outcome = outcomeOf(project, entries);
+				this.entry = one_step ? entries[0] : null;
+			}
 			if (conversation) {
-				if (end?.type == 'done' && end.usage) conversation.items.push({ role: 'usage', text: '', usage: end.usage });
+				if (end?.type == 'done' && end.usage) conversation.items.push({ role: 'usage', text: '', usage: end.usage, seconds: Math.round((Date.now() - view.since) / 1000) });
 				const notice = end && noticeFor(end, changed, one_step, !!this.moving);
 				if (notice) conversation.items.push(notice);
 				Conversations.save(project);
 			}
+			const ok = end?.type == 'done' && end.ok, stopped = end?.type == 'done' && end.stopped;
 			this.setBusy(false);
+			if (!ok && !this.moving) view.returned.push(...view.waiting.splice(0));
+			if (!this.moving && !stopped && !view.waiting.length) this.announce(ok);
 		}
+		return !this.moving && end?.type == 'done' && end.ok;
 	}
 
 	async stop() {
@@ -307,6 +340,7 @@ class Agent {
 	async clear() {
 		if (this.view.busy) return;
 		this.link = null;
+		this.entry = this.view.outcome = null;
 		Conversations.clear(this.project);
 		await Promise.all([ipcRenderer.invoke('ai:close', this.id), Conversations.settled()]);
 	}
@@ -383,14 +417,27 @@ async function openFor(origin: ModelProject, { flat, link }: { flat: boolean, li
 
 async function start(project: ModelProject, request: Request, repeated: boolean) {
 	const agent = agentOf(project);
-	if (agent.view.busy) return;
+	request = { ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) };
+	const { view } = agent;
+	if (view.busy) {
+		view.waiting.push(request);
+		return;
+	}
 	const job = (async () => {
-		await agent.run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
+		while (await agent.run(request, repeated) && view.waiting.length) {
+			request = view.waiting.shift();
+			repeated = false;
+		}
 		if (!agent.moving) return;
 		const { moving } = agent, { brief } = moving;
 		agent.moving = null;
 		const next = await openFor(project, moving);
-		if (next) await start(next, { ...request, target: null, redo: false, brief }, false);
+		if (!next) {
+			view.returned.push(...view.waiting.splice(0));
+			return;
+		}
+		agentOf(next).view.waiting.push(...view.waiting.splice(0).map(other => ({ ...other, target: null as Target, redo: false })));
+		await start(next, { ...request, target: null, redo: false, brief }, false);
 	})();
 	agent.running = job;
 	await job;
@@ -403,7 +450,7 @@ export const Turn = {
 	isBusy: (project: ModelProject) => !!agents.get(project)?.view.busy,
 	get conversation() { return state.now.conversation; },
 
-	/** Resolves when Claude is done, whatever the outcome. The target is the one given now. */
+	/** Resolves when Claude is done, whatever the outcome. The target is the one given now. While Claude works, the message waits its turn. */
 	async send(request: Request, repeated = false) {
 		if (Project) await start(Project, request, repeated);
 	},
@@ -411,6 +458,9 @@ export const Turn = {
 	async stop(project = Project as ModelProject) {
 		await agents.get(project)?.stop();
 	},
+	/** Whether the last message can be undone or done again in one go */
+	step: () => stepOf(Project && agents.get(Project)?.entry),
+	toggleStep: () => toggleStep(Project && agents.get(Project)?.entry),
 	canRetry: () => !!Project && !!agents.get(Project)?.last,
 	async retry() {
 		if (Turn.canRetry()) await Turn.send(agents.get(Project as ModelProject).last, true);

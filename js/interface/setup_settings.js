@@ -50,7 +50,7 @@ function setupSettings() {
 	new Setting('status_bar_transform_sliders', {category: 'interface', value: true, condition: Blockbench.isTouch, onChange(value) {
 		updateInterface();
 	}});
-	new Setting('always_show_splash_art',{category: 'interface', value: true});
+	new Setting('always_show_splash_art',{category: 'interface', value: false, condition: false}); // 3D-Lab: no splash art
 	new Setting('origin_size',  		{category: 'interface', value: 10, type: 'number', min: 2, max: 40});
 	new Setting('control_size',  		{category: 'interface', value: 10, type: 'number', min: 2, max: 40});
 	new Setting('motion_trails',  		{category: 'interface', value: true, onChange() {

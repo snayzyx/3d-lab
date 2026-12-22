@@ -19,6 +19,10 @@ BARS.defineActions(() => {
 		name: 'Exporter le pack de ressources…', description: 'Écrit le tooltip et la GUI dans un pack pour Minecraft', icon: 'folder_zip', category: 'file',
 		condition: () => isInterface(), click: askPack,
 	});
+	new Action('lab_chat', {
+		name: 'Écrire à Claude', description: 'Place le curseur dans le chat', icon: 'forum', category: 'tools',
+		keybind: new Keybind({ key: 'k', ctrl: true }), click: () => Chat.focus(),
+	});
 	MenuBar.addAction(create, 'tools.0');
 	MenuBar.addAction(pack, 'file.export.0');
 });

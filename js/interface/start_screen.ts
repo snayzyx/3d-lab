@@ -253,7 +253,7 @@ onVueSetup(async function() {
 					description: "Splash Art 4th Place by [Conczin](https://contests.blockbench.net/artists/200587604582727682)",
 				}
 			],
-			show_splash_screen: (Blockbench.hasFlag('after_update') || settings.always_show_splash_art.value),
+			show_splash_screen: false, // 3D-Lab: straight to the projects
 			slideshow_selected: 0,
 			slideshow_last: null,
 			slideshow_autoplay: true
@@ -426,7 +426,7 @@ onVueSetup(async function() {
 
 			let start_screen_element = document.getElementById('start_screen');
 
-			if (settings.always_show_splash_art.value && !Blockbench.hasFlag('after_update') && !Blockbench.isMobile) {
+			if (this.show_splash_screen && !Blockbench.isMobile) { // 3D-Lab
 				start_screen_element.scrollTop = 100;
 			}
 
@@ -685,7 +685,7 @@ documentReady.then(() => {
 	if (Blockbench.startup_count <= 1) {
 		
 		let section = Interface.createElement('section', {id: 'quick_setup'});
-		document.querySelector('#start_screen #splash_screen').after(section);
+		document.querySelector('#start_screen #start_files').after(section); // 3D-Lab: below the projects
 
 		new Vue({
 			data() {return {

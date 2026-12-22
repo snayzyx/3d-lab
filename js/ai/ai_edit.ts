@@ -4,7 +4,7 @@
  */
 import { forgetLost } from './movement.ts';
 
-interface Session { label: string, changed: boolean, entry: any, since: number, entries: number }
+interface Session { label: string, changed: boolean, entry: any, since: number, entries: any[] }
 type Mark = [number, number, any, string];
 const sessions = new WeakMap<ModelProject, Session>();
 const current = () => Project ? sessions.get(Project) : undefined;
@@ -33,15 +33,17 @@ export const AiEdit = {
 	get changed() { return !!current()?.changed; },
 	/** When it began */
 	get since() { return current()?.since ?? 0; },
+	/** Its history entries so far */
+	entries: (project: ModelProject): any[] => sessions.get(project)?.entries ?? [],
 	/** Whether one undo takes back all of it */
 	isOneStep(project: ModelProject) {
 		const session = sessions.get(project), { index, history } = (project as any).undo;
-		return session?.entries == 1 && history[index - 1] == session.entry;
+		return session?.entries.length == 1 && history[index - 1] == session.entry;
 	},
 
 	start(label: string) {
 		if (current()) throw new Error('A session is already open');
-		sessions.set(Project as ModelProject, { label, changed: false, entry: null, since: performance.now(), entries: 0 });
+		sessions.set(Project as ModelProject, { label, changed: false, entry: null, since: performance.now(), entries: [] });
 		forgetLost();
 	},
 
@@ -65,7 +67,7 @@ export const AiEdit = {
 			Blockbench.dispatchEvent('finished_edit', { aspects: session.entry.post.aspects, message: session.label });
 		} else {
 			session.entry = undo.finishEdit(session.label, aspects());
-			session.entries++;
+			session.entries.push(session.entry);
 		}
 		session.changed = true;
 		Project.saved = false;

@@ -6,8 +6,10 @@ import { ipcRenderer } from '../native_apis';
 import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
 import { isInterface, setupInterfaceProject, SHEETS } from './interface/project.ts';
 import { startProject } from './kind.ts';
+import { canShow, play, show } from './outcome.ts';
 import { Picker, type Choice } from './picker.ts';
-import { saveSettings, setupTurns, state, Turn, type AttachedImage } from './turn.ts';
+import { saveSettings, setupTurns, state, Turn, type AttachedImage, type Request } from './turn.ts';
+import type { Item } from './conversations.ts';
 import type { Area, FaceKey, Target, Usage } from './types.ts';
 
 const FACE_NAMES: Record<FaceKey, string> = { north: 'nord', south: 'sud', east: 'est', west: 'ouest', up: 'dessus', down: 'dessous' };
@@ -29,7 +31,10 @@ const defaults = Vue.observable({ model: '', effort: '' });
 const nameOf = (choices: Choice[], id: string) => choices.find(choice => choice.id == id || choice.name.toLowerCase().startsWith(id + ' '))?.name ?? id;
 const FLAT_IDEAS = ['Un tooltip assorti à cet objet', 'Un coffre de 3 rangées en bois sombre', 'Une GUI de forge avec une flèche'];
 const IDEAS = ['Une épée de glace', 'Un coffre au trésor en bois et en or', 'Un petit robot avec une antenne'];
-const MAX_CHIPS = 8;
+const MODEL_IDEAS = ['Ajoute des détails sans changer la forme', 'Refais la texture avec plus de relief', 'Fais un tooltip assorti'];
+const MOVE_IDEAS = ["Une animation d'attente, en boucle", 'Une animation de marche', "Une animation d'attaque"];
+const PAINT_IDEAS = ['Marque davantage les ombres et les reflets', "Donne à la texture un aspect usé", 'Change les couleurs, garde la forme'];
+const MAX_CHIPS = 4;
 const MAX_IMAGES = 5;
 const MAX_IMAGE_SIDE = 1568; // Claude shrinks anything bigger
 const MIN_WIDTH = 280;
@@ -102,6 +107,7 @@ async function readImage(file: Blob): Promise<AttachedImage> {
 	return { data, mimeType, thumb };
 }
 
+const duration = (seconds: number) => seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}`;
 const imagesIn = (data: DataTransfer | null) => Array.from(data?.files ?? []).filter(file => file.type.startsWith('image/'));
 
 const component = {
@@ -121,6 +127,16 @@ const component = {
 		flat: false,
 		dragging: false,
 		can_retry: false,
+		/** What is open: decides the examples */
+		mode: '',
+		has_model: false,
+		/** The last message can be undone or done again */
+		step: null as 'undo' | 'redo' | null,
+		can_see: false,
+		clock: 0,
+		scrolled_up: false,
+		/** Which earlier message the up arrow has brought back, counted from the last */
+		recalled: -1,
 		MAX_CHIPS,
 	}),
 	computed: {
@@ -140,11 +156,21 @@ const component = {
 				return faces?.length ? faces.map((face: FaceKey) => ({ ...part, face })) : [part];
 			});
 		},
-		ideas() { return this.flat ? FLAT_IDEAS : IDEAS; },
+		ideas(): string[] {
+			if (this.flat) return FLAT_IDEAS;
+			if (!this.has_model) return IDEAS;
+			return this.mode == 'animate' ? MOVE_IDEAS : this.mode == 'paint' ? PAINT_IDEAS : MODEL_IDEAS;
+		},
+		elapsed(): string { return duration(Math.max(0, Math.round((this.clock - this.state.now.since) / 1000))); },
+		sent(): string[] {
+			const { now } = this.state;
+			return [...this.items.filter((item: Item) => item.role == 'user'), ...now.waiting].map(({ text }: { text: string }) => text).filter(Boolean).reverse();
+		},
 		items() { return this.state.now.conversation?.items ?? []; },
-		can_send() { return !this.state.now.busy && this.can_work && !!(this.text.trim() || this.images.length); },
+		can_send() { return this.can_work && !!(this.text.trim() || this.images.length); },
 		placeholder() {
 			if (!this.project_open) return 'Décris ce que tu veux créer';
+			if (this.state.now.busy) return 'Écris la suite : elle partira quand Claude aura fini';
 			return this.chips.length ? 'Que veux-tu changer dans la sélection ?' : 'Décris ce que tu veux créer ou changer';
 		},
 	},
@@ -152,11 +178,21 @@ const component = {
 		text() { this.$nextTick(this.fitInput); },
 		items: { deep: true, handler() { this.follow(); } },
 		'state.now.activity'() { this.follow(); },
-		'state.now.busy'() { this.can_retry = Turn.canRetry(); },
+		'state.now.busy'() {
+			this.can_retry = Turn.canRetry();
+			this.clock = Date.now();
+			this.readOutcome();
+		},
+		'state.now.outcome'() { this.readOutcome(); },
+		'state.now.returned'() { this.takeBack(); },
+		'state.now.waiting'() { this.follow(); },
 		'state.now.conversation'() {
 			this.can_retry = Turn.canRetry();
-			this.$nextTick(() => { this.$refs.messages.scrollTop = 1e9; });
+			this.$nextTick(this.toBottom);
 		},
+	},
+	mounted() {
+		setInterval(() => { if (this.state.now.busy) this.clock = Date.now(); }, 1000);
 	},
 	methods: {
 		render(text: string): string {
@@ -165,7 +201,7 @@ const component = {
 				ALLOWED_ATTR: [],
 			});
 		},
-		usageText: ({ written, read }: Usage) => `${written.toLocaleString('fr')} tokens écrits, ${read.toLocaleString('fr')} lus`,
+		usageText: ({ usage: { written, read }, seconds }: { usage: Usage, seconds?: number }) => `${seconds ? duration(seconds) + ' · ' : ''}${written.toLocaleString('fr')} tokens écrits, ${read.toLocaleString('fr')} lus`,
 		usageDetail: ({ cached }: Usage) => `Et ${cached.toLocaleString('fr')} relus depuis la mémoire de Claude, qui comptent très peu`,
 		chipLabel: (chip: Chip) => chip.face ? `${chip.name} · face ${FACE_NAMES[chip.face]}` : chip.name,
 		target(): Target | null {
@@ -181,6 +217,10 @@ const component = {
 		refresh() {
 			const before = this.selection.map((part: Chip) => part.uuid).join();
 			this.openDraft(Project ? Project.uuid : '');
+			this.takeBack();
+			this.mode = Project ? (Modes.selected as Mode)?.id ?? '' : '';
+			this.has_model = !!Project && Outliner.elements.length > 0;
+			this.readOutcome();
 			this.project_open = !!Project;
 			this.flat = isInterface();
 			this.can_work = !Project || this.flat || !!(Format.edit_mode && !Format.image_editor);
@@ -192,7 +232,41 @@ const component = {
 			drafts.set(this.tab, { text: this.text, images: this.images });
 			const { text, images } = drafts.get(tab) ?? { text: '', images: [] };
 			drafts.delete(tab);
-			Object.assign(this, { tab, text, images });
+			Object.assign(this, { tab, text, images, recalled: -1 });
+		},
+		readOutcome() {
+			const { outcome } = this.state.now;
+			this.step = Turn.step();
+			this.can_see = !!outcome && canShow(outcome);
+		},
+		see() { show(this.state.now.outcome); },
+		play,
+		toggleStep: () => Turn.toggleStep(),
+		/** Messages that never left go back to the text box, before what is there */
+		takeBack() {
+			const { returned } = this.state.now;
+			// Right after a change of tab the text box still belongs to the other one; `refresh` calls again
+			if (returned.length && this.tab == (Project ? Project.uuid : '')) this.putBack(returned.splice(0));
+		},
+		putBack(requests: Request[]) {
+			this.text = [...requests.map(({ text }) => text), this.text].filter(text => text.trim()).join('\n\n');
+			this.images = [...requests.flatMap(({ images }) => images ?? []), ...this.images].slice(0, MAX_IMAGES);
+		},
+		editWaiting(index: number) {
+			this.putBack(this.state.now.waiting.splice(index, 1));
+			this.$refs.input.focus();
+		},
+		clearChips() { this.ignored = this.selection.map((part: Chip) => part.uuid); },
+		/** Arrows go through the messages sent before, as long as nothing else is written */
+		recall(event: KeyboardEvent): boolean {
+			if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
+			const { sent } = this, at = event.key == 'ArrowUp' ? this.recalled + 1 : this.recalled - 1;
+			if (this.recalled < 0 ? this.text || event.key != 'ArrowUp' : this.text != sent[this.recalled]) return false;
+			if (at >= sent.length) return true;
+			this.recalled = at;
+			this.text = sent[at] ?? '';
+			this.$nextTick(() => this.$refs.input.setSelectionRange(this.text.length, this.text.length));
+			return true;
 		},
 		onCanvasSelect({ element, face, event }: any) {
 			if (!this.face_mode || !(element instanceof Cube) || !face) return;
@@ -224,6 +298,7 @@ const component = {
 				this.refresh();
 				Object.assign(this, { text, images });
 			}
+			this.recalled = -1;
 			const request = { text: this.text.trim(), images: this.images, target: this.target(), redo };
 			this.text = '';
 			this.images = [];
@@ -251,6 +326,8 @@ const component = {
 			const key = event.key.toLowerCase();
 			if (ctrl && key == 's') return;
 			event.stopPropagation();
+			if (key == 'escape' && event.target == this.$refs.input) this.$refs.input.blur();
+			if ((key == 'arrowup' || key == 'arrowdown') && event.target == this.$refs.input && this.recall(event)) event.preventDefault();
 			if (ctrl && !this.text && (key == 'z' || key == 'y')) {
 				event.preventDefault();
 				if (Project) key == 'y' || event.shiftKey ? Undo.redo() : Undo.undo();
@@ -311,6 +388,11 @@ const component = {
 			if (!list || list.scrollHeight - list.scrollTop - list.clientHeight > 80) return;
 			this.$nextTick(() => { list.scrollTop = list.scrollHeight; });
 		},
+		toBottom() { this.$refs.messages.scrollTop = 1e9; },
+		onScroll() {
+			const list = this.$refs.messages as HTMLElement;
+			this.scrolled_up = list.scrollHeight - list.scrollTop - list.clientHeight > 80;
+		},
 		startResize(event: PointerEvent) {
 			const handle = event.target as HTMLElement;
 			handle.setPointerCapture(event.pointerId);
@@ -336,7 +418,7 @@ const component = {
 					<button type="button" data-ai="new" title="Nouvelle conversation" :disabled="state.now.busy || !items.length" @click="clear"><i class="material-icons">add_comment</i></button>
 					<button type="button" data-ai="fold" title="Replier le chat" @click="toggle"><i class="material-icons">chevron_right</i></button>
 				</header>
-				<div class="ai_messages" data-ai="messages" ref="messages" aria-live="polite">
+				<div class="ai_messages" data-ai="messages" ref="messages" aria-live="polite" @scroll="onScroll">
 					<div class="ai_empty" v-if="!items.length">
 						<p v-if="flat">Dis à Claude quel tooltip ou quelle GUI tu veux. Pour changer un endroit précis, entoure-le d'abord avec l'outil de sélection.</p>
 						<p v-else>Dis à Claude ce que tu veux modéliser. Pour changer une partie, sélectionne-la d'abord.</p>
@@ -350,20 +432,32 @@ const component = {
 						</div>
 						<div v-else-if="item.role == 'claude'" class="ai_claude" data-ai="claude" v-html="render(item.text)"></div>
 						<div v-else-if="item.role == 'action'" class="ai_action" data-ai="action"><i class="material-icons" aria-hidden="true">check</i><span>{{ item.text }}</span></div>
-						<div v-else-if="item.role == 'usage'" class="ai_usage" data-ai="usage" :title="usageDetail(item.usage)">{{ usageText(item.usage) }}</div>
+						<div v-else-if="item.role == 'usage'" class="ai_usage" data-ai="usage" :title="usageDetail(item.usage)">{{ usageText(item) }}</div>
 						<div v-else class="ai_notice" data-ai="notice">
 							<span>{{ item.text }}</span>
 							<button type="button" data-ai="retry" v-if="item.retry && can_retry && !state.now.busy && index == items.length - 1" @click="retry">Réessayer</button>
 						</div>
 					</template>
-					<div class="ai_status" data-ai="status" v-if="state.now.busy"><span class="ai_spinner"></span>{{ state.now.stopping ? 'Arrêt' : state.now.activity || 'Claude réfléchit' }}…</div>
+					<div class="ai_status" data-ai="status" v-if="state.now.busy"><span class="ai_spinner"></span><span>{{ state.now.stopping ? 'Arrêt' : state.now.activity || 'Claude réfléchit' }}…</span><span class="ai_time" aria-hidden="true">{{ elapsed }}</span></div>
+					<div class="ai_after" v-else-if="state.now.outcome && (can_see || step || state.now.outcome.animations.length)">
+						<button type="button" data-ai="see" v-if="can_see" title="Sélectionner ce que Claude a changé" @click="see"><i class="material-icons" aria-hidden="true">center_focus_weak</i>Voir</button>
+						<template v-if="step != 'redo'"><button type="button" data-ai="play" v-for="animation in state.now.outcome.animations.slice(0, 4)" :key="animation.uuid" title="Jouer cette animation" @click="play(animation.uuid)"><i class="material-icons" aria-hidden="true">play_arrow</i><span>{{ animation.name }}</span></button></template>
+						<button type="button" data-ai="undo" v-if="step == 'undo'" title="Annuler tout ce que ce message a changé" @click="toggleStep"><i class="material-icons" aria-hidden="true">undo</i>Annuler</button>
+						<button type="button" data-ai="redo-change" v-if="step == 'redo'" title="Remettre ce que ce message a changé" @click="toggleStep"><i class="material-icons" aria-hidden="true">redo</i>Rétablir</button>
+					</div>
+					<div v-for="(request, index) in state.now.waiting" class="ai_user ai_waiting" data-ai="waiting">
+						<span>{{ request.text || 'Image' }}</span>
+						<button type="button" title="Reprendre ce message dans la zone de texte" @click="editWaiting(index)"><i class="material-icons" aria-hidden="true">edit</i></button>
+					</div>
 				</div>
+				<button type="button" class="ai_bottom" data-ai="bottom" v-if="scrolled_up" title="Aller au dernier message" @click="toBottom"><i class="material-icons">arrow_downward</i></button>
 
 				<footer>
 					<p class="ai_hint" v-if="!can_work">Claude ne sait pas encore travailler dans ce type de projet.</p>
 					<div class="ai_chips" v-if="chips.length">
 						<span v-for="chip in chips.slice(0, MAX_CHIPS)" :key="chip.uuid + (chip.face || '')" class="ai_chip" data-ai="chip"><span>{{ chipLabel(chip) }}</span><button type="button" :aria-label="'Ne pas viser ' + chip.name" @click="removeChip(chip)"></button></span>
 						<span v-if="chips.length > MAX_CHIPS" class="ai_more">et {{ chips.length - MAX_CHIPS }} de plus</span>
+						<button type="button" class="ai_clear" data-ai="clear-chips" v-if="chips.length > 1" title="Ne rien viser : la demande portera sur tout le modèle" @click="clearChips">Tout retirer</button>
 					</div>
 					<div class="ai_images" v-if="images.length">
 						<span v-for="(image, index) in images" data-ai="image"><img :src="image.thumb" alt="Image à envoyer"><button type="button" aria-label="Retirer l'image" @click="images.splice(index, 1)"></button></span>
@@ -372,8 +466,9 @@ const component = {
 					<div class="ai_buttons">
 						<button type="button" class="ai_icon" title="Joindre une image" @click="$refs.file.click()"><i class="material-icons">image</i></button>
 						<input type="file" ref="file" accept="image/*" multiple hidden @change="pickImages">
-						<button type="button" class="ai_icon" data-ai="face-mode" v-if="!flat" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
-						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.now.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
+						<button type="button" class="ai_icon" data-ai="face-mode" v-if="project_open && !flat" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
+						<button type="button" data-ai="redo" v-if="project_open && !state.now.busy" title="Demander une autre version de la sélection" :disabled="!chips.length || !can_work" @click="submit(true)">Refaire</button>
+						<button v-if="state.now.busy && can_send" key="later" type="button" class="ai_later" data-ai="send" title="Partira quand Claude aura fini" @click="submit()">Envoyer après</button>
 						<button v-if="state.now.busy" key="main" type="button" class="ai_main" data-ai="stop" :disabled="state.now.stopping" @click="stop">Stop</button>
 						<button v-else key="main" type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
 					</div>
@@ -390,6 +485,10 @@ let view: any;
 
 export const Chat = {
 	target: (): Target | null => view.target(),
+	focus() {
+		if (layout.open) view.$refs.input.focus();
+		else Chat.toggle();
+	},
 	toggle() {
 		layout.open = !layout.open;
 		store('lab_chat_layout', layout);
@@ -429,7 +528,7 @@ export function setupChat() {
 		applyLayout();
 		if (Interface.chat_needs_room != before) resizeWindow();
 	});
-	Blockbench.on('select_mode', () => setTimeout(() => { applyLayout(); resizeWindow(); }, 0));
+	Blockbench.on('select_mode', () => setTimeout(() => { applyLayout(); resizeWindow(); refresh(); }, 0));
 	applyLayout();
 	resizeWindow();
 	refresh();
