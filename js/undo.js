@@ -1,4 +1,10 @@
 export class UndoSystem {
+	/** 3D-Lab: true while Claude is working. Manual edits are refused. */
+	static locked = false;
+	static refuse() {
+		Blockbench.showQuickMessage('Claude travaille. Arrête-le pour modifier à la main.', 1600);
+	}
+
 	constructor() {
 		this.index = 0;
 		this.history = [];
@@ -15,6 +21,10 @@ export class UndoSystem {
 		}
 	}
 	initEdit(aspects, amended = false) {
+		if (UndoSystem.locked) { // 3D-Lab
+			UndoSystem.refuse();
+			throw 'Canceled edit: Claude is working';
+		}
 		// todo: selecting all groups, moving, then undoing, unselects all multi-selected groups
 		if (aspects && aspects.cubes) {
 			console.warn('Aspect "cubes" is deprecated. Please use "elements" instead.');
@@ -99,6 +109,7 @@ export class UndoSystem {
 		return entry;
 	}
 	initSelection(aspects) {
+		if (UndoSystem.locked) return; // 3D-Lab
 		if (!settings.undo_selections.value || Blockbench.hasFlag('loading_selection_save') || Project.EditSession) return;
 
 		if (this.current_selection_save) return;
@@ -207,6 +218,7 @@ export class UndoSystem {
 		})
 	}
 	undo(remote, amended) {
+		if (UndoSystem.locked) return UndoSystem.refuse(); // 3D-Lab
 		this.startChange(amended);
 		if (this.history.length <= 0 || this.index < 1) return;
 
@@ -226,6 +238,7 @@ export class UndoSystem {
 		Blockbench.dispatchEvent('undo', {entry})
 	}
 	redo(remote, amended) {
+		if (UndoSystem.locked) return UndoSystem.refuse(); // 3D-Lab
 		this.startChange(amended);
 		if (this.history.length <= 0) return;
 		if (this.index >= this.history.length) {

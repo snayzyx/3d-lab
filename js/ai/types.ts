@@ -1,0 +1,28 @@
+export type FaceKey = 'north' | 'south' | 'east' | 'west' | 'up' | 'down';
+export const FACES: FaceKey[] = ['north', 'south', 'east', 'west', 'up', 'down'];
+
+/** What a message is about. Uuids of nodes; a node listed in `faces` is targeted by face only. */
+export interface Target {
+	nodes: string[]
+	faces: Record<string, FaceKey[]>
+}
+
+export type ToolContent =
+	| { type: 'text', text: string }
+	| { type: 'image', data: string, mimeType: string };
+export interface ToolResult {
+	content: ToolContent[]
+	isError?: boolean
+}
+export interface ToolDef {
+	name: string
+	description: string
+	inputSchema: object
+}
+
+export type AiEvent =
+	| { type: 'session', id: string }
+	| { type: 'text', delta: string }
+	| { type: 'tool', name: string, input: any }
+	| { type: 'done', ok: boolean, stopped: boolean, error?: string }
+	| { type: 'unavailable', reason: 'missing' | 'logged_out' | 'crashed', detail: string };

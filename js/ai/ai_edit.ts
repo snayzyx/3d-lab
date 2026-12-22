@@ -1,0 +1,60 @@
+/**
+ * Groups everything Claude changes for one message into a single history entry,
+ * and keeps manual edits out of it. Blockbench tracks only one open edit at a time.
+ */
+let label = '';
+let opened = false;
+
+function aspects(): any {
+	return {
+		elements: Outliner.elements.slice(),
+		groups: Group.all.slice(),
+		outliner: true,
+		textures: Texture.all.slice(),
+		bitmap: true,
+		uv_mode: true,
+		// @ts-ignore Blockbench's Animation, not the DOM one
+		animations: window.Animation.all.slice(),
+		// Upstream would otherwise also edit the symmetric part, even outside the selection
+		mirror_modeling: false,
+	};
+}
+
+export const AiEdit = {
+	active: false,
+
+	start(entry_label: string) {
+		if (AiEdit.active) throw new Error('A session is already open');
+		if (Undo.current_save) throw new Error('Une modification manuelle est en cours');
+		label = entry_label;
+		opened = false;
+		AiEdit.active = true;
+		UndoSystem.locked = true;
+	},
+
+	/** Runs `fn`, the only code allowed to change the project during a session. */
+	mutate<T>(fn: () => T): T {
+		if (!AiEdit.active) throw new Error('No open session');
+		UndoSystem.locked = false;
+		try {
+			if (!opened) {
+				Undo.initEdit(aspects());
+				opened = true;
+			}
+			return fn();
+		} finally {
+			UndoSystem.locked = true;
+		}
+	},
+
+	/** Closes the session. Returns whether a history entry was made. */
+	end(): boolean {
+		if (!AiEdit.active) return false;
+		UndoSystem.locked = false;
+		AiEdit.active = false;
+		if (!opened) return false;
+		opened = false;
+		Undo.finishEdit(label, aspects());
+		return true;
+	},
+};

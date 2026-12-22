@@ -133,5 +133,6 @@ import "./formats/minecraft/skin"
 import "./formats/image"
 import "./formats/bedrock/bedrock_voxel_shape"
 import "./formats/bedrock/bedrock_multi_file"
+import "./ai/index" // 3D-Lab
 import "./boot_loader"
 import "./globals"
