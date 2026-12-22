@@ -33,3 +33,8 @@ test('a face target allows only the colour of those faces', () => {
 	assert.match(check(face, 'delete', 'edge')!, /face/);
 	assert.match(check(face, 'create', 'blade')!, /face/);
 });
+test('a deleted target still says where its replacement goes', () => {
+	const gone = { nodes: ['removed'], faces: {}, beside: ['sword'] };
+	assert.equal(check(gone, 'create', 'sword'), null);
+	assert.match(check(gone, 'create', null)!, /outside/);
+});

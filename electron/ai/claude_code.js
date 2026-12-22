@@ -27,6 +27,16 @@ export function findClaude(env = process.env, home = env.USERPROFILE ?? env.HOME
 	return null;
 }
 
+/** The model and effort the user chose in Claude Code. It runs here without its settings files, so these two are passed on. */
+export function readDefaults(env = process.env, home = env.USERPROFILE ?? env.HOME ?? '') {
+	try {
+		const { model, effortLevel } = JSON.parse(fs.readFileSync(path.join(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'settings.json'), 'utf8'));
+		return { model: typeof model == 'string' ? model : null, effort: typeof effortLevel == 'string' ? effortLevel : null };
+	} catch {
+		return { model: null, effort: null };
+	}
+}
+
 /** Emits `event` with the AiEvent values described in js/ai/types.ts. */
 export class ClaudeCodeConnection extends EventEmitter {
 	/** @param {{command: string[]|null, workDir: string, onCall: Function}} options */

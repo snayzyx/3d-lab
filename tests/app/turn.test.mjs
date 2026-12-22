@@ -121,3 +121,29 @@ test('a conversation comes back with its file, and is not stored in the file', a
 	assert.deepEqual(await items(), []);
 	assert.equal(await page.evaluate(() => Lab.Turn.conversation.session_id), null);
 });
+
+test('a part replaced by delete then create stays in its group and stays selected', async () => {
+	await newProject(page, 'bedrock');
+	await send(script({ tool: 'create', input: { groups: [{ key: 'g', name: 'epee' }], cubes: [{ name: 'lame', parent: 'g', from: [0, 0, 0], to: [2, 9, 2] }, { name: 'garde', parent: 'g', from: [4, 0, 0], to: [6, 2, 2] }] } }));
+	const blade = await page.evaluate(() => { Cube.all[0].select(); return Cube.all[0].uuid; });
+	await send(script({ tool: 'delete', input: { ids: [blade] } }, cube('lame neuve'), { tool: 'create', input: { cubes: [{ name: 'ailleurs', parent: 'root', from: [0, 0, 0], to: [1, 1, 1] }] } }), { redo: true, target: { nodes: [blade], faces: {} } });
+	assert.deepEqual(await page.evaluate(() => Cube.all.map(c => [c.name, c.parent.name ?? 'root'])), [['garde', 'epee'], ['lame neuve', 'epee']]);
+	await until(() => document.querySelector('[data-ai=chip]')?.innerText.trim() == 'lame neuve');
+	assert.deepEqual(await page.evaluate(() => Lab.Chat.target().nodes.map(id => OutlinerNode.uuids[id].name)), ['lame neuve']);
+});
+test('converting the format and renaming wait for Claude', async () => {
+	await page.evaluate(() => Cube.all[0].select());
+	const turn = send(script({ wait: 6000 }));
+	await until(() => Lab.Turn.busy);
+	const state = () => page.evaluate(() => [Format.id, Undo.history.length, Blockbench.hasFlag('renaming') || false]);
+	const start = await state();
+	await page.evaluate(() => { Formats.free.convertTo(); BarItems.rename.trigger(); });
+	assert.deepEqual(await state(), start);
+	await page.evaluate(() => Lab.Turn.stop()); await turn;
+});
+test('Claude works and looks in edit mode', async () => {
+	await newProject(page, 'java_block', '26.3');
+	await page.evaluate(() => Modes.options.display.select());
+	await send(script(cube('a')));
+	assert.equal(await page.evaluate(() => Modes.selected.id), 'edit');
+});

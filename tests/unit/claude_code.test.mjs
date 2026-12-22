@@ -124,3 +124,15 @@ test('finds claude on the PATH', async () => {
 	assert.deepEqual(findClaude({ PATH: dir }, os.tmpdir()), [file]);
 	assert.equal(findClaude({ PATH: '' }, dir), null);
 });
+test('takes over the model and effort chosen in Claude Code, and nothing else', async () => {
+	const { readDefaults } = await import('../../electron/ai/claude_code.js');
+	const home = await fs.mkdtemp(path.join(os.tmpdir(), 'lab-home-'));
+	assert.deepEqual(readDefaults({}, home), { model: null, effort: null });
+	await fs.mkdir(path.join(home, '.claude'));
+	const file = path.join(home, '.claude', 'settings.json');
+	await fs.writeFile(file, JSON.stringify({ model: 'opus', effortLevel: 'high', env: { SECRET: 'x' } }));
+	assert.deepEqual(readDefaults({}, home), { model: 'opus', effort: 'high' });
+	assert.deepEqual(readDefaults({ CLAUDE_CONFIG_DIR: path.join(home, 'other') }, home), { model: null, effort: null });
+	await fs.writeFile(file, '{ broken');
+	assert.deepEqual(readDefaults({}, home), { model: null, effort: null });
+});

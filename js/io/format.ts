@@ -467,6 +467,7 @@ export class ModelFormat implements FormatOptions {
 		return false;
 	}
 	convertTo() {
+		if (UndoSystem.locked) return UndoSystem.refuse(); // 3D-Lab
 
 		Undo.history.empty();
 		Undo.index = 0;

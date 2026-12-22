@@ -5,6 +5,8 @@ export const FACES: FaceKey[] = ['north', 'south', 'east', 'west', 'up', 'down']
 export interface Target {
 	nodes: string[]
 	faces: Record<string, FaceKey[]>
+	/** Parents of the nodes when the message was sent (null: top level). Tells where a replacement goes once the node is deleted. */
+	beside?: (string | null)[]
 }
 
 export type ToolContent =

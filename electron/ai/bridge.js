@@ -3,7 +3,7 @@ import { app, ipcMain } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ClaudeCodeConnection, findClaude } from './claude_code.js';
+import { ClaudeCodeConnection, findClaude, readDefaults } from './claude_code.js';
 import { ConversationStore } from './conversations.js';
 
 /** @type {Map<number, {connection: ClaudeCodeConnection, calls: Map<string, Function>}>} */
@@ -66,7 +66,8 @@ export function setupBridge() {
 			if (!sender.isDestroyed()) sender.send('ai:event', message);
 		});
 		links.set(sender.id, { connection, calls });
-		await connection.start({ tools, systemPrompt, resume, model, effort });
+		const defaults = readDefaults();
+		await connection.start({ tools, systemPrompt, resume, model: model || defaults.model, effort: effort || defaults.effort });
 	});
 	/** Returns why the message was not sent, or null. */
 	ipcMain.handle('ai:send', (event, content) => {

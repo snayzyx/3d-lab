@@ -174,7 +174,12 @@ const component = {
 			this.images = [];
 			await Turn.send(request);
 		},
-		stop: () => Turn.stop(),
+		stop(event: MouseEvent) {
+			// Stop takes the place of Send: the second click of a double click is not meant for it
+			if (event.detail > 1) return;
+			Turn.stop();
+			this.$refs.input.focus(); // the button goes away, and the keyboard would go to the editor
+		},
 		retry: () => Turn.retry(),
 		async clear() {
 			await Turn.clear();
@@ -323,8 +328,8 @@ const component = {
 						<input type="file" ref="file" accept="image/*" multiple hidden @change="pickImages">
 						<button type="button" class="ai_icon" data-ai="face-mode" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
 						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
-						<button v-if="state.busy" type="button" class="ai_main" data-ai="stop" :disabled="state.stopping" @click="stop">Stop</button>
-						<button v-else type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
+						<button v-if="state.busy" key="main" type="button" class="ai_main" data-ai="stop" :disabled="state.stopping" @click="stop">Stop</button>
+						<button v-else key="main" type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
 					</div>
 				</footer>
 			</section>

@@ -149,3 +149,21 @@ describe('selection and safety', () => {
 		assert.equal((await run('update', { items: [{ id: made.a, parent: made.b }] })).error, true);
 	});
 });
+
+test('misplaced or absurd values are refused instead of ignored', async () => {
+	await newProject(page, 'free');
+	const { data } = await run('create', { cubes: [{ key: 'a', name: 'a', from: [0, 0, 0], to: [2, 2, 2] }] });
+	const id = data.ids.a, before = await snapshot(page), history = await page.evaluate(() => Undo.history.length);
+	for (const [tool, input, message] of [
+		['update', { items: [{ id, color: '#ff0000' }] }, /set_color/],
+		['update', { items: [] }, /empty/],
+		['duplicate', { ids: [id], mirror: 'x', mirror_center: 'abc' }, /number/],
+		['duplicate', { ids: [id], mirror: 'x', mirror_center: 1e12 }, /too far/],
+		['update', { items: [{ id, scale: [4000, 1, 1], scale_center: [50, 0, 0] }] }, /too far/],
+	]) {
+		const result = await run(tool, input);
+		assert.ok(result.error, JSON.stringify(input)); assert.match(result.text, message);
+	}
+	assert.deepEqual(await snapshot(page), before);
+	assert.equal(await page.evaluate(() => Undo.history.length), history);
+});

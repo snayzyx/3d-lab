@@ -5,7 +5,7 @@ import { describeAction } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
-import { getProject, runTool, TOOLS } from './tools.ts';
+import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
 import type { AiEvent, Target, ToolResult } from './types.ts';
 
 export interface AttachedImage {
@@ -134,7 +134,7 @@ function noticeFor(event: AiEvent, changed: boolean): Item | null {
 		return { role: 'notice', retry: true, text: `Claude Code s'est arrêté tout seul (${event.detail}).${kept}` };
 	}
 	if (event.type != 'done' || event.ok) return null;
-	if (event.stopped) return { role: 'notice', text: `Arrêté.${kept}` };
+	if (event.stopped) return { role: 'notice', retry: !changed, text: `Arrêté.${kept}` };
 	return { role: 'notice', retry: true, text: event.error || "Claude n'a pas pu répondre." };
 }
 
@@ -151,12 +151,27 @@ function targetNames(target: Target | null): string[] {
 	return target?.nodes.map(uuid => OutlinerNode.uuids[uuid]?.name).filter(Boolean) ?? [];
 }
 
+/** When Claude replaced the selected parts, the new ones take over the selection. Otherwise the next message would cover the whole project. */
+function selectReplacements(before: Target | null) {
+	if (!before || before.nodes.some(uuid => OutlinerNode.uuids[uuid])) return;
+	const made = target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
+	for (const uuid of made) {
+		if (made.includes(parentOf(uuid))) continue;
+		const node = OutlinerNode.uuids[uuid] as any;
+		if (node instanceof Group) node.multiSelect();
+		else node.markAsSelected();
+	}
+	updateSelection();
+}
+
 async function run(request: Request, repeated: boolean) {
 	const project = Project as ModelProject;
 	setBusy(project, true);
 	looks = 0;
 	let end: AiEvent;
 	try {
+		// Claude builds the model at rest: the other modes pose it or put a player around it
+		if (!Modes.edit) (Modes.options.edit as Mode)?.select();
 		// Blockbench drops an unfinished edit when the next one starts; so do we
 		delete Undo.current_save;
 		Undo.closeAmendEditMenu();
@@ -165,7 +180,10 @@ async function run(request: Request, repeated: boolean) {
 		const conversation = state.conversation = await Conversations.load(project);
 		last_requests.set(conversation, request);
 		target = request.target && JSON.parse(JSON.stringify(request.target));
-		if (target) target.nodes = target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
+		if (target) {
+			target.nodes = target.nodes.filter(uuid => OutlinerNode.uuids[uuid]);
+			target.beside = target.nodes.filter(uuid => !target.faces[uuid]?.length).map(parentOf);
+		}
 		if (repeated) {
 			if (conversation.items.at(-1)?.role == 'notice') conversation.items.pop();
 		} else {
@@ -212,6 +230,7 @@ async function run(request: Request, repeated: boolean) {
 		let changed = false;
 		try {
 			changed = AiEdit.end();
+			if (changed) selectReplacements(request.target);
 		} finally {
 			setBusy(project, false);
 			const notice = end && noticeFor(end, changed);

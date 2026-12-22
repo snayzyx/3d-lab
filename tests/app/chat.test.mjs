@@ -94,6 +94,16 @@ test('while Claude works: stop is offered, editing is blocked, the camera is fre
 	assert.equal(await page.evaluate(() => document.body.classList.contains('ai-busy')), false);
 	assert.match(await el('messages').innerText(), /Arrêté/);
 });
+test('a double click on send does not stop Claude; after stop the keyboard stays in the chat', async () => {
+	await el('input').fill(script({ wait: 6000 }));
+	await el('send').dblclick({ delay: 10 });
+	await page.waitForTimeout(150);
+	assert.deepEqual(await page.evaluate(() => { const { busy } = Lab.Turn; return [busy, document.querySelector('[data-ai=stop]').disabled]; }), [true, false]);
+	await page.waitForTimeout(500);
+	await el('stop').click(); await idle();
+	assert.equal(await page.evaluate(() => document.activeElement.dataset.ai), 'input');
+	assert.ok(await el('retry').isVisible(), 'nothing was done, so the message can be sent again');
+});
 test('text from Claude is formatted but never run as HTML', async () => {
 	await say(script({ text: '**gras** <img src=x onerror="window.hacked=1"><script>window.hacked=1</script> <a href="file:///c:/">x</a>' })); await idle();
 	await page.waitForTimeout(50);

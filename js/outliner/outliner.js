@@ -607,6 +607,7 @@ export function canAddOutlinerSelectionTo(target, clicked_on) {
 
 //Misc
 export function renameOutliner(element) {
+	if (UndoSystem.locked) return UndoSystem.refuse(); // 3D-Lab
 	if (Format.id == 'skin') return;
 
 	stopRenameOutliner()

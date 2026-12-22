@@ -13,6 +13,7 @@ class ToolError extends Error {}
 
 const DEFAULT_COLOR = '#b4bac4';
 const MAX_ITEMS = 400;
+const MAX_COORDINATE = 4096;
 const AXES = ['x', 'y', 'z'] as const;
 
 const vec = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 };
@@ -81,7 +82,7 @@ export const TOOLS: ToolDef[] = [
 
 const allNodes = () => [...Group.all, ...Outliner.elements] as Node[];
 const parentUuid = (node: Node) => node.parent instanceof OutlinerNode ? node.parent.uuid : null;
-const parentOf = (uuid: string) => {
+export const parentOf = (uuid: string) => {
 	const node = OutlinerNode.uuids[uuid] as Node;
 	return node ? parentUuid(node) : null;
 };
@@ -182,8 +183,8 @@ function getElements({ ids }: any): string {
 // Checking
 
 function readVec(value: unknown, what: string): Vec {
-	if (!Array.isArray(value) || value.length != 3 || !value.every(n => typeof n == 'number' && Number.isFinite(n) && Math.abs(n) <= 4096)) {
-		throw new ToolError(`${what} must be three numbers.`);
+	if (!Array.isArray(value) || value.length != 3 || !value.every(n => typeof n == 'number' && Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE)) {
+		throw new ToolError(`${what} must be three numbers between -${MAX_COORDINATE} and ${MAX_COORDINATE}.`);
 	}
 	return round(value) as Vec;
 }
@@ -202,6 +203,7 @@ interface CubeShape { from: Vec, to: Vec, origin: Vec, rotation: Vec, inflate: n
 
 function checkCube(shape: CubeShape, what: string, cube?: Cube) {
 	const { from, to, rotation, inflate } = shape;
+	if ([...from, ...to].some(n => !(Math.abs(n) <= MAX_COORDINATE))) throw new ToolError(`${what}: this puts it too far away or makes it too big.`);
 	if (from.some((n, i) => n > to[i])) throw new ToolError(`${what}: "from" must be the lowest corner and "to" the highest.`);
 	if (typeof inflate != 'number' || !Number.isFinite(inflate) || Math.abs(inflate) > 64) throw new ToolError(`${what}: inflate must be a small number.`);
 	if (Format.integer_size && from.some((n, i) => Math.abs((to[i] - n) - Math.round(to[i] - n)) > 1e-3)) {
@@ -246,7 +248,7 @@ function readParent(value: string, what: string): Group | null {
 /** Where new parts go when Claude does not say: inside a targeted group, or beside the targeted part. */
 function defaultParent(target: Target | null): Group | null {
 	const first = target?.nodes.map(uuid => OutlinerNode.uuids[uuid] as Node).find(node => node);
-	if (!first) return null;
+	if (!first) return Group.all.find(group => target?.beside?.includes(group.uuid)) ?? null;
 	return isGroup(first) ? first : first.parent instanceof Group ? first.parent : null;
 }
 
@@ -525,17 +527,26 @@ const HANDLERS: Record<string, (input: any, target: Target | null) => any> = {
 	create, update, delete: remove, duplicate, set_color: setColor, look,
 };
 
-/** Light check of the shape of the input; values are checked by each tool. */
-function checkInput(tool: ToolDef, input: any) {
-	const { properties, required } = tool.inputSchema as any;
-	for (const key of required) if (input[key] === undefined) throw new ToolError(`"${key}" is missing.`);
-	for (const key in input) {
-		const schema = properties[key];
-		if (!schema) throw new ToolError(`"${key}" is not a parameter of ${tool.name}.`);
-		if (schema.type != 'array' || schema === vec) continue;
-		if (!Array.isArray(input[key])) throw new ToolError(`"${key}" must be a list.`);
-		if (input[key].length > MAX_ITEMS && schema.maxItems == MAX_ITEMS) throw new ToolError(`At most ${MAX_ITEMS} items per call; split it.`);
-		if (schema.items.type == 'object' && !input[key].every((item: any) => item && typeof item == 'object')) throw new ToolError(`"${key}" must be a list of objects.`);
+/** Checks an input against the schema Claude was given: a misplaced field must not be dropped in silence. */
+function checkInput(tool: ToolDef, schema: any, value: any, at = '') {
+	if (schema === vec) return; // readVec says it better
+	const what = at ? `"${at}"` : 'The input';
+	if (schema.type == 'object') {
+		if (!value || typeof value != 'object' || Array.isArray(value)) throw new ToolError(`${what} must be an object.`);
+		for (const key of schema.required ?? []) if (value[key] === undefined) throw new ToolError(`"${key}" is missing${at ? ` in ${at}` : ''}.`);
+		for (const key in value) {
+			const inner = schema.properties[key];
+			if (inner) checkInput(tool, inner, value[key], at ? `${at}.${key}` : key);
+			else if (tool.name == 'update' && ['color', 'faces'].includes(key)) throw new ToolError('update does not change colours. Use set_color.');
+			else throw new ToolError(`"${key}" is not a parameter of ${tool.name}${at ? ` in ${at}` : ''}.`);
+		}
+	} else if (schema.type == 'array') {
+		if (!Array.isArray(value)) throw new ToolError(`${what} must be a list.`);
+		if (value.length > MAX_ITEMS) throw new ToolError(`At most ${MAX_ITEMS} items per call; split it.`);
+		if (!value.length && !Array.isArray(schema.items.enum) && schema.minItems) throw new ToolError(`${what} is empty.`);
+		value.forEach((item, i) => checkInput(tool, schema.items, item, `${at}[${i}]`));
+	} else if (schema.type == 'number') {
+		if (typeof value != 'number' || !Number.isFinite(value)) throw new ToolError(`${what} must be a number.`);
 	}
 }
 
@@ -545,7 +556,7 @@ export async function runTool(name: string, input: any, target: Target | null): 
 		if (!tool) throw new ToolError(`There is no tool "${name}".`);
 		if (!Project) throw new ToolError('No project is open.');
 		input ??= {};
-		checkInput(tool, input);
+		checkInput(tool, tool.inputSchema, input);
 		const result = await HANDLERS[name](input, target);
 		if (result?.content) return result;
 		return { content: [{ type: 'text', text: typeof result == 'string' ? result : JSON.stringify(result) }] };
