@@ -26,7 +26,7 @@ bar(name, material, [from], [to], thickness | [w,d], opts?)   box between two po
 chain(name, material, [[x,y,z],...], thickness | t => ..., opts?)   bars from point to point: horns, tails, tentacles, arched blades. Function t goes 0..1, so it can taper
 plane(name, material, [x,y,z], [w,h], 'z' | 'x' | 'y')   flat, seen from both sides. x,z centre, y bottom
 group(name, [pivot], [rot]?, () => {...})   a bone. Nest them for joints; content is relative to the pivot and turns with it
-mirror(s => {...})   builds the content, then its reflection across the centre (inside a group: across its pivot). Names end in _L, then _R. Build the +x side
+mirror(s => {...})   builds the content, then its reflection across the centre (inside a group: across its pivot). The model's right side (+x) gets names in _R, its left in _L
 ring(n, 'x'|'y'|'z', i => {...})   repeats around the current origin: gears, petals, spikes. Place content away from the axis
 turn([pos], [rot], () => {...})   moves and turns content without a bone
 aura(name, '#c', {grow, up, at, axis:'z'|'x'})   animated flames that follow the outline of all built so far in this group. Call it last

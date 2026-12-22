@@ -139,7 +139,7 @@ export function createScene(context = {}) {
 		}
 		if (options.faces) for (const face in options.faces) if (!FACES.includes(face)) throw new Error(`Box "${name}": there is no face "${face}".`);
 		const cube = {
-			name: text(name, 'A box'), parent: here.parent, from, to, origin: at, rotation: angles, inflate: options.inflate ?? 0, faces,
+			name: text(name, 'A box'), side, parent: here.parent, from, to, origin: at, rotation: angles, inflate: options.inflate ?? 0, faces,
 			material, light: options.light ?? materials[material]?.light ?? 0, shade: options.shade, quarter, mirrored, flat: turned.some(n => n < 1e-4),
 			loose: !!options.loose,
 			world: { m: mul(world, flipped(quarter)), at: add(here.wt, apply(here.wm, middle)), half: turned.map(n => n / 2 + (options.inflate ?? 0)) },
@@ -205,7 +205,7 @@ export function createScene(context = {}) {
 		const spot = moved(turn, position);
 		const mirrored = det(spot.m) < 0;
 		const label = text(name, 'A group');
-		const item = { key, name: label, parent: here.parent, origin: spot.t, rotation: [0, 0, 0] };
+		const item = { key, name: label, side, parent: here.parent, origin: spot.t, rotation: [0, 0, 0] };
 		plan.groups.push(item);
 		if (bones) {
 			item.rotation = toEuler(mirrored ? mul(spot.m, FLIP) : spot.m);
@@ -228,14 +228,25 @@ export function createScene(context = {}) {
 			inside(moved(fromEuler(angle), [0, 0, 0]), fn, n, angle[i]);
 		}
 	}
-	/** Builds twice: as written, then reflected left to right */
+	/** Builds twice: as written, then reflected left to right. The model faces north, so its right side is +x. */
 	function mirror(fn) {
-		const before = side, middle = here.top ? center[0] : 0;
+		const before = side, middle = here.top ? center[0] : 0, first = plan.cubes.length, first_group = plan.groups.length;
+		let half;
 		try {
-			side = before + '_L'; fn(1);
-			side = before + '_R';
+			side = before + '_R'; fn(1);
+			half = plan.cubes.length;
+			side = before + '_L';
 			inside(moved(FLIP, [2 * middle, 0, 0]), fn, -1);
 		} finally { side = before; }
+		const reach = cubes => cubes.reduce((sum, cube) => sum + cube.world.at[0], 0);
+		if (reach(plan.cubes.slice(first, half)) > reach(plan.cubes.slice(half)) - 1e-6) return;
+		// The left side was drawn: the names change places
+		const at = before.length + 1;
+		for (const item of [...plan.cubes.slice(first), ...plan.groups.slice(first_group)]) {
+			const own = item.name.slice(0, -item.side.length);
+			item.side = item.side.slice(0, at) + (item.side[at] == 'R' ? 'L' : 'R') + item.side.slice(at + 1);
+			item.name = own + item.side;
+		}
 	}
 
 	// What is already in the project
@@ -620,6 +631,7 @@ function finish(plan, materials, context) {
 	for (const cube of plan.repainted) for (const face of FACES) if (cube.faces[face]) cube.faces[face].picture += plan.pictures.length;
 	plan.pictures.push(...extra);
 	if (plan.pictures.some(p => p.frames > 1) && plan.pictures.length > 4000) throw new Error('Too many pictures.');
+	for (const item of [...plan.cubes, ...plan.groups]) delete item.side;
 	for (const cube of [...plan.cubes, ...plan.repainted]) { delete cube.world; delete cube.quarter; delete cube.mirrored; }
 	return plan;
 }

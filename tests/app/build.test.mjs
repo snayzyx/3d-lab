@@ -31,7 +31,7 @@ for (const format of ['bedrock', 'free', 'modded_entity']) {
 			uneven: Cube.all.filter(c => Format.integer_size && [0, 1, 2].some(i => (c.to[i] - c.from[i]) % 1)).length,
 		}));
 		assert.equal(made.cubes, 10); assert.equal(made.bare, 0); assert.equal(made.uneven, 0);
-		assert.deepEqual(made.groups, [['corps', 'root', 0, 0, 0], ['patte_L', 'corps', 0, 0, 20], ['pied_L', 'patte_L', 0, 0, 0], ['patte_R', 'corps', 0, 0, -20], ['pied_R', 'patte_R', 0, 0, 0]]);
+		assert.deepEqual(made.groups, [['corps', 'root', 0, 0, 0], ['patte_R', 'corps', 0, 0, 20], ['pied_R', 'patte_R', 0, 0, 0], ['patte_L', 'corps', 0, 0, -20], ['pied_L', 'patte_L', 0, 0, 0]]);
 		assert.deepEqual(made.bones.map(b => b[0]).sort(), ['corps', 'patte_L', 'patte_R']);
 		await page.evaluate(() => Undo.undo());
 		const end = await snapshot(page);

@@ -49,11 +49,18 @@ test('groups are bones, or plain folders where bones cannot turn', () => {
 });
 test('mirror makes an exact reflection, also in nested turned bones', () => {
 	const plan = run(s => s.mirror(() => s.group('aile', [3, 2, 0], [10, 20, 30], () => { s.box('os', 'm', [2, 0, 1], [4, 1, 2], { rot: [0, 15, 5] }); s.group('bout', [4, 0, 0], [0, 35, 0], () => s.bar('p', 'm', [0, 0, 0], [2, 1, 3], 0.5)); })), { center: 8 });
-	assert.deepEqual(plan.groups.map(g => g.name), ['aile_L', 'bout_L', 'aile_R', 'bout_R']);
+	assert.deepEqual(plan.groups.map(g => g.name), ['aile_L', 'bout_L', 'aile_R', 'bout_R'], 'x = 3 is left of the middle, 8');
 	for (const i of [0, 1]) {
 		const right = corners(plan, plan.cubes[i + 2]).map(([x, y, z]) => [16 - x, y, z].map(n => Math.round(n * 50) / 50)).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 		sameBox(corners(plan, plan.cubes[i]), right);
 	}
+});
+test('left and right are those of the model, which faces north, whichever side was drawn', () => {
+	const names = (x, rot = [0, 0, 0]) => run(s => s.turn([0, 0, 0], rot, () => s.mirror(() => s.group('bras', [x, 0, 0], () => s.box('main', 'm', [0, 0, 0], [1, 1, 1]))))).cubes.map(c => [c.name, Math.sign(c.from[0] + c.to[0])]);
+	for (const list of [names(4), names(-4), names(4, [0, 180, 0])]) for (const [name, side] of list) assert.equal(name, side > 0 ? 'main_R' : 'main_L');
+	const four = run(s => s.mirror(() => s.group('aile', [-5, 0, 0], () => s.mirror(() => s.box('plume', 'm', [2, 0, 0], [1, 1, 1])))));
+	assert.deepEqual(four.cubes.map(c => c.name).sort(), ['plume_L_L', 'plume_L_R', 'plume_R_L', 'plume_R_R']);
+	for (const cube of four.cubes) assert.equal(cube.name.at(-3), cube.from[0] > 0 ? 'R' : 'L', cube.name);
 });
 test('a mirrored picture is reflected too, and a turned one follows the box', () => {
 	const pixel = (plan, cube, face, x, y) => { const p = plan.pictures[cube.faces[face].picture]; return p.data[0][(y * p.w + x) * 4]; };
