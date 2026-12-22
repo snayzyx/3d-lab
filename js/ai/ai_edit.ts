@@ -32,16 +32,27 @@ export const AiEdit = {
 		UndoSystem.locked = true;
 	},
 
-	/** Runs `fn`, the only code allowed to change the project during a session. */
+	/** Runs `fn`, the only code allowed to change the project during a session. Restores the project if it throws. */
 	mutate<T>(fn: () => T): T {
 		if (!AiEdit.active) throw new Error('No open session');
 		UndoSystem.locked = false;
 		try {
-			if (!opened) {
+			const first = !opened;
+			if (first) {
 				Undo.initEdit(aspects());
 				opened = true;
 			}
-			return fn();
+			const before = first ? Undo.current_save : new UndoSystem.save(aspects());
+			try {
+				return fn();
+			} catch (error) {
+				before.load(new UndoSystem.save(aspects()));
+				if (first) {
+					delete Undo.current_save;
+					opened = false;
+				}
+				throw error;
+			}
 		} finally {
 			UndoSystem.locked = true;
 		}

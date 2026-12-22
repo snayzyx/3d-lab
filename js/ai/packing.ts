@@ -1,0 +1,44 @@
+/** Free space in a texture, one cell per pixel. */
+export class PixelGrid {
+	width: number
+	height: number
+	private used: Uint8Array
+
+	constructor(width: number, height: number) {
+		this.width = width;
+		this.height = height;
+		this.used = new Uint8Array(width * height);
+	}
+	/** Marks every pixel the area touches. */
+	mark(x: number, y: number, w: number, h: number) {
+		const x1 = Math.max(0, Math.floor(x)), x2 = Math.min(this.width, Math.ceil(x + w));
+		const y1 = Math.max(0, Math.floor(y)), y2 = Math.min(this.height, Math.ceil(y + h));
+		if (x2 <= x1) return;
+		for (let row = y1; row < y2; row++) {
+			this.used.fill(1, row * this.width + x1, row * this.width + x2);
+		}
+	}
+	isFree(x: number, y: number, w: number, h: number): boolean {
+		return this.blockedAt(x, y, w, h) == -1;
+	}
+	/** First free area from the top left, or null. */
+	find(w: number, h: number): { x: number, y: number } | null {
+		for (let y = 0; y + h <= this.height; y++) {
+			for (let x = 0; x + w <= this.width;) {
+				const blocked = this.blockedAt(x, y, w, h);
+				if (blocked == -1) return { x, y };
+				x = blocked + 1;
+			}
+		}
+		return null;
+	}
+	/** Column of the last used pixel on the first row that has one, or -1. */
+	private blockedAt(x: number, y: number, w: number, h: number): number {
+		for (let row = y; row < y + h; row++) {
+			const start = row * this.width + x;
+			const at = this.used.lastIndexOf(1, start + w - 1);
+			if (at >= start) return at - row * this.width;
+		}
+		return -1;
+	}
+}
