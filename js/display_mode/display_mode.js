@@ -8,7 +8,8 @@ import FragShader from './../shaders/texture.frag.glsl';
 import { prepareShader } from "../shaders/shader";
 
 var ground_timer = 0
-var display_presets;
+// 3D-Lab: exported for js/ai/build.ts
+export var display_presets;
 var display_preview;
 
 let display_area = null;

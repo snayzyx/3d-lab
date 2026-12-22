@@ -78,6 +78,7 @@ body.ai-busy #main_toolbar {
 	min-width: 0;
 }
 #ai_chat .ai_pick button {
+	text-decoration: none;
 	display: flex;
 	align-items: center;
 	width: 100%;

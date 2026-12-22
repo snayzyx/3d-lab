@@ -143,3 +143,19 @@ test('scripts start every time, also right after a stop and with memory being cl
 		await page.evaluate(() => { Lab.resetSandbox(); for (let i = 0; i < 100; i++) new Uint8Array(1e5); });
 	}
 });
+test('every way to set how an item is shown', async () => {
+	const shown = () => page.evaluate(() => Object.fromEntries(Object.entries(Project.display_settings).map(([slot, s]) => [slot, [s.rotation, s.translation, s.scale].map(v => v.map(n => Math.round(n * 1000) / 1000))])));
+	for (const [call, slot, wanted] of [
+		[`display('block')`, 'gui', [[30, -135, 0], [0, 0, 0], [0.625, 0.625, 0.625]]],
+		[`display('item')`, 'ground', [[0, 0, 0], [0, 2, 0], [0.5, 0.5, 0.5]]],
+		[`display('handheld')`, 'thirdperson_righthand', [[0, -90, 55], [0, 4, 0.5], [0.85, 0.85, 0.85]]],
+		[`display('gui',{rot:[10,20,0],scale:0.5})`, 'gui', [[10, 20, 0], [0, 0, 0], [0.5, 0.5, 0.5]]],
+		[`display({gui:{rotation:[10,20,0],translation:[0,1,0],scale:0.5}})`, 'gui', [[10, 20, 0], [0, 1, 0], [0.5, 0.5, 0.5]]],
+	]) {
+		await newProject(page, 'java_block', '1.21.6');
+		const r = await build(`mat('a','#888888');box('b','a',[0,0,0],[4,4,4]);${call}`);
+		assert.equal(r.error, false, `${call}: ${r.text}`); assert.deepEqual((await shown())[slot], wanted, call);
+	}
+	assert.match((await build(`display('chapeau')`)).text, /no display preset "chapeau"/);
+	assert.match((await build(`display('chapeau',{rot:[0,0,0]})`)).text, /no display slot "chapeau"/);
+});

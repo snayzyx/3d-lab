@@ -148,3 +148,15 @@ test('Claude works and looks in edit mode', async () => {
 	await send(script(cube('a')));
 	assert.equal(await page.evaluate(() => Modes.selected.id), 'edit');
 });
+test('the computer stays awake while Claude works, and only then', async () => {
+	const awake = () => lab.app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 200 }, (_, id) => powerSaveBlocker.isStarted(id)).filter(Boolean).length);
+	await newProject(page, 'java_block', '26.3');
+	assert.equal(await awake(), 0);
+	const turn = send(script({ wait: 60000 }));
+	await until(() => Lab.Turn.busy); await new Promise(resolve => setTimeout(resolve, 600));
+	assert.equal(await awake(), 1);
+	await page.evaluate(() => Lab.Turn.stop()); await turn;
+	assert.equal(await awake(), 0);
+	await send(script(cube('a')));
+	assert.equal(await awake(), 0);
+});

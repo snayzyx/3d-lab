@@ -1,6 +1,6 @@
 // Checks the success criteria with the real Claude. Uses your Claude account; never part of `npm test`.
 //   node tests/live/criteria.mjs <scenario> <output folder>
-// Scenarios: edit (criteria 1 to 5), or make:<format>[:<java version>]:<request>
+// Scenarios: edit (stage 1), creature (a large animated model), base (goes on from a hand-made model), or make:<format>[:<java version>]:<request>
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { launchApp, newProject, snapshot } from '../app/harness.mjs';
@@ -14,7 +14,7 @@ const say = async (text, target = null) => {
 	await page.evaluate(([text, target]) => Lab.Turn.send({ text, images: [], target }), [text, target]);
 	const items = await page.evaluate(() => { const { items } = Lab.Turn.conversation; return items.slice(items.map(i => i.role).lastIndexOf('user')); });
 	console.log(`\n${((Date.now() - start) / 1000).toFixed(0)} s`);
-	for (const { role, text } of items) console.log(`  [${role}] ${text}`);
+	for (const { role, text, usage } of items) console.log(`  [${role}] ${usage ? JSON.stringify(usage) : text}`);
 };
 const picture = async name => {
 	const result = await page.evaluate(() => Lab.runTool('look', { views: ['iso', 'front', 'right', 'iso_back'] }, null));
@@ -33,6 +33,8 @@ const summary = () => page.evaluate(() => ({
 	loose: Cube.all.filter(c => !(c.parent instanceof Group)).length,
 	unnamed: Cube.all.filter(c => /^(cube|part)\b/i.test(c.name)).length,
 	bare: Cube.all.filter(c => !Object.values(c.faces).some(f => f.getTexture())).length,
+	materials: Object.keys(Project.lab_materials ?? {}).length,
+	animations: window.Animation.all.map(a => a.name),
 }));
 const save = async name => {
 	await page.evaluate(file => { Project.save_path = file; Codecs.project.write(Codecs.project.compile(), file); }, path.join(path.resolve(out), name + '.bbmodel'));
@@ -76,6 +78,33 @@ try {
 		await turn;
 		check('4. projet valide', await page.evaluate(() => !UndoSystem.locked && !Project.locked && !!Codecs.project.compile()));
 		await save('epee');
+	} else if (scenario == 'creature') {
+		await newProject(page, 'bedrock');
+		await say("Une araignée mécanique steampunk en laiton, cuivre et fer, avec un réservoir d'énergie verte sur le dos, des engrenages, des tuyaux et des yeux qui brillent. Très détaillée. Avec une animation de marche et une d'attaque.");
+		await picture('creature');
+		const made = await summary();
+		console.log(' ', JSON.stringify({ ...made, names: made.names.length }));
+		check('300 cubes', made.cubes >= 300, made.cubes);
+		check('8 matières', made.materials >= 8, made.materials);
+		check('des os et 2 animations', made.groups.length > 8 && made.animations.length >= 2);
+		await save('creature');
+		await page.evaluate(() => Undo.undo());
+		check('un seul Ctrl+Z', await page.evaluate(() => !Cube.all.length && !Group.all.length && !Texture.all.length && !window.Animation.all.length));
+	} else if (scenario == 'base') {
+		await newProject(page, 'bedrock');
+		await page.evaluate(() => {
+			const body = new Group({ name: 'bonhomme', origin: [0, 0, 0] }).init();
+			for (const [name, from, to] of [['jambes', [-3, 0, -2], [3, 8, 2]], ['torse', [-4, 8, -2], [4, 18, 2]], ['tete', [-4, 18, -4], [4, 26, 4]]]) new Cube({ name, from, to, origin: [0, from[1], 0] }).addTo(body).init();
+			Canvas.updateAll();
+		});
+		const mine = () => page.evaluate(() => JSON.stringify(['jambes', 'torse', 'tete'].map(name => { const c = Cube.all.find(c => c.name == name); return c && [c.from, c.to, c.rotation, c.origin]; })));
+		const start = await mine();
+		await say('Ajoute deux bras et un chapeau de paille à mon bonhomme, et texture-le en fermier. Garde mes proportions.');
+		await picture('base');
+		check('mes cubes n\'ont pas bougé', await mine() == start, await mine());
+		await say('Fais-lui une animation où il salue de la main droite.');
+		check('1 animation, mes cubes toujours en place', (await summary()).animations.length == 1 && await mine() == start);
+		await save('base');
 	} else {
 		const [, format, ...rest] = scenario.split(':');
 		const version = /^\d+\.\d/.test(rest[0]) ? rest.shift() : undefined;

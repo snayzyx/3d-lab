@@ -1,5 +1,5 @@
 // 3D-Lab: links the windows to Claude. One connection per window, one request at a time in the whole app.
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, powerSaveBlocker } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,10 +14,22 @@ let cleaned = false;
 
 const refusal = text => ({ isError: true, content: [{ type: 'text', text }] });
 
+let blocker = null;
+/** A long request must not be cut by the computer going to sleep on its own. The screen may still turn off. */
+function updateAwake() {
+	const busy = [...links.values()].some(link => link.connection.busy);
+	if (busy && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension');
+	else if (!busy && blocker !== null) {
+		powerSaveBlocker.stop(blocker);
+		blocker = null;
+	}
+}
+
 function closeLink(id) {
 	const link = links.get(id);
 	if (!link) return Promise.resolve();
 	links.delete(id);
+	updateAwake();
 	for (const answer of link.calls.values()) answer(refusal('The editor was closed.'));
 	link.calls.clear();
 	const done = link.connection.close().catch(error => console.error('[3D-Lab]', error)).finally(() => closing.delete(done));
@@ -63,6 +75,7 @@ export function setupBridge() {
 			}),
 		});
 		connection.on('event', message => {
+			updateAwake();
 			if (!sender.isDestroyed()) sender.send('ai:event', message);
 		});
 		links.set(sender.id, { connection, calls });
@@ -76,6 +89,7 @@ export function setupBridge() {
 		const link = links.get(event.sender.id);
 		if (!link) return 'closed';
 		link.connection.send(content);
+		updateAwake();
 		return null;
 	});
 	ipcMain.on('ai:stop', event => links.get(event.sender.id)?.connection.stop());

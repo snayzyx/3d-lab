@@ -350,8 +350,10 @@ export function createScene(context = {}) {
 	}
 	function display(slot, value) {
 		if (!context.canDisplay) throw new Error('This format has no display settings.');
-		if (typeof slot == 'string' && !value) plan.display_preset = slot;
-		else plan.display[slot] = Object.fromEntries(Object.entries({ rotation: value.rot, translation: value.pos, scale: typeof value.scale == 'number' ? Array(3).fill(value.scale) : value.scale }).filter(([, v]) => v).map(([key, v]) => [key, point(v, `display "${slot}": ${key}`)]));
+		if (typeof slot == 'string' && !value) return void (plan.display_preset = slot);
+		if (slot && typeof slot == 'object') return Object.entries(slot).forEach(([name, value]) => display(name, value));
+		value = { rot: value.rotation, pos: value.translation, ...value };
+		plan.display[slot] = Object.fromEntries(Object.entries({ rotation: value.rot, translation: value.pos, scale: typeof value.scale == 'number' ? Array(3).fill(value.scale) : value.scale }).filter(([, v]) => v).map(([key, v]) => [key, point(v, `display "${slot}": ${key}`)]));
 	}
 	function detail(n) {
 		if (!(n >= 0.5 && n <= 8)) throw new Error('detail() is the number of pixels per unit, from 0.5 to 8.');

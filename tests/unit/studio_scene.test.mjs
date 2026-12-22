@@ -60,6 +60,8 @@ test('a mirrored picture is reflected too, and a turned one follows the box', ()
 	const draw = s => s.pix('o', ['X.', '..'], { X: '#ff0000' }, s.mat('n', '#000000'));
 	const flipped = run(s => { draw(s); s.mirror(() => s.box('a', 'n', [3, 0, 0], [2, 2, 2], { faces: { north: 'o' } })); });
 	assert.equal(pixel(flipped, flipped.cubes[0], 'north', 0, 0), 255); assert.equal(pixel(flipped, flipped.cubes[1], 'north', 1, 0), 255); assert.equal(pixel(flipped, flipped.cubes[1], 'north', 0, 0), 0);
+	const side = run(s => { draw(s); s.mirror(() => s.box('a', 'n', [3, 0, 0], [2, 2, 2], { faces: { east: 'o' } })); });
+	assert.deepEqual(side.cubes.map(c => ['east', 'west'].filter(f => c.faces[f].material == 'o').join()), ['east', 'west'], 'the outer side stays the outer side');
 	const turned = run(s => { draw(s); s.box('a', 'n', [0, 0, 0], [2, 2, 2], { rot: [0, 90, 0], faces: { north: 'o' } }); });
 	const face = ['north', 'south', 'east', 'west', 'up', 'down'].find(f => turned.cubes[0].faces[f].material == 'o');
 	assert.equal(face, 'west'); assert.equal(pixel(turned, turned.cubes[0], 'west', 0, 0), 255);

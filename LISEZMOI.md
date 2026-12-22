@@ -6,17 +6,21 @@ Un éditeur de modèles 3D pour Minecraft, avec Claude dans un chat à droite de
 
 Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
 
-- **Créer** : écris ce que tu veux dans le chat. Sans projet ouvert, choisis d'abord le format.
+- **Créer** : écris ce que tu veux dans le chat. Sans projet ouvert, choisis d'abord le format. Claude fait les cubes, les os, les textures et les animations dans la même réponse.
+- **Style** : Claude n'en impose pas. Il suit tes mots, tes images et ce qui est déjà dans le projet. Plus tu précises (style, taille, couleurs, niveau de détail), plus le résultat colle.
+- **Partir de ta base** : modélise à la main, puis demande la suite. Claude voit tes cubes et ne change que ce que tu demandes.
+- **Retoucher ce qu'il a fait** : tout reste modifiable à la main, et il ne revient pas sur tes retouches. Des cubes identiques partagent la même zone de texture : si tu peins une patte, les pattes jumelles changent aussi.
 - **Modifier une partie** : sélectionne-la (clic dans la vue 3D ou dans la liste), puis écris ta demande. Claude ne peut toucher qu'à cette partie.
-- **Une seule face** : active « Cibler la face », puis clique sur la face. Claude peut seulement changer sa couleur.
+- **Une seule face** : active « Cibler la face », puis clique sur la face. Claude peut seulement la repeindre.
 - **Refaire** : demande une autre version de la sélection.
 - **Image de référence** : colle-la ou dépose-la dans le chat.
 - **Annuler** : un seul Ctrl+Z annule tout ce qu'a fait un message.
-- **Modèle et effort** : icône de réglages en haut du chat.
+- **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code.
+- **Tokens** : le chat affiche ce que chaque message a coûté. Laisse le curseur dessus pour le détail.
 
 Les conversations sont gardées dans `%APPDATA%\3D-Lab`, à part des fichiers `.bbmodel`. Ces fichiers restent lisibles par Blockbench.
 
-Pour l'instant, Claude ne met que des couleurs unies. Les textures dessinées puis les animations viendront aux étapes suivantes ; en attendant, tu peux les faire à la main avec les outils habituels.
+Pendant que Claude travaille, 3D-Lab empêche la mise en veille automatique du PC.
 
 ## Développer
 
@@ -32,6 +36,8 @@ Essais avec le vrai Claude (ils consomment ton abonnement) :
 ```
 npm run build-electron
 node tests/live/criteria.mjs edit essais
+node tests/live/criteria.mjs creature essais
+node tests/live/criteria.mjs base essais
 node tests/live/criteria.mjs "make:bedrock:un petit robot" essais
 ```
 

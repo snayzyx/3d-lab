@@ -1,5 +1,7 @@
 /** Applies what a build script asks for: checks everything first, then changes the project in one step. */
 import { AiEdit } from './ai_edit.ts';
+// @ts-ignore not typed upstream
+import { display_presets } from '../display_mode/display_mode';
 import { applyPictures, fixedDensity, Leftovers, projectDetail, showsPicture, type Picture, type PictureJob } from './atlas.ts';
 import { toNodeName } from './names.ts';
 import { runInSandbox } from './studio/sandbox.ts';
@@ -234,7 +236,7 @@ function toolDisplay(cubes: any[]) {
 function applyDisplay(plan: any, cubes: any[]) {
 	const slots: Record<string, any> = {};
 	if (plan.display_preset) {
-		const preset = plan.display_preset == 'tool' ? toolDisplay(cubes) : (window as any).display_presets.find((p: any) => p.id == plan.display_preset)?.areas;
+		const preset = plan.display_preset == 'tool' ? toolDisplay(cubes) : display_presets.find((p: any) => p.id == plan.display_preset)?.areas;
 		if (!preset) throw new ToolError(`There is no display preset "${plan.display_preset}". Use 'tool', 'block', 'item' or 'handheld'.`);
 		Object.assign(slots, preset);
 	}

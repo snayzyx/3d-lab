@@ -51,7 +51,7 @@ test('a painting function draws inside its face only', () => {
 test('moving materials change over time and loop', () => {
 	for (const kind of ['flame', 'smoke', 'liquid']) {
 		const at = frame => draw({ kind, color: '#ff8800' }, 16, 24, { face: 'north', frame }).data;
-		assert.notDeepEqual(at(0), at(0.5), kind); assert.deepEqual(at(0), at(1), `${kind} comes back to its start`);
+		const [a, b] = [at(0), at(0.5)]; assert.ok(a.filter((n, i) => n != b[i]).length > a.length / 10, `${kind} moves as a whole`); assert.deepEqual(at(0), at(1), `${kind} comes back to its start`);
 	}
 });
 test('hash is stable', () => { assert.equal(hash('a', 1), hash('a', 1)); assert.notEqual(hash('a', 1), hash('a', 2)); assert.notEqual(hash('ab', 'c'), hash('a', 'bc')); assert.ok(new Pixels(3, 2).data.length == 24); });
