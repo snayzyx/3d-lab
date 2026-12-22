@@ -2,6 +2,8 @@
 import { AiEdit } from './ai_edit.ts';
 import { applyPictures, copyFaces, Leftovers, plainColor, projectDetail } from './atlas.ts';
 import { build, readMaterial, repaintFor, writeMaterial } from './build.ts';
+import { FLAT_HANDLERS, FLAT_TOOLS } from './interface/draw.ts';
+import { isInterface } from './interface/project.ts';
 import { describeKinds, isUndecided } from './kind.ts';
 import { describeLost, readAnimation, rememberMovement } from './movement.ts';
 import { renderViews, VIEWS, type ViewAngle } from './look.ts';
@@ -52,8 +54,8 @@ export const TOOLS: ToolDef[] = [
 	},
 	{
 		name: 'new_model',
-		description: 'Opens a new empty project for the current request and carries on there; this conversation stays with this project. Only when the user clearly wants a separate model while this project holds another one. Not for additions, variants or changes to what is here. Call it before anything else.',
-		inputSchema: object({ brief: { type: 'string', description: 'What the new model must take from this project or conversation, if anything: palette, proportions, sizes, wishes.' } }),
+		description: 'Opens a new empty project for the current request and carries on there; this conversation stays with this project. Two uses. kind "model": the user clearly wants a separate model while this project holds another one; not for additions, variants or changes to what is here; call it before anything else. kind "interface": the user wants a tooltip, a GUI, a menu or an inventory window, which are drawn in a tab of their own that gets the name, picture and materials of this model.',
+		inputSchema: object({ kind: { type: 'string', enum: ['model', 'interface'], description: 'Default: model' }, brief: { type: 'string', description: 'What the new model must take from this project or conversation, if anything: palette, proportions, sizes, wishes.' } }),
 	},
 	{ name: 'delete', description: 'Removes parts. Removing a group removes its content.', inputSchema: object({ ids: list({ type: 'string' }) }, ['ids']) },
 	{
@@ -429,13 +431,13 @@ export { findNode, parentOf } from './nodes.ts';
 /** `open` opens the project for each step. Without it, the open project is the one, and nothing else changes it. */
 export async function runTool(name: string, input: any, target: Target | null, open: <R>(work: () => R) => R | Promise<R> = work => work()): Promise<ToolResult> {
 	try {
-		const tool = TOOLS.find(tool => tool.name == name);
-		if (!tool) throw new ToolError(`There is no tool "${name}".`);
-		input ??= {};
-		checkInput(tool, tool.inputSchema, input);
 		const result = await follow((function* (): Steps<any> {
 			if (!Project) throw new ToolError('No project is open.');
-			const answer = HANDLERS[name](input, target);
+			const flat = isInterface(), tool = (flat ? FLAT_TOOLS : TOOLS).find(tool => tool.name == name), handler = (flat ? FLAT_HANDLERS : HANDLERS)[name];
+			if (!tool || !handler) throw new ToolError(`There is no tool "${name}".`);
+			input ??= {};
+			checkInput(tool, tool.inputSchema, input);
+			const answer = handler(input, target);
 			return answer?.[Symbol.iterator] && typeof answer != 'string' ? yield* answer : answer;
 		})(), open);
 		if (result?.content) return result;

@@ -1,10 +1,13 @@
 /** Messages to Claude, from sending to the history entry they leave. Each project has its own agent; they work side by side. */
 import { Vue } from '../lib/libs';
 import { ipcRenderer } from '../native_apis';
-import { describeAction, describeBuild } from './actions.ts';
+import { describeAction, describeBuild, describeDrawing } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
 import { describeKind, isUndecided, startProject } from './kind.ts';
+import { describeInterface, FLAT_TOOLS } from './interface/draw.ts';
+import { getInfo, isInterface, linkTo, openInterface, SHEETS, type Link } from './interface/project.ts';
+import { FLAT_PROMPT } from './interface/prompt.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
 import { ToolError } from './nodes.ts';
 import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
@@ -74,7 +77,7 @@ class Agent {
 	running: Promise<void> | null = null;
 	last: Request | null = null;
 	/** Set when the request goes on in a new project */
-	moving: { brief: string } | null = null;
+	moving: { brief: string, link: Link | null, flat: boolean } | null = null;
 
 	private looks = 0;
 	private new_paragraph = false;
@@ -117,7 +120,7 @@ class Agent {
 		})) as any);
 		if (name == 'look' && !result.isError) this.looks++;
 		// Claude corrects refused calls by itself; the user only sees what happened
-		if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : done });
+		if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : name == 'draw' ? describeDrawing((result.content[0] as any).text) : done });
 		view.activity = '';
 		if (by_hand) result.content.push({ type: 'text', text: `Before this, the user changed the model by hand: ${by_hand.slice(-12).join(', ')}. That is their work: keep it. Call get_project if it matters for what you do next.` });
 		return result;
@@ -125,10 +128,15 @@ class Agent {
 
 	/** Another model is wanted: ends this request here, `send` takes it up again in a new project. */
 	private moveOut(input: any): ToolResult {
-		if (this.target) return refusal('The user selected parts of this model: the request is about them.');
-		if (AiEdit.changed) return refusal('You already changed this project for this message. Finish here.');
-		if (!Outliner.root.length) return refusal('This project is empty: build here.');
-		this.moving = { brief: typeof input?.brief == 'string' ? input.brief : '' };
+		const flat = input?.kind == 'interface', here = isInterface();
+		if (flat && here && !AiEdit.changed && !getInfo().tooltip && !getInfo().gui) return refusal('This tab is empty: draw here.');
+		// The item of an interface is often made in the same message
+		if (here || !flat) {
+			if (this.target) return refusal(`The user selected ${here ? 'an area of this picture' : 'parts of this model'}: the request is about ${here ? 'it' : 'them'}.`);
+			if (AiEdit.changed) return refusal('You already changed this project for this message. Finish here.');
+			if (!here && !Outliner.root.length) return refusal('This project is empty: build here.');
+		}
+		this.moving = { brief: typeof input?.brief == 'string' ? input.brief : '', flat, link: flat && (here || Outliner.root.length) ? linkTo(Project as ModelProject) : null };
 		this.view.stopping = true;
 		return { content: [{ type: 'text', text: 'The request goes on in the new project.' }] };
 	}
@@ -165,8 +173,8 @@ class Agent {
 		this.link = null;
 		await ipcRenderer.invoke('ai:start', {
 			agent: this.id,
-			tools: TOOLS,
-			systemPrompt: SYSTEM_PROMPT,
+			tools: isInterface(this.project) ? FLAT_TOOLS : TOOLS,
+			systemPrompt: isInterface(this.project) ? FLAT_PROMPT : SYSTEM_PROMPT,
 			resume: conversation.session_id,
 			model: state.settings.model,
 			effort: state.settings.effort,
@@ -230,8 +238,8 @@ class Agent {
 						...(request.images?.length ? { thumbs: request.images.map(image => image.thumb).filter(Boolean) } : {}),
 					});
 				}
-				gone = target && !target.nodes.length;
-				return gone ? null : compose(request, target);
+				gone = target && !target.nodes.length && !target.area;
+				return gone ? null : compose(request, target, !conversation.session_id);
 			});
 			Conversations.save(project);
 			if (gone) {
@@ -306,8 +314,9 @@ ipcRenderer.on('ai:tool-call', (event, { agent, id, name, input }) => agentById(
 ipcRenderer.on('ai:event', (event, { agent, message }: { agent: string, message: AiEvent }) => agentById(agent)?.onEvent(message));
 
 /** The request as Claude gets it, with the project as it is right now. */
-function compose(request: Request, target: Target | null): object[] {
-	let project = getProject(target);
+function compose(request: Request, target: Target | null, first: boolean): object[] {
+	const flat = isInterface(), item = flat && first ? getInfo().item?.picture : null;
+	let project = flat ? describeInterface(target) : getProject(target);
 	const lines = project.split('\n');
 	if (lines.length > MAX_STATE_LINES) {
 		const start = lines.indexOf('Parts:');
@@ -316,6 +325,7 @@ function compose(request: Request, target: Target | null): object[] {
 	const text = [request.redo ? REDO : '', request.text].filter(Boolean).join('\n\n');
 	return [
 		{ type: 'text', text: `<project>\n${project}\n</project>` },
+		...(item ? [{ type: 'text', text: 'The item:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: item.split(',')[1] } }] : []),
 		...(request.images ?? []).map(({ data, mimeType }) => ({ type: 'image', source: { type: 'base64', media_type: mimeType, data } })),
 		{ type: 'text', text: text || 'See the picture.' },
 		...(request.brief ? [{ type: 'text', text: `Your notes from the project the user was in before: ${request.brief}` }] : []),
@@ -337,20 +347,22 @@ function noticeFor(event: AiEvent, changed: boolean, moving: boolean): Item | nu
 }
 
 function targetNames(target: Target | null): string[] {
+	if (target?.area) return [`Zone ${SHEETS[target.area.sheet].of}`];
 	return target?.nodes.map(uuid => OutlinerNode.uuids[uuid]?.name).filter(Boolean) ?? [];
 }
 
 /** Opens the project a request moves to. The user goes along only if they are still where they asked. */
-async function openFor(origin: ModelProject): Promise<ModelProject> {
+async function openFor(origin: ModelProject, { flat, link }: { flat: boolean, link: Link | null }): Promise<ModelProject> {
+	const open = () => flat ? openInterface({}, link) : startProject();
 	const make = () => {
 		const from = Project as ModelProject | 0;
-		if (!startProject()) return null;
+		if (!open()) return null;
 		const made = Project as ModelProject;
 		if (from != origin) (from as ModelProject)?.select?.();
 		return made;
 	};
 	return Project == origin ? make() : visit(origin, () => {
-		const made = startProject() ? Project as ModelProject : null;
+		const made = open() ? Project as ModelProject : null;
 		if (made) origin.select();
 		return made;
 	});
@@ -362,9 +374,11 @@ async function start(project: ModelProject, request: Request, repeated: boolean)
 	const job = (async () => {
 		await agent.run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
 		if (!agent.moving) return;
-		const { brief } = agent.moving;
+		const { brief } = agent.moving, moving = agent.moving, unused = Project == project && isUndecided();
 		agent.moving = null;
-		const next = await openFor(project);
+		const next = await openFor(project, moving);
+		// The chat had opened it only to hold the request
+		if (next && unused) { await project.close(true); if (Project != next) next.select(); }
 		if (next) await start(next, { ...request, target: null, redo: false, brief }, false);
 	})();
 	agent.running = job;

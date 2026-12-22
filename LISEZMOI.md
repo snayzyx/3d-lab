@@ -21,6 +21,13 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code. L'effort moyen suffit pour presque tout et consomme nettement moins ; garde l'effort élevé pour les grosses créatures.
 - **Tokens** : le chat affiche ce que chaque message a coûté. Laisse le curseur dessus pour le détail.
 
+### Tooltips et GUI
+
+- **Demander** : depuis un modèle ouvert, écris « fais-moi le tooltip assorti » ou « fais-moi une GUI de coffre, 3 rangées ». Claude ouvre un onglet Interface et reprend les couleurs et les matières du modèle. Tu peux aussi passer par **Outils > Créer un tooltip ou une GUI…**.
+- **Aperçu en jeu** : le panneau de gauche montre l'image comme Minecraft l'affiche et suit chaque coup de pinceau. Change le texte ou le titre pour voir comment le cadre s'étire.
+- **Retoucher** : peins sur l'image, ou entoure un endroit avec l'outil de sélection puis écris ta demande. Claude ne touche alors qu'à cette zone.
+- **Exporter le pack** : écrit un pack de ressources pour Minecraft Java 1.21.2 ou plus récent, et donne la commande qui met le tooltip sur un objet. Le jeu affiche le tooltip sans mod. L'image d'une GUI doit être affichée par ton mod ou ton plugin : la place des cases est écrite à côté, dans `gui_layouts`.
+
 Les conversations sont gardées dans `%APPDATA%\3D-Lab`, à part des fichiers `.bbmodel`. Ces fichiers restent lisibles par Blockbench.
 
 Pendant que Claude travaille, 3D-Lab empêche la mise en veille automatique du PC.

@@ -98,24 +98,28 @@ function corrected({ fix, format, version }: BuildInput): BuildInput {
 	return { script, format: format ?? last.format, version: version ?? last.version };
 }
 
-export function* build(input: BuildInput, target: Target | null): Steps<any> {
+export function build(input: BuildInput, target: Target | null): Steps<any> {
+	return withScript('build', input, job => runScript(job, target), result => !!(result.boxes || result.groups));
+}
+/** Runs a script, or the last one with corrections. `once` tells whether running it again would make things twice. */
+export function* withScript(tool: string, input: BuildInput, run: (job: BuildInput) => Steps<any>, once: (result: any) => boolean): Steps<any> {
 	if ((input.script === undefined) == (input.fix === undefined)) throw new ToolError('Give either script or fix.');
 	const job = input.fix ? corrected(input) : input;
 	const last = { ...job, built: false };
 	scripts.set(Project as ModelProject, last);
 	try {
-		const result = yield* runScript(job, target);
-		last.built = !!(result.boxes || result.groups);
+		if (typeof job.script != 'string' || !job.script.trim()) throw new ToolError('script is empty.');
+		if (job.script.length > MAX_SCRIPT) throw new ToolError('This script is too long. Use loops and functions, or split it.');
+		const result = yield* run(job);
+		last.built = once(result);
 		return result;
 	} catch (error) {
-		if (error instanceof ToolError) error.message += ' The script is kept: correct it with build({fix: [{old, new}]}) instead of sending it again.';
+		if (error instanceof ToolError) error.message += ` The script is kept: correct it with ${tool}({fix: [{old, new}]}) instead of sending it again.`;
 		throw error;
 	}
 }
 
 function* runScript({ script, format, version }: BuildInput, target: Target | null): Steps<any> {
-	if (typeof script != 'string' || !script.trim()) throw new ToolError('script is empty.');
-	if (script.length > MAX_SCRIPT) throw new ToolError('This script is too long. Use loops and functions, or split it.');
 	chooseKind(format, version, script);
 	const room = Project.uuid;
 	let plan: any;

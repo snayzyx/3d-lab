@@ -3,10 +3,12 @@ import { DOMPurify, marked, Vue } from '../lib/libs';
 import { Interface, resizeWindow } from '../interface/interface';
 import { setupBuild } from './build.ts';
 import { ipcRenderer } from '../native_apis';
+import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
+import { isInterface, setupInterfaceProject, SHEETS } from './interface/project.ts';
 import { startProject } from './kind.ts';
 import { Picker, type Choice } from './picker.ts';
 import { saveSettings, setupTurns, state, Turn, type AttachedImage } from './turn.ts';
-import type { FaceKey, Target, Usage } from './types.ts';
+import type { Area, FaceKey, Target, Usage } from './types.ts';
 
 const FACE_NAMES: Record<FaceKey, string> = { north: 'nord', south: 'sud', east: 'est', west: 'ouest', up: 'dessus', down: 'dessous' };
 const MODELS: Choice[] = [
@@ -25,6 +27,7 @@ const EFFORTS: Choice[] = [
 /** What Claude Code is set to, for the choice that follows it */
 const defaults = Vue.observable({ model: '', effort: '' });
 const nameOf = (choices: Choice[], id: string) => choices.find(choice => choice.id == id || choice.name.toLowerCase().startsWith(id + ' '))?.name ?? id;
+const FLAT_IDEAS = ['Un tooltip assorti à cet objet', 'Un coffre de 3 rangées en bois sombre', 'Une GUI de forge avec une flèche'];
 const IDEAS = ['Une épée de glace', 'Un coffre au trésor en bois et en or', 'Un petit robot avec une antenne'];
 const MAX_CHIPS = 8;
 const MAX_IMAGES = 5;
@@ -57,9 +60,23 @@ function applyLayout() {
 	Interface.chat_needs_room = layout.open && window.innerWidth - width - left - right < MIN_CENTER;
 }
 
+const AREA = 'area';
+/** The pixels selected with the paint tools, unless that is all of them */
+function readArea(): Area | null {
+	const texture = Texture.selected as any, selection = texture?.selection;
+	if (!texture?.lab_sheet || !selection?.is_custom) return null;
+	const boxes = selection.toBoxes().map((box: number[]) => [...box]).filter(([, , w, h]: number[]) => w && h);
+	return boxes.length ? { sheet: texture.lab_sheet, boxes } : null;
+}
+
 /** What the user has selected in the editor. A selected group stands for its content. */
 function readSelection(): Chip[] {
 	if (!Project) return [];
+	const area = isInterface() && readArea();
+	if (area) {
+		const [x0, y0, x1, y1] = [0, 1, 2, 3].map(i => i < 2 ? Math.min(...area.boxes.map(box => box[i])) : Math.max(...area.boxes.map(box => box[i - 2] + box[i])));
+		return [{ uuid: AREA, name: `Zone ${SHEETS[area.sheet].of}, ${x1 - x0} × ${y1 - y0}` }];
+	}
 	const groups = Group.multi_selected as Group[];
 	const inside = (node: any): boolean => node.parent instanceof Group && (groups.includes(node.parent) || inside(node.parent));
 	return [...groups, ...Outliner.selected as any[]]
@@ -101,9 +118,10 @@ const component = {
 		project_open: false,
 		tab: '',
 		can_work: true,
+		flat: false,
 		dragging: false,
 		can_retry: false,
-		IDEAS, MAX_CHIPS,
+		MAX_CHIPS,
 	}),
 	computed: {
 		models(): Choice[] {
@@ -122,6 +140,7 @@ const component = {
 				return faces?.length ? faces.map((face: FaceKey) => ({ ...part, face })) : [part];
 			});
 		},
+		ideas() { return this.flat ? FLAT_IDEAS : IDEAS; },
 		items() { return this.state.now.conversation?.items ?? []; },
 		can_send() { return !this.state.now.busy && this.can_work && !!(this.text.trim() || this.images.length); },
 		placeholder() {
@@ -152,6 +171,7 @@ const component = {
 		target(): Target | null {
 			if (!this.chips.length) return null;
 			const target: Target = { nodes: [], faces: {} };
+			if (this.chips[0].uuid == AREA) return { ...target, area: readArea() };
 			for (const { uuid, face } of this.chips as Chip[]) {
 				if (!target.nodes.includes(uuid)) target.nodes.push(uuid);
 				if (face) (target.faces[uuid] ??= []).push(face);
@@ -162,7 +182,8 @@ const component = {
 			const before = this.selection.map((part: Chip) => part.uuid).join();
 			this.openDraft(Project ? Project.uuid : '');
 			this.project_open = !!Project;
-			this.can_work = !Project || !!(Format.edit_mode && !Format.image_editor);
+			this.flat = isInterface();
+			this.can_work = !Project || this.flat || !!(Format.edit_mode && !Format.image_editor);
 			this.selection = readSelection();
 			if (this.selection.map((part: Chip) => part.uuid).join() != before) this.ignored = [];
 		},
@@ -317,8 +338,9 @@ const component = {
 				</header>
 				<div class="ai_messages" data-ai="messages" ref="messages" aria-live="polite">
 					<div class="ai_empty" v-if="!items.length">
-						<p>Dis à Claude ce que tu veux modéliser. Pour changer une partie, sélectionne-la d'abord.</p>
-						<button type="button" v-for="idea in IDEAS" @click="useIdea(idea)">{{ idea }}</button>
+						<p v-if="flat">Dis à Claude quel tooltip ou quelle GUI tu veux. Pour changer un endroit précis, entoure-le d'abord avec l'outil de sélection.</p>
+						<p v-else>Dis à Claude ce que tu veux modéliser. Pour changer une partie, sélectionne-la d'abord.</p>
+						<button type="button" v-for="idea in ideas" @click="useIdea(idea)">{{ idea }}</button>
 					</div>
 					<template v-for="(item, index) in items">
 						<div v-if="item.role == 'user'" class="ai_user" data-ai="user">
@@ -350,7 +372,7 @@ const component = {
 					<div class="ai_buttons">
 						<button type="button" class="ai_icon" title="Joindre une image" @click="$refs.file.click()"><i class="material-icons">image</i></button>
 						<input type="file" ref="file" accept="image/*" multiple hidden @change="pickImages">
-						<button type="button" class="ai_icon" data-ai="face-mode" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
+						<button type="button" class="ai_icon" data-ai="face-mode" v-if="!flat" title="Cibler la face : clique ensuite sur une face du modèle" :aria-pressed="String(face_mode)" @click="toggleFaces"><i class="material-icons">select_all</i></button>
 						<button type="button" data-ai="redo" title="Demander une autre version de la sélection" :disabled="state.now.busy || !chips.length || !can_work" @click="submit(true)">Refaire</button>
 						<button v-if="state.now.busy" key="main" type="button" class="ai_main" data-ai="stop" :disabled="state.now.stopping" @click="stop">Stop</button>
 						<button v-else key="main" type="button" class="ai_main" data-ai="send" :disabled="!can_send" @click="submit()">Envoyer</button>
@@ -379,6 +401,8 @@ export const Chat = {
 
 export function setupChat() {
 	setupBuild();
+	setupInterfaceProject();
+	setupInterfacePanel();
 	setupTurns();
 	const mount = document.createElement('div');
 	document.body.append(mount);
@@ -395,7 +419,7 @@ export function setupChat() {
 	document.getElementById('settings_profiles_header_menu').before(button);
 
 	const refresh = () => view.refresh();
-	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo', () => setTimeout(refresh, 0));
+	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo update_texture_selection', () => setTimeout(refresh, 0));
 	Blockbench.on('canvas_select', data => {
 		view.onCanvasSelect(data);
 		setTimeout(refresh, 0);

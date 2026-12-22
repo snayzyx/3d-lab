@@ -2,7 +2,8 @@
  * What a build script can call. Collects a plan made of plain data; the editor checks it and applies it.
  * Runs inside the script worker, and in the unit tests.
  */
-import { KINDS, paintMaterial, Pixels, ramp, hash } from './paint.js';
+import { paintMaterial, Pixels, ramp, hash } from './paint.js';
+import { createMaterials, HELPERS } from './materials.js';
 import { I, FLIP, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, tidy } from './maths.js';
 import { plant, checkGround, calm } from './pose.js';
 
@@ -54,35 +55,7 @@ export function createScene(context = {}) {
 		if (typeof value != 'string' || !value.trim()) throw new Error(`${what} needs a name.`);
 		return value + side;
 	};
-	const known = name => {
-		if (!Object.hasOwn(materials, name) && !(name in materials)) throw new Error(`There is no material "${name}". Define it with mat() first.`);
-		return name;
-	};
-
-	// Materials
-
-	function define(name, value) {
-		if (typeof name != 'string' || !name) throw new Error('A material needs a name.');
-		materials[name] = value;
-		used.add(name);
-		return name;
-	}
-	function mat(name, color, kind = 'plain', options = {}) {
-		if (!KINDS[kind]) throw new Error(`There is no kind "${kind}". Kinds: ${Object.keys(KINDS).join(', ')}.`);
-		if (Array.isArray(color) && color.length < 2) throw new Error(`Material "${name}": give at least two tones.`);
-		ramp(color);
-		for (const key of ['drip', 'grow', 'moss', 'trim', 'back']) if (options[key]) ramp(options[key]);
-		return define(name, { ...options, color, kind });
-	}
-	function pix(name, rows, palette, base) {
-		if (!Array.isArray(rows) || !rows.length || rows.some(row => typeof row != 'string')) throw new Error(`Picture "${name}": rows must be a list of strings.`);
-		for (const color of Object.values(palette ?? {})) ramp(color);
-		return define(name, { rows, palette: palette ?? {}, ...(base ? { base: known(base) } : {}) });
-	}
-	function paint(name, fn, options = {}) {
-		if (typeof fn != 'function') throw new Error(`paint("${name}") needs a function.`);
-		return define(name, { ...options, fn });
-	}
+	const { known, define, mat, pix, paint } = createMaterials(materials, used);
 
 	// Shapes
 
@@ -403,10 +376,7 @@ export function createScene(context = {}) {
 
 	const api = {
 		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, retime, display,
-		tone: (color, k) => '#' + ramp(color)[Math.max(0, Math.min(6, Math.round(k) + 3))].map(n => Math.round(n).toString(16).padStart(2, '0')).join('').replace(/ff$/, ''),
-		rnd: (...seed) => hash(...seed) / 4294967296,
-		sin: Math.sin, cos: Math.cos, abs: Math.abs, min: Math.min, max: Math.max, floor: Math.floor, round: Math.round, sqrt: Math.sqrt, PI: Math.PI, TAU: Math.PI * 2,
-		lerp: (a, b, t) => Array.isArray(a) ? a.map((n, i) => n + (b[i] - n) * t) : a + (b - a) * t,
+		...HELPERS,
 	};
 	return { api, plan, materials, used, finish: () => { auras.forEach(draw => draw()); return finish(plan, materials, context); } };
 }

@@ -7,7 +7,10 @@ export interface Target {
 	faces: Record<string, FaceKey[]>
 	/** Parents of the nodes when the message was sent (null: top level). Tells where a replacement goes once the node is deleted. */
 	beside?: (string | null)[]
+	/** In an interface: the only pixels of one picture that may change */
+	area?: Area
 }
+export interface Area { sheet: 'background' | 'frame' | 'gui', boxes: [number, number, number, number][] }
 
 export type ToolContent =
 	| { type: 'text', text: string }

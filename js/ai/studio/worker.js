@@ -1,5 +1,6 @@
 /** Entry point of the script worker. It has no access to Node, files, the network or the editor: it only answers with data. */
 import { createScene, paintBoxes, paintExisting } from './scene.js';
+import { createSheets } from './flat.js';
 import { KINDS, Pixels } from './paint.js';
 
 const evaluate = globalThis.eval;
@@ -40,15 +41,16 @@ const pack = (materials, names, own) => Object.fromEntries([...names].filter(nam
 }).filter(([, m]) => !m.fn || standsAlone(m.fn, own, materials)));
 
 const given = new Set(Object.getOwnPropertyNames(globalThis));
-function run({ script, context }) {
-	const scene = createScene({ ...context, materials: revive(context.materials) });
+/** Runs a script with the functions `make` gives, and collects what it asked for */
+const runner = make => ({ script, context }) => {
+	const scene = make({ ...context, materials: revive(context.materials) });
 	Object.assign(globalThis, scene.api);
 	for (const name in scene.api) given.add(name);
 	evaluate(`${script}\n//# sourceURL=${SOURCE}`);
 	const plan = scene.finish();
 	const own = Object.getOwnPropertyNames(globalThis).filter(name => !given.has(name) && Object.getOwnPropertyDescriptor(globalThis, name).configurable);
 	return { ...plan, materials: pack(scene.materials, scene.used, own) };
-}
+};
 /** Paints cubes that are already in the project, for a change of size */
 function repaint({ jobs, materials, density, context }) {
 	const all = revive(materials);
@@ -57,7 +59,7 @@ function repaint({ jobs, materials, density, context }) {
 	return { cubes, pictures: paintBoxes(cubes, all, context) };
 }
 
-const TASKS = { run, repaint, kinds: () => Object.keys(KINDS) };
+const TASKS = { run: runner(createScene), draw: runner(createSheets), repaint, kinds: () => Object.keys(KINDS) };
 
 function explain(error) {
 	if (!(error instanceof Error)) return { message: String(error) };

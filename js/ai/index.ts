@@ -2,8 +2,23 @@
 import { AiEdit } from './ai_edit.ts';
 import { Chat } from './chat.ts';
 import { Conversations } from './conversations.ts';
+import { askPack, writePack } from './interface/pack.ts';
+import { askInterface, isInterface, linkTo, openInterface } from './interface/project.ts';
 import { resetSandbox } from './studio/sandbox.ts';
 import { TOOLS, runTool } from './tools.ts';
 import { Turn } from './turn.ts';
 
-Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox } });
+Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Interfaces: { open: openInterface, linkTo, writePack } } });
+
+BARS.defineActions(() => {
+	const create = new Action('lab_new_interface', {
+		name: 'Créer un tooltip ou une GUI…', description: "Ouvre un onglet Interface, assorti au modèle ouvert s'il y en a un", icon: 'chat_bubble', category: 'tools',
+		click: askInterface,
+	});
+	const pack = new Action('lab_export_interface', {
+		name: 'Exporter le pack de ressources…', description: 'Écrit le tooltip et la GUI dans un pack pour Minecraft', icon: 'folder_zip', category: 'file',
+		condition: () => isInterface(), click: askPack,
+	});
+	MenuBar.addAction(create, 'tools.0');
+	MenuBar.addAction(pack, 'file.export.0');
+});

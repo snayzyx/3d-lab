@@ -36,6 +36,7 @@ export function describeAction(name: string, input: any): ActionText {
 		case 'delete': return about('supprime', 'Supprimé', namesOf(input?.ids));
 		case 'duplicate': return about('copie', input?.mirror ? 'Copié en miroir' : 'Copié', namesOf(input?.ids));
 		case 'new_model': return { doing: "J'ouvre un nouveau projet", done: null };
+		case 'draw': return { doing: 'Je dessine', done: 'Dessiné' };
 		case 'look': return { doing: 'Je regarde le résultat', done: 'Résultat vérifié en image' };
 		default: return { doing: 'Je lis le projet', done: null };
 	}
@@ -51,4 +52,11 @@ export function describeBuild(answer: string): string {
 		removed && `${plural(removed, 'partie')} ${removed > 1 ? 'retirées' : 'retirée'}`,
 		animations && `animations : ${animations}`,
 	].filter(Boolean).join(', ') || 'Réglages modifiés';
+}
+
+/** What a drawing did, from its answer */
+export function describeDrawing(answer: string): string {
+	const drawn = String(JSON.parse(answer).drawn).split(', '), both = drawn.includes('background') && drawn.includes('frame');
+	const parts = [both ? 'Tooltip dessiné' : drawn.includes('background') ? 'Fond du tooltip dessiné' : drawn.includes('frame') ? 'Cadre du tooltip dessiné' : '', drawn.includes('gui') ? 'GUI dessinée' : ''].filter(Boolean);
+	return parts.join(', ') || 'Texte modifié';
 }

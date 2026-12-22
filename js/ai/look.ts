@@ -15,13 +15,15 @@ const BACKGROUND = '#8a93a3';
 const MARGIN = 1.12;
 
 interface ViewOptions {
+	/** Null for none */
+	background?: string | null
 	size?: number
 	/** Nodes to frame instead of the whole visible model */
 	focus?: any[]
 	margin?: number
 }
 /** Base64 PNGs, one per angle. Null when there is nothing to see. */
-export function renderViews(angles: ViewAngle[], { size = 512, focus, margin = MARGIN }: ViewOptions = {}): string[] | null {
+export function renderViews(angles: (ViewAngle | { direction: number[], up: number[] })[], { size = 512, focus, margin = MARGIN, background: color = BACKGROUND }: ViewOptions = {}): string[] | null {
 	Canvas.scene.updateMatrixWorld(true);
 	const box = new THREE.Box3();
 	for (const element of (focus ?? Outliner.elements) as any[]) {
@@ -40,13 +42,14 @@ export function renderViews(angles: ViewAngle[], { size = 512, focus, margin = M
 	const ratio = renderer.getPixelRatio();
 	Canvas.withoutGizmos(() => {
 		try {
-			Canvas.scene.background = new THREE.Color(BACKGROUND);
+			Canvas.scene.background = color && new THREE.Color(color);
 			renderer.setPixelRatio(1);
 			renderer.setSize(size, size);
 			for (const angle of angles) {
-				const direction = new THREE.Vector3(...VIEWS[angle].direction).normalize();
+				const own = typeof angle == 'object' ? angle : null, direction = new THREE.Vector3(...(own ?? VIEWS[angle as ViewAngle]).direction as [number, number, number]).normalize();
 				const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, radius * 4 + 10);
-				if (Math.abs(direction.y) == 1) camera.up.set(0, 0, direction.y);
+				if (own) camera.up.set(...own.up as [number, number, number]);
+				else if (Math.abs(direction.y) == 1) camera.up.set(0, 0, direction.y);
 				camera.position.copy(center).addScaledVector(direction, radius * 2 + 5);
 				camera.lookAt(center);
 				camera.updateMatrixWorld(true);
@@ -67,4 +70,17 @@ export function renderViews(angles: ViewAngle[], { size = 512, focus, margin = M
 		}
 	});
 	return images;
+}
+
+/** The model as an item in a slot, on nothing. The way it is turned there comes from the project when it says so. */
+export function renderIcon(size = 128): string | null {
+	const turn = Format.display_mode && Project.display_settings?.gui?.rotation;
+	let view: any = 'iso';
+	if (turn) {
+		// The slot is seen from the south; turning the model one way is turning the camera the other way
+		const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(turn as number[]).map(n => n * Math.PI / 180) as [number, number, number], 'XYZ')).invert();
+		view = { direction: new THREE.Vector3(0, 0, 1).applyQuaternion(back).toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(back).toArray() };
+	}
+	const [picture] = renderViews([view], { size, background: null, margin: 1.02 }) ?? [];
+	return picture ? 'data:image/png;base64,' + picture : null;
 }

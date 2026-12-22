@@ -272,6 +272,8 @@ export const UVEditor = {
 
 	selection_outline_lines: [],
 	async updateSelectionOutline(recalculate_lines = true) {
+		// 3D-Lab: the chat shows the selected area
+		if (recalculate_lines) Blockbench.dispatchEvent('update_texture_selection');
 		if (!Modes.paint) return;
 		let {texture} = this.vue;
 		if (!texture) {
