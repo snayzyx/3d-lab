@@ -23,6 +23,8 @@ function aspects(): any {
 
 export const AiEdit = {
 	active: false,
+	/** Whether this session has changed the project */
+	get changed() { return opened; },
 
 	start(entry_label: string) {
 		if (AiEdit.active) throw new Error('A session is already open');

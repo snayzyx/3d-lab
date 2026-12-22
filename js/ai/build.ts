@@ -1,5 +1,6 @@
 /** Applies what a build script asks for: checks everything first, then changes the project in one step. */
 import { AiEdit } from './ai_edit.ts';
+import { chooseKind } from './kind.ts';
 // @ts-ignore not typed upstream
 import { display_presets } from '../display_mode/display_mode';
 import { applyPictures, fixedDensity, Leftovers, projectDetail, showsPicture, type Picture, type PictureJob } from './atlas.ts';
@@ -63,9 +64,10 @@ const context = () => ({
 	fixedDensity: fixedDensity(),
 });
 
-export async function build({ script }: { script: string }, target: Target | null) {
+export async function build({ script, format, version }: { script: string, format?: string, version?: string }, target: Target | null) {
 	if (typeof script != 'string' || !script.trim()) throw new ToolError('script is empty.');
 	if (script.length > MAX_SCRIPT) throw new ToolError('This script is too long. Use loops and functions, or split it.');
+	chooseKind(format, version, script);
 	const project = Project;
 	const plan = await runInSandbox('run', { script, context: { ...context(), nodes: describeNodes(), materials: JSON.parse(JSON.stringify(Project.lab_materials ?? {})) } })
 		.catch(error => { throw new ToolError(error.message); });

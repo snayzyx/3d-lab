@@ -35,6 +35,7 @@ export function describeAction(name: string, input: any): ActionText {
 		case 'update': return about('modifie', 'Modifié', namesOf(items.map((item: any) => item?.id)));
 		case 'delete': return about('supprime', 'Supprimé', namesOf(input?.ids));
 		case 'duplicate': return about('copie', input?.mirror ? 'Copié en miroir' : 'Copié', namesOf(input?.ids));
+		case 'new_model': return { doing: "J'ouvre un nouveau projet", done: null };
 		case 'look': return { doing: 'Je regarde le résultat', done: 'Résultat vérifié en image' };
 		default: return { doing: 'Je lis le projet', done: null };
 	}

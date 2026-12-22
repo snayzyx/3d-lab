@@ -2,6 +2,7 @@
 import { AiEdit } from './ai_edit.ts';
 import { applyPictures, Leftovers, plainColor, projectDetail } from './atlas.ts';
 import { build, repaintFor } from './build.ts';
+import { describeKinds, isUndecided } from './kind.ts';
 import { renderViews, VIEWS, type ViewAngle } from './look.ts';
 import { toNodeName } from './names.ts';
 import { adopt, checkCube, checkGroupRotation, findNode, guard, isCube, isGroup, modelCenter, parentUuid, readParent, readVec, refresh, round, shortId, ToolError, withContent, type CubeShape, type Node, type Vec } from './nodes.ts';
@@ -29,7 +30,7 @@ export const TOOLS: ToolDef[] = [
 	{
 		name: 'build',
 		description: 'Runs a short JavaScript program that builds, paints, animates or replaces parts. The functions are in your instructions. All or nothing: if it fails, nothing changes. Functions and `var` you declare stay available for the next build of the same message.',
-		inputSchema: object({ script: { type: 'string' } }, ['script']),
+		inputSchema: object({ script: { type: 'string' }, format: { type: 'string', enum: ['java_block', 'free', 'bedrock', 'modded_entity'], description: 'Only while the state says that no format is chosen' }, version: { type: 'string' } }, ['script']),
 	},
 	{
 		name: 'update',
@@ -41,6 +42,11 @@ export const TOOLS: ToolDef[] = [
 				move: vec, scale: { ...vec, description: 'Factor per axis' }, scale_center: { ...vec, description: 'Point that stays still. Default: centre of the part.' },
 			}, ['id'])),
 		}, ['items']),
+	},
+	{
+		name: 'new_model',
+		description: 'Opens a new empty project for the current request and carries on there; this conversation stays with this project. Only when the user clearly wants a separate model while this project holds another one. Not for additions, variants or changes to what is here. Call it before anything else.',
+		inputSchema: object({ brief: { type: 'string', description: 'What the new model must take from this project or conversation, if anything: palette, proportions, sizes, wishes.' } }),
 	},
 	{ name: 'delete', description: 'Removes parts. Removing a group removes its content.', inputSchema: object({ ids: list({ type: 'string' }) }, ['ids']) },
 	{
@@ -95,9 +101,11 @@ function describeLimits(): string[] {
 }
 
 export function getProject(target: Target | null): string {
+	const units = 'Units: 16 = one Minecraft block. Y is up. The front of the model faces north (-Z), and the ground is y=0.';
+	if (isUndecided()) return [...describeKinds(), units, 'Parts:', '(empty)'].join('\n');
 	const lines = [
 		`Format: ${Format.name} (${Format.id})${Format.id == 'java_block' ? `, for Minecraft ${Project.java_block_version}` : ''}`,
-		`Units: 16 = one Minecraft block. Y is up. The front of the model faces north (-Z). The centre is x=${modelCenter()}, z=${modelCenter()}, and the ground is y=0.`,
+		`${units} The centre is x=${modelCenter()}, z=${modelCenter()}.`,
 		...describeLimits(),
 	];
 	if (target) {

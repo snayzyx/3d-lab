@@ -4,6 +4,7 @@ import { ipcRenderer } from '../native_apis';
 import { describeAction, describeBuild } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
+import { describeKind, isUndecided, startProject } from './kind.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
 import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
 import { resetSandbox, warmUp } from './studio/sandbox.ts';
@@ -20,6 +21,8 @@ export interface Request {
 	/** Null for the whole project */
 	target: Target | null
 	redo?: boolean
+	/** What Claude noted for itself when it moved the request to a new project */
+	brief?: string
 }
 
 const MAX_LOOKS = 4;
@@ -53,6 +56,8 @@ export function saveSettings() {
 
 let looks = 0;
 let new_paragraph = false;
+/** Set when the request goes on in a new project */
+let moving: { brief: string } | null = null;
 let target: Target | null = null;
 let running: Promise<void> | null = null;
 let finish: ((event: AiEvent) => void) | null = null;
@@ -66,21 +71,35 @@ const refusal = (text: string): ToolResult => ({ isError: true, content: [{ type
 async function answerTool(name: string, input: any): Promise<ToolResult> {
 	if (!state.busy || state.stopping) return refusal('The user stopped this request. Nothing was changed.');
 	if (name == 'look' && ++looks > MAX_LOOKS) return refusal('You already looked four times for this message. Finish now, and tell the user what you would still improve.');
+	if (name == 'new_model') return moveOut(input);
 	const { conversation } = state;
 	new_paragraph = true;
 	const { doing, done } = describeAction(name, input);
 	state.activity = doing;
+	const undecided = isUndecided();
 	const result = await runTool(name, input, target);
+	if (undecided && name == 'build' && !result.isError) conversation.items.push({ role: 'action', text: describeKind() });
 	// Claude corrects refused calls by itself; the user only sees what happened
 	if (done && !result.isError) conversation.items.push({ role: 'action', text: name == 'build' ? describeBuild((result.content[0] as any).text) : done });
 	state.activity = '';
 	return result;
 }
 
+/** Another model is wanted: ends this request here, `send` takes it up again in a new project. */
+function moveOut(input: any): ToolResult {
+	if (target) return refusal('The user selected parts of this model: the request is about them.');
+	if (AiEdit.changed) return refusal('You already changed this project for this message. Finish here.');
+	if (!Outliner.root.length) return refusal('This project is empty: build here.');
+	moving = { brief: typeof input?.brief == 'string' ? input.brief : '' };
+	state.stopping = true;
+	return { content: [{ type: 'text', text: 'The request goes on in the new project.' }] };
+}
+
 ipcRenderer.on('ai:tool-call', (event, { id, name, input }) => {
 	tool_queue = tool_queue.then(async () => {
 		const result = await answerTool(name, input).catch(error => refusal(String(error)));
 		ipcRenderer.send('ai:tool-result', { id, result });
+		if (moving) ipcRenderer.send('ai:stop');
 	});
 });
 ipcRenderer.on('ai:event', (event, message: AiEvent) => {
@@ -127,6 +146,7 @@ function compose(request: Request): object[] {
 		{ type: 'text', text: `<project>\n${project}\n</project>` },
 		...(request.images ?? []).map(({ data, mimeType }) => ({ type: 'image', source: { type: 'base64', media_type: mimeType, data } })),
 		{ type: 'text', text: text || 'See the picture.' },
+		...(request.brief ? [{ type: 'text', text: `Your notes from the project the user was in before: ${request.brief}` }] : []),
 	];
 }
 
@@ -138,6 +158,7 @@ function noticeFor(event: AiEvent, changed: boolean): Item | null {
 		if (event.reason == 'logged_out') return { role: 'notice', retry: true, text: "Claude Code n'est pas connecté à ton compte. Ouvre un terminal, tape « claude », connecte-toi avec /login, puis réessaie." };
 		return { role: 'notice', retry: true, text: `Claude Code s'est arrêté tout seul (${event.detail}).${kept}` };
 	}
+	if (moving) return { role: 'notice', text: 'La suite est dans un autre onglet, avec le nouveau modèle.' };
 	if (event.type != 'done' || event.ok) return null;
 	if (event.stopped) return { role: 'notice', retry: !changed, text: `Arrêté.${kept}` };
 	return { role: 'notice', retry: true, text: event.error || "Claude n'a pas pu répondre." };
@@ -173,6 +194,7 @@ async function run(request: Request, repeated: boolean) {
 	const project = Project as ModelProject;
 	setBusy(project, true);
 	looks = 0;
+	moving = null;
 	warmUp();
 	let end: AiEvent;
 	try {
@@ -255,12 +277,19 @@ export const Turn = {
 	/** Resolves when Claude is done, whatever the outcome. The target is the one given now. */
 	async send(request: Request, repeated = false) {
 		if (state.busy || !Project) return;
-		running = run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
+		running = (async () => {
+			await run({ ...request, target: request.target && JSON.parse(JSON.stringify(request.target)) }, repeated);
+			if (!moving) return;
+			const { brief } = moving;
+			moving = null;
+			if (startProject()) await run({ ...request, target: null, redo: false, brief }, false);
+		})();
 		await running;
 	},
 	/** Keeps what is already done. */
 	async stop() {
 		if (!state.busy) return;
+		moving = null;
 		if (!state.stopping) {
 			state.stopping = true;
 			resetSandbox();

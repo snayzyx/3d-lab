@@ -69,6 +69,8 @@ export function setupBridge() {
 			workDir: work_dir,
 			onCall: (name, input) => new Promise(resolve => {
 				if (sender.isDestroyed()) return resolve(refusal('The editor was closed.'));
+				// A call can arrive after its request ended, when the next one has begun
+				if (!connection.busy || connection.stopping) return resolve(refusal('This request is over. Nothing was changed.'));
 				const id = randomUUID();
 				calls.set(id, resolve);
 				sender.send('ai:tool-call', { id, name, input });

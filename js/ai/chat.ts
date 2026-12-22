@@ -3,17 +3,12 @@ import { DOMPurify, marked, Vue } from '../lib/libs';
 import { Interface, resizeWindow } from '../interface/interface';
 import { setupBuild } from './build.ts';
 import { ipcRenderer } from '../native_apis';
+import { startProject } from './kind.ts';
 import { Picker, type Choice } from './picker.ts';
 import { saveSettings, setupTurns, state, Turn, type AttachedImage } from './turn.ts';
 import type { FaceKey, Target, Usage } from './types.ts';
 
 const FACE_NAMES: Record<FaceKey, string> = { north: 'nord', south: 'sud', east: 'est', west: 'ouest', up: 'dessus', down: 'dessous' };
-const FORMATS = [
-	{ id: 'java_block', name: 'Bloc ou objet (Java)' },
-	{ id: 'modded_entity', name: 'Entité pour mod (Java)' },
-	{ id: 'bedrock', name: 'Entité Bedrock' },
-	{ id: 'free', name: 'Modèle libre' },
-];
 const MODELS: Choice[] = [
 	{ id: 'claude-fable-5-2', name: 'Fable 5.2', hint: 'Le plus fort, pour les très grosses pièces. Consomme le plus.' },
 	{ id: 'claude-opus-5-6', name: 'Opus 5.6', hint: 'Conseillé : très bon en 3D, consommation raisonnable.' },
@@ -49,7 +44,6 @@ function stored<T extends object>(key: string, fallback: T): T {
 const store = (key: string, value: object) => localStorage.setItem(key, JSON.stringify(value));
 
 const layout = stored('lab_chat_layout', { open: true, width: 340 });
-const chosen = stored('lab_chat_format', { format: 'java_block', version: '' });
 
 function applyLayout() {
 	const width = Math.round(Math.max(MIN_WIDTH, Math.min(layout.width, window.innerWidth * 0.5)));
@@ -93,7 +87,7 @@ const imagesIn = (data: DataTransfer | null) => Array.from(data?.files ?? []).fi
 const component = {
 	components: { 'ai-pick': Picker },
 	data: () => ({
-		state, layout, chosen,
+		state, layout,
 		text: '',
 		images: [] as AttachedImage[],
 		selection: [] as Chip[],
@@ -105,8 +99,7 @@ const component = {
 		can_work: true,
 		dragging: false,
 		can_retry: false,
-		FORMATS, IDEAS, MAX_CHIPS,
-		versions: Object.entries(ModelProject.properties.java_block_version.options ?? {}).map(([id, name]) => ({ id, name })).reverse(),
+		IDEAS, MAX_CHIPS,
 	}),
 	computed: {
 		models(): Choice[] {
@@ -191,10 +184,7 @@ const component = {
 		async submit(redo = false) {
 			if (redo ? this.state.busy || !this.chips.length : !this.can_send) return;
 			if (!Project) {
-				store('lab_chat_format', this.chosen);
-				window.newProject(Formats[this.chosen.format]);
-				if (!Project) return;
-				if (this.chosen.format == 'java_block' && this.chosen.version) Project.java_block_version = this.chosen.version;
+				if (!startProject()) return;
 				this.refresh();
 			}
 			const request = { text: this.text.trim(), images: this.images, target: this.target(), redo };
@@ -332,10 +322,6 @@ const component = {
 				</div>
 
 				<footer>
-					<div class="ai_format" v-if="!project_open">
-						<div>Format <ai-pick data-ai="format" label="Format" :choices="FORMATS" v-model="chosen.format"></ai-pick></div>
-						<div v-if="chosen.format == 'java_block'">Minecraft <ai-pick data-ai="version" label="Version de Minecraft" :choices="versions" v-model="chosen.version"></ai-pick></div>
-					</div>
 					<p class="ai_hint" v-if="!can_work">Claude ne sait pas encore travailler dans ce type de projet.</p>
 					<div class="ai_chips" v-if="chips.length">
 						<span v-for="chip in chips.slice(0, MAX_CHIPS)" :key="chip.uuid + (chip.face || '')" class="ai_chip" data-ai="chip"><span>{{ chipLabel(chip) }}</span><button type="button" :aria-label="'Ne pas viser ' + chip.name" @click="removeChip(chip)"></button></span>
@@ -380,9 +366,6 @@ export function setupChat() {
 	setupTurns();
 	const mount = document.createElement('div');
 	document.body.append(mount);
-	if (!FORMATS.some(format => format.id == chosen.format)) chosen.format = 'java_block';
-	const versions = Object.keys(ModelProject.properties.java_block_version.options ?? {});
-	if (!versions.includes(chosen.version)) chosen.version = versions.at(-1);
 	view = new Vue({ ...component, el: mount } as any);
 
 	ipcRenderer.invoke('ai:defaults').then((found: any) => Object.assign(defaults, { model: found.model ?? '', effort: found.effort ?? '' }));

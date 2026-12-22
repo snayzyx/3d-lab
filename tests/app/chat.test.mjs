@@ -10,22 +10,17 @@ const say = async text => { await el('input').fill(text); await el('input').pres
 const idle = () => page.waitForFunction(() => !Lab.Turn.busy, null, { polling: 20 });
 const chips = () => el('chip').allInnerTexts().then(list => list.map(t => t.trim()));
 const build = text => ({ tool: 'build', input: { script: text } });
-const TWO = script(build(`mat('a','#88ccff'); group('arme',[0,0,0],()=>box('lame','a',[2,0,2],[4,12,4])); box('garde','a',[14,0,14],[4,2,4])`));
+const TWO = script({ tool: 'build', input: { format: 'java_block', version: '1.21.6', script: `mat('a','#88ccff'); group('arme',[0,0,0],()=>box('lame','a',[2,0,2],[4,12,4])); box('garde','a',[14,0,14],[4,2,4])` } });
 /** Chooses with the mouse in one of the chat's own lists */
 const pick = async (name, id) => { await el(name).getByRole('combobox').click(); await el(name).locator(`[data-value="${id}"]`).click(); };
 const chosen = name => el(name).getByRole('combobox').innerText().then(t => t.trim());
 
-test('the start screen offers a format, and a version for Java only', async () => {
+test('without a project, the message alone is enough: Claude chooses the kind of model', async () => {
 	assert.ok(await el('panel').isVisible());
-	await pick('format', 'java_block');
-	assert.ok(await el('version').isVisible());
-	await pick('version', '1.21.6');
-	await pick('format', 'bedrock');
-	assert.equal(await el('version').isVisible(), false);
-	await pick('format', 'java_block');
+	assert.equal(await page.locator('#ai_chat .ai_format').count(), 0, 'nothing to choose first');
 	await say(TWO); await idle();
 	assert.deepEqual(await page.evaluate(() => [Format.id, Project.java_block_version, Cube.all.length]), ['java_block', '1.21.6', 2]);
-	assert.equal(await el('format').isVisible(), false);
+	assert.match(await el('messages').innerText(), /Type choisi : bloc ou objet \(Java 1\.21\.6\)/);
 	assert.match(await el('messages').innerText(), /2 cubes créés : arme/);
 });
 test('the selection shows as chips that can be set aside', async () => {

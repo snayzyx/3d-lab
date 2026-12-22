@@ -7,6 +7,7 @@ Un éditeur de modèles 3D pour Minecraft, avec Claude dans un chat à droite de
 Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
 
 - **Créer** : écris ce que tu veux dans le chat. Sans projet ouvert, choisis d'abord le format. Claude fait les cubes, les os, les textures et les animations dans la même réponse.
+- **Animer** : nomme les animations que tu veux (« idle, marche, attaque, mort ») et ce qui s'y passe. Les pieds restent posés au sol quand le corps bouge, et chaque clé reste modifiable à la main.
 - **Style** : Claude n'en impose pas. Il suit tes mots, tes images et ce qui est déjà dans le projet. Plus tu précises (style, taille, couleurs, niveau de détail), plus le résultat colle.
 - **Partir de ta base** : modélise à la main, puis demande la suite. Claude voit tes cubes et ne change que ce que tu demandes.
 - **Retoucher ce qu'il a fait** : tout reste modifiable à la main, et il ne revient pas sur tes retouches. Des cubes identiques partagent la même zone de texture : si tu peins une patte, les pattes jumelles changent aussi.
