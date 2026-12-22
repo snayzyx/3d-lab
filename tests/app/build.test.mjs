@@ -159,3 +159,24 @@ test('every way to set how an item is shown', async () => {
 	assert.match((await build(`display('chapeau')`)).text, /no display preset "chapeau"/);
 	assert.match((await build(`display('chapeau',{rot:[0,0,0]})`)).text, /no display slot "chapeau"/);
 });
+
+test('planted feet stay in place when the editor plays the animation, on new bones and on those of the project', async () => {
+	await newProject(page, 'free');
+	await ok(`mat('m','#888');group('corps',[0,20,0],[0,15,0],()=>{box('bassin','m',[0,0,0],[10,6,6]);mirror(s=>group('cuisse',[3,0,0],[20,0,4],()=>{bar('c','m',[0,0,0],[0,-9,0],3);group('tibia',[0,-9,0],[-30,0,0],()=>{bar('t','m',[0,0,0],[0,-9,0],3);group('pied',[0,-9,0],[10,0,-4],()=>box('p','m',[0,-2,-1],[3,2,5]))})}))});
+		anim('accroupi',1,k=>{k.pos('corps',{0:[0,0,0],.4:[1,-6,2],1:[0,0,0]});k.rot('corps',{0:[0,0,0],.5:[25,10,0],1:[0,0,0]});k.plant('pied_*')})`);
+	await ok(`anim('repos',2,k=>{k.pos('corps',{0:[0,-3,0],.5:[0,-5,0],1:[0,-3,0]});k.plant('pied_*')})`);
+	const drift = await page.evaluate(() => {
+		const places = () => { Project.model_3d.updateMatrixWorld(true); return Group.all.filter(g => g.name.startsWith('pied')).flatMap(g => [[0, 0, 0], [0, -2, -4]].map(p => new THREE.Vector3(...p).applyMatrix4(g.mesh.matrixWorld))); };
+		const rest = places(), out = {};
+		Modes.options.animate.select();
+		for (const animation of Animation.all) {
+			animation.select(); let worst = 0;
+			for (let i = 0; i <= 50; i++) { Timeline.setTime(animation.length * i / 50); Animator.preview(); places().forEach((p, n) => worst = Math.max(worst, p.distanceTo(rest[n]))); }
+			out[animation.name] = worst;
+		}
+		Modes.options.edit.select();
+		return out;
+	});
+	assert.deepEqual(Object.keys(drift), ['accroupi', 'repos']);
+	for (const name in drift) assert.ok(drift[name] < 0.15, `${name}: ${drift[name]}`);
+});

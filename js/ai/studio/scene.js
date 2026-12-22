@@ -3,6 +3,8 @@
  * Runs inside the script worker, and in the unit tests.
  */
 import { KINDS, paintMaterial, Pixels, ramp, hash } from './paint.js';
+import { I, FLIP, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, tidy } from './maths.js';
+import { plant, checkGround } from './pose.js';
 
 const FACES = ['north', 'south', 'east', 'west', 'up', 'down'];
 const NORMALS = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
@@ -10,31 +12,7 @@ const NORMALS = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-
 const RIGHT = { north: [-1, 0, 0], south: [1, 0, 0], east: [0, 0, -1], west: [0, 0, 1], up: [1, 0, 0], down: [1, 0, 0] };
 const DOWN = { north: [0, -1, 0], south: [0, -1, 0], east: [0, -1, 0], west: [0, -1, 0], up: [0, 0, 1], down: [0, 0, -1] };
 const MAX_BOXES = 3000, MAX_KEYS = 40000, MAX_SIDE = 512;
-const RAD = Math.PI / 180;
 
-// Small matrices, row by row
-
-const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const FLIP = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
-const mul = (a, b) => [0, 1, 2].flatMap(i => [0, 1, 2].map(j => a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]));
-const apply = (m, v) => [0, 1, 2].map(i => m[i * 3] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2]);
-const flipped = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
-const add = (a, b) => a.map((n, i) => n + b[i]);
-const sub = (a, b) => a.map((n, i) => n - b[i]);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const det = m => dot(m.slice(0, 3), cross(m.slice(3, 6), m.slice(6, 9)));
-/** Same order as the editor: x first, then y, then z */
-function fromEuler([x, y, z]) {
-	const [cx, sx, cy, sy, cz, sz] = [x, y, z].flatMap(a => [Math.cos(a * RAD), Math.sin(a * RAD)]);
-	return mul([cz, -sz, 0, sz, cz, 0, 0, 0, 1], mul([cy, 0, sy, 0, 1, 0, -sy, 0, cy], [1, 0, 0, 0, cx, -sx, 0, sx, cx]));
-}
-function toEuler(m) {
-	const y = Math.asin(Math.max(-1, Math.min(1, -m[6])));
-	const list = Math.abs(m[6]) < 0.999999 ? [Math.atan2(m[7], m[8]), y, Math.atan2(m[3], m[0])] : [0, y, Math.atan2(-m[1], m[4])];
-	return list.map(a => tidy(a / RAD));
-}
-const tidy = n => Math.round(n * 1000) / 1000 || 0;
 /** Turns that keep a box straight, the identity first */
 const QUARTERS = [0, 90, 180, 270].flatMap(x => [0, 90, 180, 270].flatMap(y => [0, 90, 180, 270].map(z => fromEuler([x, y, z]).map(Math.round))))
 	.filter((m, i, all) => all.findIndex(other => other.join() == m.join()) == i);
@@ -317,7 +295,7 @@ export function createScene(context = {}) {
 		if (!context.canAnimate) throw new Error('This format has no animations. Use aura() or a material with frames for movement.');
 		if (!(seconds > 0 && seconds <= 120)) throw new Error(`anim "${name}": the length is in seconds, from 0 to 120.`);
 		if (!['loop', 'once', 'hold'].includes(loop)) throw new Error(`anim "${name}": loop is 'loop', 'once' or 'hold'.`);
-		const tracks = [];
+		const tracks = [], planted = [];
 		const names = [...plan.groups.map(item => ({ key: item.key, name: item.name })), ...existing.filter(node => node.group && !plan.removes.includes(node.id)).map(node => ({ key: node.id, name: node.name }))];
 		const channel = (kind, rest) => (target, keys, options = {}) => {
 			if (typeof options == 'string') options = { ease: options };
@@ -343,6 +321,12 @@ export function createScene(context = {}) {
 		};
 		fn({
 			rot: channel('rotation', [0, 0, 0]), pos: channel('position', [0, 0, 0]), scale: channel('scale', [1, 1, 1]),
+			/** Keeps the end of a limb in place, or moves it on its own path, while the body moves. The two groups above bend. */
+			plant(targets, move = null, options = {}) {
+				const list = names.filter(bone => matches(String(targets), bone.name));
+				if (!list.length) throw new Error(`anim "${name}": no group is called "${targets}".`);
+				list.forEach((bone, index) => planted.push({ bone, index, move, options: options ?? {} }));
+			},
 			/** Shows groups one after the other, like the pages of a flip book */
 			flip(targets, turns = 1) {
 				const list = Array.isArray(targets) ? targets : names.filter(bone => matches(targets, bone.name)).map(bone => bone.name);
@@ -355,6 +339,7 @@ export function createScene(context = {}) {
 				});
 			},
 		});
+		for (const job of planted) plan.notes.push(...plant(job, { name, seconds, loop, tracks, bones: skeleton(plan, context) }));
 		if (plan.animations.reduce((sum, a) => sum + a.tracks.reduce((n, t) => n + t.keys.length, 0), 0) + tracks.reduce((n, t) => n + t.keys.length, 0) > MAX_KEYS) throw new Error('Too many animation keys.');
 		plan.animations = plan.animations.filter(a => a.name != name);
 		plan.animations.push({ name: String(name), length: seconds, loop, tracks });
@@ -382,6 +367,8 @@ export function createScene(context = {}) {
 	return { api, plan, materials, used, finish: () => finish(plan, materials, context) };
 }
 
+/** Every group, new or already there, by key */
+const skeleton = (plan, context) => new Map([...(context.nodes ?? []).filter(node => node.group).map(node => ({ key: node.id, ...node, rotation: node.rotation ?? [0, 0, 0] })), ...plan.groups].map(bone => [bone.key, bone]));
 const matches = (pattern, name) => pattern == name || (pattern.includes('*') && new RegExp('^' + pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(name));
 
 function hull(points) {
@@ -613,6 +600,7 @@ function finish(plan, materials, context) {
 		});
 	}
 	settleFaces(plan.cubes);
+	plan.notes.push(...checkGround(plan, skeleton(plan, context), context.nodes ?? []));
 	const others = (context.nodes ?? []).filter(node => node.world && !plan.removes.includes(node.id));
 	const loose = looseParts(plan.cubes, others);
 	if (loose.length) plan.notes.push(`These parts touch nothing: ${loose.slice(0, 12).join(', ')}${loose.length > 12 ? '…' : ''}. If they should float, pass {loose: true}.`);

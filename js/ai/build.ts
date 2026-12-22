@@ -42,7 +42,7 @@ function describeNodes() {
 		const parent = node.parent instanceof Group ? node.parent.uuid : null;
 		const world = new THREE.Matrix4().multiplyMatrices(base, node.mesh.matrixWorld);
 		const e = world.elements, m = [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
-		if (isGroup(node)) return { id: node.uuid, name: node.name, group: true, parent, origin: node.origin.slice(), m, at: [e[12], e[13], e[14]] };
+		if (isGroup(node)) return { id: node.uuid, name: node.name, group: true, parent, origin: node.origin.slice(), rotation: node.rotation.slice(), m, at: [e[12], e[13], e[14]] };
 		const middle = new THREE.Vector3(...[0, 1, 2].map(i => (node.from[i] + node.to[i]) / 2 - node.origin[i]) as [number, number, number]).applyMatrix4(world);
 		return {
 			id: node.uuid, name: node.name, parent, from: node.from.slice(), to: node.to.slice(),
