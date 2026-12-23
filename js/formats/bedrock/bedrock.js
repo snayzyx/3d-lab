@@ -1085,7 +1085,7 @@ window.calculateVisibleBox = calculateVisibleBox;
 		return bone;
 	}
 
-let entity_file_codec = new Codec('bedrock_entity_file', {
+new Codec('bedrock_entity_file', {
 	name: 'Bedrock Entity',
 	extension: 'json',
 	remember: false,

@@ -1429,7 +1429,7 @@ SharedActions.add('duplicate', {
 })
 
 Interface.definePanels(() => {
-	let panel = new Panel('animation_controllers', {
+	new Panel('animation_controllers', {
 		icon: 'account_tree',
 		condition: {modes: ['animate'], features: ['animation_controllers'], method: () => AnimationController.selected},
 		default_position: {

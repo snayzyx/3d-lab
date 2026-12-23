@@ -504,10 +504,10 @@ export const Screencam = {
 
 		function getProgress() {
 			switch (options.length_mode) {
-				case 'seconds': return vars.interval*vars.frames/(options.length*1000); break;
-				case 'frames': return vars.frames/options.length; break;
-				case 'turntable': return Math.abs(vars.preview.controls.autoRotateProgress) / (2*Math.PI); break;
-				case 'animation': return Timeline.time / (vars.animation.length-(vars.interval/1000)); break;
+				case 'seconds': return vars.interval*vars.frames/(options.length*1000);
+				case 'frames': return vars.frames/options.length;
+				case 'turntable': return Math.abs(vars.preview.controls.autoRotateProgress) / (2*Math.PI);
+				case 'animation': return Timeline.time / (vars.animation.length-(vars.interval/1000));
 			}
 		}
 		function startRecording() {

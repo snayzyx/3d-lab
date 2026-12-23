@@ -2523,12 +2523,10 @@ BARS.defineActions(function() {
 				selected_faces.forEach(fkey => {
 					let face = mesh.faces[fkey];
 					if (!face || face == face1) return;
-					let i = 0;
 					face.vertices.forEach(vkey => {
 						if (selected_vertices.includes(vkey) && face.uv[vkey]) {
 							face.uv[vkey][0] = (target_coords[vkey] || main_target_coord)[0];
 							face.uv[vkey][1] = (target_coords[vkey] || main_target_coord)[1];
-							i++;
 						}
 					})
 				})

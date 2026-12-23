@@ -552,7 +552,7 @@ var codec = new Codec('project', {
 		if (model.backgrounds) {
 			for (let key in model.backgrounds) {
 				let template = model.backgrounds[key];
-				let reference = new ReferenceImage({
+				new ReferenceImage({
 					position: [template.x, template.y + template.size/2],
 					size: [template.size/2, template.size/2],
 					layer: 'background',
@@ -560,17 +560,6 @@ var codec = new Codec('project', {
 					source: template.image,
 					name: (template.image && !template.image.startsWith('data:')) ? template.image.split([/[/\\]/]).last() : 'Reference'
 				}).addAsReference();
-				/*if (Project.backgrounds.hasOwnProperty(key)) {
-
-					let store = model.backgrounds[key]
-					let real = Project.backgrounds[key]
-
-					if (store.image	!== undefined) {real.image = store.image}
-					if (store.size	!== undefined) {real.size = store.size}
-					if (store.x		!== undefined) {real.x = store.x}
-					if (store.y		!== undefined) {real.y = store.y}
-					if (store.lock	!== undefined) {real.lock = store.lock}
-				}*/
 			}
 		}
 		if (model.reference_images) {
@@ -935,7 +924,6 @@ BARS.defineActions(function() {
 			function compileGroups(undo, lut) {
 				var result = []
 				function iterate(array, save_array) {
-					var i = 0;
 					for (var element of array) {
 						if (element.type === 'group') {
 							var obj = element.compile(undo)
@@ -954,7 +942,6 @@ BARS.defineActions(function() {
 								}
 							}
 						}
-						i++;
 					}
 				}
 				iterate(Outliner.root, result);

@@ -1,4 +1,5 @@
 import { THREE } from "../../lib/libs";
+import { toMoveVector } from "../../util/move_vector";
 
 export class BillboardFace extends CubeFace {
 	constructor(data, billboard) {
@@ -213,13 +214,7 @@ export class Billboard extends OutlinerElement {
 		this.preview_controller.updateUV(this);
 	}
 	moveVector(arr, axis, update = true) {
-		if (typeof arr == 'number') {
-			var n = arr;
-			arr = [0, 0, 0];
-			arr[axis||0] = n;
-		} else if (arr instanceof THREE.Vector3) {
-			arr = arr.toArray();
-		}
+		arr = toMoveVector(arr, axis);
 		this.origin.V3_add(arr);
 		if (update) {
 			this.preview_controller.updateTransform(this);

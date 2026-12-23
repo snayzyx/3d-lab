@@ -267,9 +267,7 @@ export const Animator = {
 		let elements = Outliner.elements;
 		let last_time = Timeline.time;
 
-		let i = -1;
 		for (let time of times) {
-			i++;
 			Timeline.time = time;
 			Animator.showDefaultPose(true);
 			Animator.stackAnimations(Animation.all.filter(a => a.playing), false, 0, {effects: false});

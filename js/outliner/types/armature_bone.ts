@@ -4,6 +4,7 @@ import { THREE } from "../../lib/libs";
 import { flipNameOnAxis } from "../../modeling/transform";
 import { Armature } from "./armature";
 import { Vue } from '../../lib/libs'
+import { ArmatureNode } from "../abstract/armature_node";
 import { OutlinerElement } from "../abstract/outliner_element";
 import { OutlinerNode } from "../abstract/outliner_node";
 import { markerColors } from "../../marker_colors";
@@ -23,9 +24,8 @@ interface ArmatureBoneOptions {
 }
 
 
-export class ArmatureBone extends OutlinerElement {
+export class ArmatureBone extends ArmatureNode {
 	declare children: ArmatureBone[]
-	isOpen: boolean
 	visibility: boolean = true
 	origin: ArrayVector3
 	rotation: ArrayVector3
@@ -64,17 +64,6 @@ export class ArmatureBone extends OutlinerElement {
 	}
 	get position() {
 		return this.origin;
-	}
-	extend(object: ArmatureBoneOptions) {
-		for (let key in ArmatureBone.properties) {
-			ArmatureBone.properties[key].merge(this, object)
-		}
-		Merge.string(this, object, 'name')
-		this.sanitizeName();
-		Merge.boolean(this, object, 'export')
-		Merge.boolean(this, object, 'locked')
-		Merge.boolean(this, object, 'visibility')
-		return this;
 	}
 	getArmature(): Armature {
 		let parent = this.parent;
@@ -125,38 +114,6 @@ export class ArmatureBone extends OutlinerElement {
 		if (result == false) return false;
 		if (Animator.open && Animation.selected) {
 			Animation.selected.getBoneAnimator(this)?.select(true);
-		}
-		return this;
-	}
-	markAsSelected(descendants: boolean): this {
-		Outliner.selected.safePush(this);
-		this.selected = true;
-		if (descendants) {
-			this.children.forEach(child => child.markAsSelected(true));
-		}
-		TickUpdates.selection = true;
-		return this;
-	}
-	matchesSelection() {
-		let scope = this;
-		let match = true;
-		for (let i = 0; i < Outliner.selected.length; i++) {
-			if (!Outliner.selected[i].isChildOf(scope, 128)) {
-				return false
-			}
-		}
-		this.forEachChild(obj => {
-			if (!obj.selected) {
-				match = false
-			}
-		})
-		return match;
-	}
-	openUp() {
-		this.isOpen = true;
-		this.updateElement();
-		if (this.parent && this.parent !== 'root') {
-			this.parent.openUp();
 		}
 		return this;
 	}
@@ -243,22 +200,6 @@ export class ArmatureBone extends OutlinerElement {
 		});
 		return this;
 	}
-	getSaveCopy() {
-		let copy = {
-			isOpen: this.isOpen,
-			uuid: this.uuid,
-			type: this.type,
-			name: this.name,
-			children: this.children.map(c => c.uuid),
-		};
-		for (let key in ArmatureBone.properties) {
-			ArmatureBone.properties[key].merge(copy, this);
-		}
-		return copy;
-	}
-	getUndoCopy(): any {
-		return this.getSaveCopy();
-	}
 	getChildlessCopy(keep_uuid: boolean = false) {
 		let base_bone = new ArmatureBone({name: this.name}, keep_uuid ? this.uuid : null);
 		for (let key in ArmatureBone.properties) {
@@ -272,21 +213,6 @@ export class ArmatureBone extends OutlinerElement {
 		base_bone.export = this.export;
 		base_bone.isOpen = this.isOpen;
 		return base_bone;
-	}
-	forEachChild(cb: ((element: ArmatureBone) => void), type?: any, forSelf?: boolean) {
-		let i = 0
-		if (forSelf) {
-			cb(this)
-		}
-		while (i < this.children.length) {
-			if (!type || (type instanceof Array ? type.find(t2 => this.children[i] instanceof t2) : this.children[i] instanceof type)) {
-				cb(this.children[i])
-			}
-			if (this.children[i].forEachChild) {
-				this.children[i].forEachChild(cb, type)
-			}
-			i++;
-		}
 	}
 	static behavior = {
 		unique_name: false,

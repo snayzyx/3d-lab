@@ -1,6 +1,6 @@
+import { toMoveVector } from "../../util/move_vector";
 import { Property } from "../../util/property";
 import { addPixelGrid } from "./pixel_grid";
-// import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 
 // Add dummy Mesh with vertex keys
 export class SplineTubeFace extends MeshFace {
@@ -813,13 +813,7 @@ export class SplineMesh extends OutlinerElement {
     }
     // Taken as-is from Mesh
 	moveVector(arr, axis, update = true) {
-		if (typeof arr == 'number') {
-			var n = arr;
-			arr = [0, 0, 0];
-			arr[axis||0] = n;
-		} else if (arr instanceof THREE.Vector3) {
-			arr = arr.toArray();
-		}
+		arr = toMoveVector(arr, axis);
 		arr.forEach((val, i) => {
 			this.origin[i] += val;
 		})
@@ -1081,7 +1075,7 @@ export class SplineMesh extends OutlinerElement {
             }
 
             if (add_texture) new_face.texture = (texture instanceof Texture) ? texture.uuid : texture;
-            let [fkey] = addTubeFaces(new_face);
+            addTubeFaces(new_face);
         }
         
         return mesh;
@@ -1256,7 +1250,6 @@ export class SplineMesh extends OutlinerElement {
     }
     getBézierPath(keepDoubles = false) {
         let { vec1 } = Reusable;
-        let MathUtils = THREE.MathUtils;
         let tubularSegments = this.tubular_resolution;
         let curveTangents = [];
         let curveNormals = [];

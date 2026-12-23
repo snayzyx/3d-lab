@@ -4,19 +4,6 @@ import tinycolor from "tinycolor2";
 import { RaycastResult } from "../preview/preview";
 import { MenuItem } from "./menu";
 
-type ActionEventName =
-	| 'delete'
-	| 'use'
-	| 'used'
-	| 'trigger'
-	| 'get_node'
-	| 'select'
-	| 'change'
-	| 'changed'
-	| 'update'
-	| 'open'
-	| 'modify_color'
-
 export const BarItems: any = {};
 
 

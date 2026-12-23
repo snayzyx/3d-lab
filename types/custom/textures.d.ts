@@ -410,7 +410,6 @@ declare global {
 	/**
 	 * Update the draggable/sortable functionality of the texture list
 	 */
-	function loadTextureDraggable(): void
 	/**
 	 * Unselect all textures
 	 */

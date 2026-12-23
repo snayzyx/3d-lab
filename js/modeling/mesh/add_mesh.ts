@@ -70,16 +70,29 @@ BARS.defineActions(function() {
 				}
 				let diameter_factor = result.align_edges ? 1 / Math.cos(Math.PI/result.sides) : 1;
 				let off_ang = result.align_edges ? 0.5 : 0;
+				/** Where a side starts on a circle of radius 1 */
+				const onCircle = (i: number): [number, number] => {
+					let angle = ((i+off_ang) / result.sides) * Math.PI * 2;
+					return [Math.sin(angle), Math.cos(angle)];
+				}
+				/** Points around the shape, each side with one at every height */
+				const addAround = (...heights: number[]) => {
+					let vkeys: string[] = [];
+					for (let i = 0; i < result.sides; i++) {
+						let [x, z] = onCircle(i).map(n => n * result.diameter/2 * diameter_factor);
+						vkeys.push(...mesh.addVertices(...heights.map((y): ArrayVector3 => [x, y, z])));
+					}
+					return vkeys;
+				}
+				/** Each ring of a torus or sphere with the one that follows it */
+				const forEachRing = (rings: string[][], cb: (ring: string[], next: string[]) => void) => {
+					rings.forEach((ring, i) => cb(ring, rings[i+1] || rings[0]));
+				}
 
 				if (result.shape == 'circle') {
-					let vertex_keys = mesh.addVertices([0, 0, 0]);
+					let vertex_keys = [...mesh.addVertices([0, 0, 0]), ...addAround(0)];
 					let [m] = vertex_keys;
 
-					for (let i = 0; i < result.sides; i++) {
-						let x = Math.sin(((i+off_ang) / result.sides) * Math.PI * 2) * result.diameter/2 * diameter_factor;
-						let z = Math.cos(((i+off_ang) / result.sides) * Math.PI * 2) * result.diameter/2 * diameter_factor;
-						vertex_keys.push(...mesh.addVertices([x, 0, z]));
-					}
 					for (let i = 0; i < result.sides; i++) {
 						let [a, b] = vertex_keys.slice(i+2, i+2 + 2);
 						if (!a) {
@@ -92,14 +105,9 @@ BARS.defineActions(function() {
 					}
 				}
 				if (result.shape == 'cone') {
-					let vertex_keys = mesh.addVertices([0, 0, 0], [0, result.height, 0]);
+					let vertex_keys = [...mesh.addVertices([0, 0, 0], [0, result.height, 0]), ...addAround(0)];
 					let [m0, m1] = vertex_keys;
 
-					for (let i = 0; i < result.sides; i++) {
-						let x = Math.sin(((i+off_ang) / result.sides) * Math.PI * 2) * result.diameter/2 * diameter_factor;
-						let z = Math.cos(((i+off_ang) / result.sides) * Math.PI * 2) * result.diameter/2 * diameter_factor;
-						vertex_keys.push(...mesh.addVertices([x, 0, z]));
-					}
 					for (let i = 0; i < result.sides; i++) {
 						let [a, b] = vertex_keys.slice(i+2, i+2 + 2);
 						if (!b) {
@@ -112,14 +120,9 @@ BARS.defineActions(function() {
 					}
 				}
 				if (result.shape == 'cylinder') {
-					let vertex_keys = mesh.addVertices([0, 0, 0], [0, result.height, 0]);
+					let vertex_keys = [...mesh.addVertices([0, 0, 0], [0, result.height, 0]), ...addAround(0, result.height)];
 					let [m0, m1] = vertex_keys;
 
-					for (let i = 0; i < result.sides; i++) {
-						let x = Math.sin(((i+off_ang) / result.sides) * Math.PI * 2) * result.diameter/2 * diameter_factor;
-						let z = Math.cos(((i+off_ang) / result.sides) * Math.PI * 2) * result.diameter/2 * diameter_factor;
-						vertex_keys.push(...mesh.addVertices([x, 0, z], [x, result.height, z]));
-					}
 					for (let i = 0; i < result.sides; i++) {
 						let [a, b, c, d] = vertex_keys.slice(2*i+2, 2*i+2 + 4);
 						if (!c) {
@@ -139,8 +142,7 @@ BARS.defineActions(function() {
 					let outer_r = result.diameter/2 * diameter_factor;
 					let inner_r = (outer_r - result.minor_diameter/2) * diameter_factor;
 					for (let i = 0; i < result.sides; i++) {
-						let x = Math.sin(((i+off_ang) / result.sides) * Math.PI * 2);
-						let z = Math.cos(((i+off_ang) / result.sides) * Math.PI * 2);
+						let [x, z] = onCircle(i);
 						vertex_keys.push(...mesh.addVertices(
 							[x * outer_r, 0, z * outer_r],
 							[x * outer_r, result.height, z * outer_r],
@@ -170,8 +172,7 @@ BARS.defineActions(function() {
 					let rings = [];
 
 					for (let i = 0; i < result.sides; i++) {
-						let circle_x = Math.sin(((i+off_ang) / result.sides) * Math.PI * 2);
-						let circle_z = Math.cos(((i+off_ang) / result.sides) * Math.PI * 2);
+						let [circle_x, circle_z] = onCircle(i);
 
 						let vertices = [];
 						for (let j = 0; j < result.minor_sides; j++) {
@@ -185,9 +186,7 @@ BARS.defineActions(function() {
 
 					}
 					
-					for (let i = 0; i < result.sides; i++) {
-						let this_ring = rings[i];
-						let next_ring = rings[i+1] || rings[0];
+					forEachRing(rings, (this_ring, next_ring) => {
 						for (let j = 0; j < result.minor_sides; j++) {
 							mesh.addFaces(new MeshFace( mesh, {vertices: [
 								this_ring[j+1] || this_ring[0],
@@ -196,7 +195,7 @@ BARS.defineActions(function() {
 								next_ring[j],
 							]} ));
 						}
-					}
+					})
 				}
 				if (result.shape == 'sphere') {
 					let rings = [];
@@ -205,8 +204,7 @@ BARS.defineActions(function() {
 					let [top] = mesh.addVertices([0, result.diameter/2, 0]);
 
 					for (let i = 0; i < result.sides; i++) {
-						let circle_x = Math.sin(((i+off_ang) / result.sides) * Math.PI * 2);
-						let circle_z = Math.cos(((i+off_ang) / result.sides) * Math.PI * 2);
+						let [circle_x, circle_z] = onCircle(i);
 
 						let vertices = [];
 						for (let j = 1; j < (sides/2); j++) {
@@ -221,32 +219,19 @@ BARS.defineActions(function() {
 
 					}
 					
-					for (let i = 0; i < result.sides; i++) {
-						let this_ring = rings[i];
-						let next_ring = rings[i+1] || rings[0];
+					forEachRing(rings, (this_ring, next_ring) => {
 						for (let j = 0; j < (sides/2); j++) {
+							let vertices: string[];
 							if (j == 0) {
-								mesh.addFaces(new MeshFace( mesh, {vertices: [
-									this_ring[j],
-									next_ring[j],
-									top
-								]} ));
+								vertices = [this_ring[j], next_ring[j], top];
 							} else if (!this_ring[j]) {
-								mesh.addFaces(new MeshFace( mesh, {vertices: [
-									next_ring[j-1],
-									this_ring[j-1],
-									bottom
-								]} ));
+								vertices = [next_ring[j-1], this_ring[j-1], bottom];
 							} else {
-								mesh.addFaces(new MeshFace( mesh, {vertices: [
-									this_ring[j],
-									next_ring[j],
-									this_ring[j-1],
-									next_ring[j-1],
-								]} ));
+								vertices = [this_ring[j], next_ring[j], this_ring[j-1], next_ring[j-1]];
 							}
+							mesh.addFaces(new MeshFace( mesh, {vertices} ));
 						}
-					}
+					})
 				}
 				if (HEDRONS.includes(result.shape)) {
 					let vertices = mesh.vertices;

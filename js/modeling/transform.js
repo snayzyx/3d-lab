@@ -91,10 +91,6 @@ export function selectSplinePoints(spline, handle, axis) {
 
 	return selection.length > 0;
 }
-// Spline handle tilt
-export function tiltSplineHandle(modify, handle) {
-	handle.tilt = modify(handle.tilt);
-}
 //Movement
 export function moveElementsRelative(difference, index, event) { //Multiple
 	if (!Preview.selected || !Outliner.selected.length) {
@@ -2157,6 +2153,5 @@ Object.assign(window, {
 	getPivotObjects,
 	rotateOnAxis,
 	afterRotateOnAxis,
-	selectSplinePoints,
-	tiltSplineHandle
+	selectSplinePoints
 });

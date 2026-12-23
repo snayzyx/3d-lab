@@ -989,16 +989,12 @@ export class Preview {
 		switch (vec.x+'_'+vec.z) {
 			case '1_1':
 				return 'south'
-				break;
 			case '0_0':
 				return 'north'
-				break;
 			case '1_0':
 				return 'east'
-				break;
 			case '0_1':
 				return 'west'
-				break;
 		}
 	}
 	getFacingHeight(): 'up' | 'middle' | 'down' {

@@ -45,7 +45,6 @@ var codec = new Codec('bedrock_voxel_shape', {
 			name: 'voxel_shape',
 		}).init();
 		const offset: ArrayVector3 = [-8, 0, -8];
-		let i = 0;
 		for (let box_template of main.shape.boxes) {
 			let bounding_box = new BoundingBox({
 				from: box_template.min.slice().V3_add(offset),
@@ -54,7 +53,6 @@ var codec = new Codec('bedrock_voxel_shape', {
 			});
 			bounding_box.init().addTo(group);
 			bounding_boxes.push(bounding_box);
-			i++;
 		}
 
 		if (args.import_to_current_project) {
@@ -176,6 +174,14 @@ BARS.defineActions(function() {
 		size: ArrayVector3
 	}
 
+	/** The boxes made for this use, or all of them when none says what it is for */
+	function boxesFor(type: 'collision_box' | 'selection_box'): BoundingBox[] {
+		let bounding_boxes = BoundingBox.all as BoundingBox[];
+		if (!bounding_boxes.some(box => box.function.length)) return bounding_boxes;
+		let func: BoundingBoxFunction = type == 'collision_box' ? 'collision' : 'hitbox';
+		return bounding_boxes.filter(box => box.function.includes(func));
+	}
+
 	new Action('generate_bedrock_block_box', {
 		icon: 'fa-cubes',
 		category: 'file',
@@ -186,11 +192,7 @@ BARS.defineActions(function() {
 			}
 
 			function generate(type: 'collision_box' | 'selection_box', minify: boolean) {
-				let bounding_boxes = BoundingBox.all as BoundingBox[];
-				if (bounding_boxes.some(box => box.function.length)) {
-					let func: BoundingBoxFunction = type == 'collision_box' ? 'collision' : 'hitbox';
-					bounding_boxes = bounding_boxes.filter(box => box.function.includes(func));
-				}
+				let bounding_boxes = boxesFor(type);
 				let box_data: CollisionBoxJSON[] = bounding_boxes.map(bb => {
 					return {
 						origin: [-bb.to[0], bb.from[1], bb.from[2]],
@@ -271,11 +273,7 @@ BARS.defineActions(function() {
 			}
 
 			function generate(type: 'collision_box' | 'selection_box', minify: boolean) {
-				let bounding_boxes = BoundingBox.all as BoundingBox[];
-				if (bounding_boxes.some(box => box.function.length)) {
-					let func: BoundingBoxFunction = type == 'collision_box' ? 'collision' : 'hitbox';
-					bounding_boxes = bounding_boxes.filter(box => box.function.includes(func));
-				}
+				let bounding_boxes = boxesFor(type);
 				if (type == 'collision_box') {
 					let key = `"minecraft:collision_box": `;
 					let bb = bounding_boxes[0];

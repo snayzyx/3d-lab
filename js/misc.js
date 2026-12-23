@@ -303,15 +303,6 @@ export const TickUpdates = {
 	}
 }
 
-export function benchmarkCode(id, iterations, code) {
-	if (!iterations) iterations = 1000;
-	console.time(id);
-	for (let i = 0; i < iterations; i++) {
-		code();
-	}
-	console.timeEnd(id);
-}
-
 Object.assign(window, {
 	Pressing,
 	Prop,
@@ -323,6 +314,5 @@ Object.assign(window, {
 	unselectAllElements,
 	selectAll,
 	unselectAll,
-	TickUpdates,
-	benchmarkCode
+	TickUpdates
 })

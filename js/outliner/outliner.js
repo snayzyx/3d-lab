@@ -122,7 +122,6 @@ export const Outliner = {
 	toJSON() {
 		let result = [];
 		function iterate(array, save_array) {
-			let i = 0;
 			for (let element of array) {
 				if (element.children instanceof Array) {
 					let copy = {
@@ -130,9 +129,6 @@ export const Outliner = {
 						isOpen: element.isOpen,
 						children: []
 					}
-					/*if (element instanceof Group) {
-						copy = element.compile(true);
-					}*/
 					if (element.children.length > 0) {
 						iterate(element.children, copy.children);
 					}
@@ -140,7 +136,6 @@ export const Outliner = {
 				} else {
 					save_array.push(element.uuid)
 				}
-				i++;
 			}
 		}
 		iterate(Outliner.root, result);

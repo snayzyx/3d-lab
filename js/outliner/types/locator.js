@@ -1,28 +1,6 @@
+import { PointElement } from '../abstract/point_element';
 
-export class Locator extends OutlinerElement {
-	constructor(data, uuid) {
-		super(data, uuid);
-
-		for (var key in Locator.properties) {
-			Locator.properties[key].reset(this);
-		}
-
-		if (data) {
-			this.extend(data);
-		}
-	}
-	get origin() {
-		return this.position;
-	}
-	extend(object) {
-		if (object.from) this.position.V3_set(object.from);
-		for (var key in Locator.properties) {
-			Locator.properties[key].merge(this, object)
-		}
-		this.sanitizeName();
-		Merge.boolean(this, object, 'export');
-		return this;
-	}
+export class Locator extends PointElement {
 	init() {
 		if (this.parent == Outliner.ROOT && Group.first_selected) {
 			this.addTo(Group.first_selected)

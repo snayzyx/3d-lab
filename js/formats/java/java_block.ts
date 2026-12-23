@@ -441,7 +441,6 @@ const codec = new Codec('java_block', {
 		if (checkExport('groups', (settings.export_groups.value && Group.all.length))) {
 			let groups = []
 			function iterate(array, save_array) {
-				let i = 0;
 				for (let element of array) {
 					if (element.type === 'group') {
 						if (element.export === true) {
@@ -457,7 +456,6 @@ const codec = new Codec('java_block', {
 							save_array.push(index)
 						}
 					}
-					i++;
 				}
 			}
 			iterate(Outliner.root, groups);

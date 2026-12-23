@@ -270,12 +270,12 @@ export class Texture {
 	}
 	getErrorMessage() {
 		switch (this.error) {
-			case 0: return ''; break;
-			case 1: return tl('texture.error.file'); break;
-			case 2: return tl('texture.error.too_large', ['16384']); break;
-			//case 1: return tl('texture.error.invalid'); break;
-			//case 2: return tl('texture.error.ratio'); break;
-			case 3: return tl('texture.error.parent'); break;
+			case 0: return '';
+			case 1: return tl('texture.error.file');
+			case 2: return tl('texture.error.too_large', ['16384']);
+			//case 1: return tl('texture.error.invalid');
+			//case 2: return tl('texture.error.ratio');
+			case 3: return tl('texture.error.parent');
 		}
 	}
 	getGroup() {
@@ -1246,7 +1246,7 @@ export class Texture {
 			Interface.createElement('div', {id: 'texture_menu_thumbnail'}, preview_img),
 			Interface.createElement('p', {class: 'multiline_text', id: 'te_path'}, settings.streamer_mode.value ? `[${tl('generic.redacted')}]` : path),
 		])
-		var dialog = new Dialog({
+		new Dialog({
 			id: 'texture_edit',
 			title,
 			lines: [header],
@@ -2288,9 +2288,6 @@ export async function saveTextures(lazy = false) {
 	for (let tex of textures_to_save) {
 		tex.save();
 	}
-}
-export function loadTextureDraggable() {
-	console.warn('loadTextureDraggable no longer exists');
 }
 export function unselectTextures() {
 	Texture.all.forEach(function(s) {

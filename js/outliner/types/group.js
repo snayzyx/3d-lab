@@ -751,17 +751,20 @@ BARS.defineActions(function() {
 			}
 
 			base_group.init().select()
-			Undo.finishEdit('Add group', {outliner: true, groups: [base_group], selection: true});
-			Vue.nextTick(function() {
-				updateSelection()
-				if (settings.create_rename.value) {
-					base_group.rename()
-				}
-				base_group.showInOutliner()
-				Blockbench.dispatchEvent( 'add_group', {object: base_group} )
-			})
+			finishAdding(base_group, 'add_group');
 		}
 	})
+	function finishAdding(group, event) {
+		Undo.finishEdit('Add group', {outliner: true, groups: [group], selection: true});
+		Vue.nextTick(function() {
+			updateSelection()
+			if (settings.create_rename.value) {
+				group.rename()
+			}
+			group.showInOutliner()
+			Blockbench.dispatchEvent(event, {object: group})
+		})
+	}
 	function getGroupElementsTarget() {
 		let add_group = Group.first_selected;
 		if (!add_group && Outliner.selected.length) {
@@ -804,15 +807,7 @@ BARS.defineActions(function() {
 				s.preview_controller.updateTransform(s);
 			})
 			base_group.select()
-			Undo.finishEdit('Add group', {outliner: true, groups: [base_group], selection: true});
-			Vue.nextTick(function() {
-				updateSelection()
-				if (settings.create_rename.value) {
-					base_group.rename()
-				}
-				base_group.showInOutliner()
-				Blockbench.dispatchEvent( 'group_elements', {object: base_group} )
-			})
+			finishAdding(base_group, 'group_elements');
 		}
 	})
 	new Action('collapse_groups', {

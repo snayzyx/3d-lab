@@ -1,4 +1,5 @@
 import { Extruder } from '../../io/extrude_image'
+import { toMoveVector } from "../../util/move_vector";
 export class TextureMesh extends OutlinerElement {
 	constructor(data, uuid) {
 		super(data, uuid)
@@ -28,16 +29,8 @@ export class TextureMesh extends OutlinerElement {
 		return pos;
 	}
 	moveVector(arr, axis, update = true) {
-		if (typeof arr == 'number') {
-			var n = arr;
-			arr = [0, 0, 0];
-			arr[axis||0] = n;
-		} else if (arr instanceof THREE.Vector3) {
-			arr = arr.toArray();
-		}
-		arr.forEach((val, i) => {
-			this.origin[i] += val;
-		})
+		arr = toMoveVector(arr, axis);
+		this.origin.V3_add(arr);
 		if (update) {
 			this.preview_controller.updateTransform(this);
 		}

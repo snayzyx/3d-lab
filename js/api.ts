@@ -10,7 +10,6 @@ import { currentwindow, electron, ipcRenderer, SystemInfo } from "./native_apis"
 import { ToastNotification, ToastNotificationOptions } from "./interface/toast_notification";
 
 declare const appVersion: string;
-declare let Format: ModelFormat
 
 
 export const LastVersion = localStorage.getItem('last_version') || localStorage.getItem('welcomed_version') || appVersion;

@@ -102,7 +102,6 @@ declare function getRectangle(
 declare function doRectanglesOverlap(rect1: any, rect2: any): boolean
 declare function omitKeys(obj: any, keys: any, dual_level?: boolean): {}
 declare function get(options: any, name: any, defaultValue: any): any
-declare function getKeyByValue(any: any, value: any): any
 declare function onVueSetup(func: any): void
 declare function capitalizeFirstLetter(string: any): any
 declare function pluralS(arr: any): '' | 's'

@@ -1,3 +1,4 @@
+import { toMoveVector } from "../../util/move_vector";
 import { Property } from "../../util/property";
 import { Face } from "../abstract/face";
 
@@ -864,13 +865,7 @@ export class Cube extends OutlinerElement {
 		}
 	}
 	moveVector(arr, axis, update = true) {
-		if (typeof arr == 'number') {
-			var n = arr;
-			arr = [0, 0, 0];
-			arr[axis||0] = n;
-		} else if (arr instanceof THREE.Vector3) {
-			arr = arr.toArray();
-		}
+		arr = toMoveVector(arr, axis);
 		var scope = this;
 		var in_box = true;
 		arr.forEach((val, i) => {
@@ -1005,7 +1000,7 @@ export class Cube extends OutlinerElement {
 			];
 			let applied_texture;
 			main_loop: for (let cube of Cube.selected) {
-				face_loop: for (let fkey in cube.faces) {
+				for (let fkey in cube.faces) {
 					let texture = cube.faces[fkey].getTexture();
 					if (texture) {
 						if (!applied_texture) {
@@ -1013,7 +1008,6 @@ export class Cube extends OutlinerElement {
 						} else if (applied_texture != texture) {
 							applied_texture = null;
 							break main_loop;
-							break face_loop;
 						}
 					}
 				}
@@ -1469,9 +1463,9 @@ new NodePreviewController(Cube, {
 		var epsilon = 0.0001
 		function getVector2(arr, axis) {
 			switch (axis) {
-				case 0: return [arr[1], arr[2]]; break;
-				case 1: return [arr[0], arr[2]]; break;
-				case 2: return [arr[0], arr[1]]; break;
+				case 0: return [arr[1], arr[2]];
+				case 1: return [arr[0], arr[2]];
+				case 2: return [arr[0], arr[1]];
 			}
 		}
 		function addVector(u, v, axis, w) {

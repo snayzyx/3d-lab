@@ -1,3 +1,5 @@
+import { PointElement } from '../abstract/point_element';
+
 /** Nodes beside the selected null object, at any depth, that it can lead */
 function getIKTargets() {
 	let nodes = [];
@@ -51,30 +53,7 @@ function getIKPoles() {
 	return nodes;
 }
 
-export class NullObject extends OutlinerElement {
-	constructor(data, uuid) {
-		super(data, uuid);
-
-		for (var key in NullObject.properties) {
-			NullObject.properties[key].reset(this);
-		}
-
-		if (data) {
-			this.extend(data);
-		}
-	}
-	get origin() {
-		return this.position;
-	}
-	extend(object) {
-		if (object.from) this.position.V3_set(object.from);
-		for (var key in NullObject.properties) {
-			NullObject.properties[key].merge(this, object)
-		}
-		this.sanitizeName();
-		Merge.boolean(this, object, 'export');
-		return this;
-	}
+export class NullObject extends PointElement {
 	select(event, isOutlinerClick) {
 		super.select(event, isOutlinerClick);
 		if (Animator.open && Animation.selected) {

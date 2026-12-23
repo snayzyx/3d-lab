@@ -1,3 +1,5 @@
+const editsSplineParts = () => Modes.edit && SplineMesh.selected.length && SplineMesh.selected.length === Outliner.selected.length && BarItems.spline_selection_mode.value !== 'object';
+
 function createHandles(spline, vKeys) {
 	for (let i = 0; i < vKeys.length; i += 3) {
 		spline.addHandles(new SplineHandle(spline, { 
@@ -58,7 +60,7 @@ SharedActions.add('delete', {
 	}
 })
 SharedActions.add('select_all', {
-	condition: () => Modes.edit && SplineMesh.selected.length && SplineMesh.selected.length === Outliner.selected.length && BarItems.spline_selection_mode.value !== 'object',
+	condition: editsSplineParts,
 	priority: 1,
 	run() {
 		let selection_mode = BarItems.spline_selection_mode.value;
@@ -76,7 +78,7 @@ SharedActions.add('select_all', {
 	}
 })
 SharedActions.add('unselect_all', {
-	condition: () => Modes.edit && SplineMesh.selected.length && SplineMesh.selected.length === Outliner.selected.length && BarItems.spline_selection_mode.value !== 'object',
+	condition: editsSplineParts,
 	priority: 1,
 	run() {
 		SplineMesh.selected.forEach(spline => {
@@ -86,7 +88,7 @@ SharedActions.add('unselect_all', {
 	}
 })
 SharedActions.add('invert_selection', {
-	condition: () => Modes.edit && SplineMesh.selected.length && SplineMesh.selected.length === Outliner.selected.length && BarItems.spline_selection_mode.value !== 'object',
+	condition: editsSplineParts,
 	priority: 1,
 	run() {
 		let selection_mode = BarItems.spline_selection_mode.value;

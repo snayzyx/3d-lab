@@ -116,7 +116,6 @@ let codec = new Codec('image', {
 		if (options.format == 'gif') {
 			let gif = GIFEnc.GIFEncoder();
 			let has_transparency = options.alpha_channel ?? true;
-			let i = 0;
 			let format = 'rgb565';
 			let prio_color_accuracy = false;
 			let width = texture.width;
@@ -136,7 +135,6 @@ let codec = new Codec('image', {
 					index = applyPalette(data, palette, {has_transparency, prio_color_accuracy});
 				}
 				gif.writeFrame(index, width, height, { palette, delay: interval, transparent: has_transparency });
-				i++;
 				await new Promise(resolve => setTimeout(resolve, 0));
 			}
 

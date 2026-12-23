@@ -826,7 +826,6 @@ FormElement.types.inline_multi_select = class FormElementInlineMultiSelect exten
 				this.value[key] = !!val[key];
 			}
 		}
-		let i = 0;
 		let options = [];
 		for (let key in this.options.options) {
 			let is_selected = val && val[key];
@@ -839,7 +838,6 @@ FormElement.types.inline_multi_select = class FormElementInlineMultiSelect exten
 				this.change();
 			}
 			options.push(node);
-			i++;
 		}
 		let wrapper = Interface.createElement('ul', {class: 'form_inline_select multi_select'}, options);
 		bar.append(wrapper)

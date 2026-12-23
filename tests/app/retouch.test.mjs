@@ -1,7 +1,7 @@
 /** Precise retouches: some pixels of a texture, aimed at on the model. */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchApp, newProject, runTool, fakeClaude, script } from './harness.mjs';
+import { launchApp, runTool, fakeClaude, script } from './harness.mjs';
 
 let lab, page;
 before(async () => { lab = await launchApp(fakeClaude()); page = lab.page; });

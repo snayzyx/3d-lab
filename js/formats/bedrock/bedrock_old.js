@@ -94,7 +94,7 @@ export function parseGeometry(data, args) {
 						rotation = b.locators[key].rotation;
 					}
 					coords[0] *= -1
-					var locator = new Locator({position: coords, name: key, rotation}).addTo(group).init();
+					new Locator({position: coords, name: key, rotation}).addTo(group).init();
 				}
 			}
 			var parent_group = 'root';

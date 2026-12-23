@@ -135,7 +135,6 @@ export const ColorPanel = {
 			let signature = colorBuffer.toString('utf-8', 0, 4);
 			let versionMajor = colorBuffer.slice(4, 6).readInt16BE(0);
 			let versionMin = colorBuffer.slice(6, 8).readInt16BE(0);
-			let count = colorBuffer.slice(8, 12).readInt32BE(0);
 
 			if (colorBuffer.length > 12 && signature !== 'ASEF' && versionMajor !== 1 && versionMin !== 0) {
 				console.log('Invalid ASE swatch file');
@@ -162,11 +161,7 @@ export const ColorPanel = {
 				if (blockType === '1') {
 					blockLength = colorBuffer.slice(i, i + 4).readInt32BE(0);
 					let nameLength = colorBuffer.slice(i + 4, i + 6).readUInt16BE(0);
-					let colorName = '';
 					let color;
-					for (let j = 0; j < nameLength * 2 - 2; j += 2) {
-						colorName += String.fromCodePoint(colorBuffer.slice(i + 6 + j, i + 8 + j).readInt16BE(0));
-					}
 					let _i = i + 6 + nameLength * 2;
 					let colorModel = colorBuffer.slice(_i, _i + 4).toString('utf-8', 0, 4);
 					_i += 4;
@@ -178,7 +173,6 @@ export const ColorPanel = {
 						let b = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
 
 						color = new tinycolor({r: r*255, g: g*255, b: b*255})
-						//nscolor = color.colorWithRGBA(r * 255, g * 255, b * 255, 1.0);
 					} else if (colorModel === 'CMYK') {
 						let c = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
 						_i += 4;
@@ -187,26 +181,19 @@ export const ColorPanel = {
 						let y = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
 						_i += 4;
 						let k = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
-						//nscolor = color.colorWithCMYKA(c * 100, m * 100, y * 100, k * 100, 1.0);
 						color = new tinycolor({
 							r: 255 * (1 - c) * (1 - k),
 							g: 255 * (1 - m) * (1 - k),
 							b: 255 * (1 - y) * (1 - k)
 						})
 
-					} else if (colorModel === 'LAB ') {
-						let l = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
-						_i += 4;
-						let a = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
-						_i += 4;
-						let b = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
-						//nscolor = color.colorWithLABA(l * 100, a * 100, b * 100, 1.0);
 					} else if (colorModel === 'Gray') {
 						let g = colorBuffer.slice(_i, _i + 4).readFloatBE(0);
 						color = new tinycolor({r: g*255, g: g*255, b: g*255})
 					}
 
-					colors.push(color.toHexString());
+					// Other color models are left out
+					if (color) colors.push(color.toHexString());
 
 					i += blockLength;
 				}
@@ -233,7 +220,6 @@ export const ColorPanel = {
 					let r = colorBuffer.slice(i + 2, i + 4).readUInt16BE(0);
 					let g = colorBuffer.slice(i + 4, i + 6).readUInt16BE(0);
 					let b = colorBuffer.slice(i + 6, i + 8).readUInt16BE(0);
-					let z = colorBuffer.slice(i + 8, i + 10).readUInt16BE(0);
 
 					if (colorSpace === 0) {
 						let color = new tinycolor({
@@ -265,12 +251,7 @@ export const ColorPanel = {
 					let r = colorBuffer.slice(i + 2, i + 4).readUInt16BE(0);
 					let g = colorBuffer.slice(i + 4, i + 6).readUInt16BE(0);
 					let b = colorBuffer.slice(i + 6, i + 8).readUInt16BE(0);
-					let z = colorBuffer.slice(i + 8, i + 10).readUInt16BE(0);
-					let colorName = '';
 					let nameLength = colorBuffer.slice(i + 12, i + 14).readUInt16BE(0);
-					/*for (let j = 0; j < nameLength * 2 - 2; j += 2) {
-						colorName += String.fromCodePoint(colorBuffer.slice(i + 14 + j, i + 16 + j).readUInt16BE(0));
-					}*/
 					// colorspace: [0: RGB, 1: HSB (hsv), 2: CMYK, 7: Lab, 8: Gray]
 					if (colorSpace === 0) {
 						let color = new tinycolor({
@@ -464,16 +445,16 @@ export const ColorPanel = {
 	}
 };
 
+const PALETTE_EXTENSIONS = ['gpl', 'css', 'txt', 'hex', 'png', 'aco', 'act', 'ase', 'bbpalette'];
+function paletteReadType(path) {
+	let extension = pathToExtension(path);
+	if (extension == 'png') return 'image';
+	return ['ase', 'act', 'aco'].includes(extension) ? 'binary' : 'text';
+}
+
 Blockbench.addDragHandler('palette', {
-	extensions: ['gpl', 'css', 'txt', 'hex', 'png', 'aco', 'act', 'ase', 'bbpalette'],
-	readtype: (path) => {
-		switch (pathToExtension(path)) {
-			case 'png': return 'image'; break;
-			case 'ase': return 'binary'; break;
-			case 'act': return 'binary'; break;
-			case 'aco': return 'binary'; break;
-			default: return 'text'; break;
-		}},
+	extensions: PALETTE_EXTENSIONS,
+	readtype: paletteReadType,
 	element: '#color',
 	propagate: true,
 }, function(files) {
@@ -955,16 +936,9 @@ BARS.defineActions(function() {
 		click: function () {
 			Blockbench.import({
 				resource_id: 'palette',
-				extensions: ['gpl', 'css', 'txt', 'hex', 'png', 'aco', 'act', 'ase', 'bbpalette'],
+				extensions: PALETTE_EXTENSIONS,
 				type: 'Blockbench Palette',
-				readtype: (path) => {
-					switch (pathToExtension(path)) {
-						case 'png': return 'image'; break;
-						case 'ase': return 'binary'; break;
-						case 'act': return 'binary'; break;
-						case 'aco': return 'binary'; break;
-						default: return 'text'; break;
-					}},
+				readtype: paletteReadType,
 			}, function(files) {
 				if (files && files[0]) {
 					ColorPanel.importPalette(files[0]);

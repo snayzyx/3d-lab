@@ -17,11 +17,11 @@ const StateMemory = {
 			StateMemory[key] = default_value;
 		} else {
 			StateMemory[key] = (() => {switch (type) {
-				case 'string': return ''; break;
-				case 'number': return 0; break;
-				case 'boolean': return false; break;
-				case 'object': return {}; break;
-				case 'array': return []; break;
+				case 'string': return '';
+				case 'number': return 0;
+				case 'boolean': return false;
+				case 'object': return {};
+				case 'array': return [];
 			}})();
 		}
 	},

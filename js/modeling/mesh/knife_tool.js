@@ -1,4 +1,5 @@
 import { PointerTarget } from "../../interface/pointer_target";
+import { intersectLines } from "../../util/util";
 
 export class KnifeToolContext {
 	/**
@@ -173,13 +174,7 @@ export class KnifeToolContext {
 			this.cancel();
 			return;
 		}
-		function intersectLinesIgnoreTouching(p1, p2, p3, p4) {
-			let s1 = [ p2[0] - p1[0],   p2[1] - p1[1] ];
-			let s2 = [ p4[0] - p3[0],   p4[1] - p3[1] ];
-			let s = (-s1[1] * (p1[0] - p3[0]) + s1[0] * (p1[1] - p3[1])) / (-s2[0] * s1[1] + s1[0] * s2[1]);
-			let t = ( s2[0] * (p1[1] - p3[1]) - s2[1] * (p1[0] - p3[0])) / (-s2[0] * s1[1] + s1[0] * s2[1]);
-			return (s > 0.00001 && s < 0.99999 && t > 0.00001 && t < 0.99999);
-		}
+		const intersectLinesIgnoreTouching = (p1, p2, p3, p4) => intersectLines(p1, p2, p3, p4, 0.00001);
 		function lineIntersectsTriangle(l1, l2, v1, v2, v3) {
 			if (l1.equals(l2)) return false;
 			let tri = [v1, v2, v3];
@@ -431,29 +426,32 @@ export class KnifeToolContext {
 				return fkey;
 			}
 
+			function sortByDistanceTo(edge, vkeys) {
+				let edge_center = Reusable.vec2.fromArray(mesh.vertices[edge[0]].slice().V3_add(mesh.vertices[edge[1]])).divideScalar(2);
+				return vkeys.sort((a, b) => {
+					let a_vector = Reusable.vec5.fromArray(mesh.vertices[a]);
+					let b_vector = Reusable.vec6.fromArray(mesh.vertices[b]);
+					return a_vector.distanceToSquared(edge_center) - b_vector.distanceToSquared(edge_center);
+				})
+			}
+			/** The best quad that joins the edge to two of the nearest points, otherwise a triangle */
+			function tryMakeFace(edge, nearest) {
+				for (let [a, b] of [[0, 1], [0, 2], [1, 2], [0, 3], [1, 3], [2, 3]]) {
+					let quad = tryMakeQuad(edge[0], edge[1], nearest[a], nearest[b]);
+					if (quad) return quad;
+				}
+				for (let vkey of nearest) {
+					let tri = tryMakeTri(edge[0], edge[1], vkey);
+					if (tri) return tri;
+				}
+			}
+
 			// Add faces from perimeter inwards
 			for (let edge of perimeter_edges) {
-				let edge_center = Reusable.vec2.fromArray(mesh.vertices[edge[0]].slice().V3_add(mesh.vertices[edge[1]])).divideScalar(2);
-				let sortByDistance = (a, b) => {
-					let a_vector = Reusable.vec5.fromArray(mesh.vertices[typeof a == 'string' ? a : a.vkey]);
-					let b_vector = Reusable.vec6.fromArray(mesh.vertices[typeof b == 'string' ? b : a.vkey]);
-					return a_vector.distanceToSquared(edge_center) - b_vector.distanceToSquared(edge_center);
-				}
-				let nearest_points = [
-					...mid_points.map(point => point.vkey).sort(sortByDistance),
-					...perimeter_vertices.filter(v => !edge.includes(v)).sort(sortByDistance)
-				];
-				let new_face = tryMakeQuad(edge[0], edge[1], nearest_points[0], nearest_points[1])
-							|| tryMakeQuad(edge[0], edge[1], nearest_points[0], nearest_points[2])
-							|| tryMakeQuad(edge[0], edge[1], nearest_points[1], nearest_points[2])
-							|| tryMakeQuad(edge[0], edge[1], nearest_points[0], nearest_points[3])
-							|| tryMakeQuad(edge[0], edge[1], nearest_points[1], nearest_points[3])
-							|| tryMakeQuad(edge[0], edge[1], nearest_points[2], nearest_points[3]);
-				let i = 0;
-				while (!new_face && nearest_points[i]) {
-					new_face = tryMakeTri(edge[0], edge[1], nearest_points[i])
-					i++;
-				}
+				let new_face = tryMakeFace(edge, [
+					...sortByDistanceTo(edge, mid_points.map(point => point.vkey)),
+					...sortByDistanceTo(edge, perimeter_vertices.filter(v => !edge.includes(v)))
+				]);
 				if (new_face) {
 					initFace(new_face);
 
@@ -478,26 +476,8 @@ export class KnifeToolContext {
 				let edge_key = getEdgeKey(edge);
 				let limiter = 0;
 				while (edge_face_connections[edge_key] != 2 && limiter < 5) {
-					let edge_center = Reusable.vec2.fromArray(mesh.vertices[edge[0]].slice().V3_add(mesh.vertices[edge[1]])).divideScalar(2);
-					let sortByDistance = (a, b) => {
-						let a_vector = Reusable.vec5.fromArray(mesh.vertices[typeof a == 'string' ? a : a.vkey]);
-						let b_vector = Reusable.vec6.fromArray(mesh.vertices[typeof b == 'string' ? b : a.vkey]);
-						return a_vector.distanceToSquared(edge_center) - b_vector.distanceToSquared(edge_center);
-					}
 					let nearest_vertices = mid_points.map(point => point.vkey).filter(v => !edge.includes(v)).concat(perimeter_vertices);
-					nearest_vertices.sort(sortByDistance);
-					
-					let new_face = tryMakeQuad(edge[0], edge[1], nearest_vertices[0], nearest_vertices[1])
-								|| tryMakeQuad(edge[0], edge[1], nearest_vertices[0], nearest_vertices[2])
-								|| tryMakeQuad(edge[0], edge[1], nearest_vertices[1], nearest_vertices[2])
-								|| tryMakeQuad(edge[0], edge[1], nearest_vertices[0], nearest_vertices[3])
-								|| tryMakeQuad(edge[0], edge[1], nearest_vertices[1], nearest_vertices[3])
-								|| tryMakeQuad(edge[0], edge[1], nearest_vertices[2], nearest_vertices[3]);
-					let i = 0;
-					while (!new_face && nearest_vertices[i]) {
-						new_face = tryMakeTri(edge[0], edge[1], nearest_vertices[i])
-						i++;
-					}
+					let new_face = tryMakeFace(edge, sortByDistanceTo(edge, nearest_vertices));
 					if (new_face) {
 						initFace(new_face);
 	
@@ -511,7 +491,6 @@ export class KnifeToolContext {
 							}
 						}
 					} else {
-						//console.error('Knife tool: Failed to find face for edge', edge, nearest_vertices);
 						break;
 					}
 					limiter++;

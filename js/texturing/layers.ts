@@ -653,7 +653,6 @@ export interface TextureLayerGroupData {
 	name?: string
 	folded?: boolean
 }
-export type TextureLayerHierarchy = (TextureLayerGroupData|string)[]
 export class TextureLayerGroup extends TextureLayerItem {
 	folded: boolean
 	public type = 'layer_group'

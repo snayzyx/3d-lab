@@ -93,6 +93,40 @@ new Action('loop_cut', {
 						Math.lerp(face.uv[a][1], face.uv[b][1], ratio),
 					];
 				}
+				/** New vertices on two edges of a face that the cut goes through, with their UV */
+				function cutEdges(face: MeshFace, side_vertices: MeshEdge, opposite_vertices: MeshEdge, cut_no: number) {
+					let sorted_vertices = face.getSortedVertices();
+					let opposite_index_diff = sorted_vertices.indexOf(opposite_vertices[0]) - sorted_vertices.indexOf(opposite_vertices[1]);
+					if (opposite_index_diff == 1 || opposite_index_diff < -2) opposite_vertices.reverse();
+
+					let ratio_1 = getRatio(side_vertices, cut_no);
+					let ratio_2 = getRatio(opposite_vertices, cut_no);
+					return {
+						center_vertices: [
+							getCenterVertex(side_vertices, ratio_1),
+							getCenterVertex(opposite_vertices, ratio_2)
+						],
+						c1_uv_coords: uvBetween(face, side_vertices, ratio_1),
+						c2_uv_coords: uvBetween(face, opposite_vertices, ratio_2),
+					}
+				}
+				/** Goes on with the cut on the other side of the first face */
+				function splitPreviousFace(side_vertices: MeshEdge, into_tris: boolean) {
+					for (let fkey in mesh_faces) {
+						let ref_face = mesh_faces[fkey];
+						if (ref_face.vertices.length < 3 || processed_faces.includes(ref_face)) continue;
+						if (ref_face.vertices.filter(vkey => side_vertices.includes(vkey)).length < 2) continue;
+						let ref_opposite_vertices = ref_face.getSortedVertices().filter(vkey => !side_vertices.includes(vkey)) as MeshEdge | [string];
+
+						if (ref_opposite_vertices.length == 2) {
+							splitFace(ref_face, ref_opposite_vertices, ref_face.vertices.length == 4, 0);
+							break;
+						} else if (into_tris && ref_opposite_vertices.length == 1) {
+							splitFace(ref_face, side_vertices, false, 0);
+							break;
+						}
+					}
+				}
 				function splitNextFace(edge: MeshEdge) {
 					for (let fkey in mesh_faces) {
 						let ref_face = mesh_faces[fkey];
@@ -113,18 +147,7 @@ new Action('loop_cut', {
 					if (face.vertices.length == 4) {
 
 						let opposite_vertices = sorted_vertices.filter(vkey => !side_vertices.includes(vkey)) as MeshEdge;
-						let opposite_index_diff = sorted_vertices.indexOf(opposite_vertices[0]) - sorted_vertices.indexOf(opposite_vertices[1]);
-						if (opposite_index_diff == 1 || opposite_index_diff < -2) opposite_vertices.reverse();
-
-						let ratio_1 = getRatio(side_vertices, cut_no);
-						let ratio_2 = getRatio(opposite_vertices, cut_no);
-						let center_vertices = [
-							getCenterVertex(side_vertices, ratio_1),
-							getCenterVertex(opposite_vertices, ratio_2)
-						]
-
-						let c1_uv_coords: ArrayVector2 = uvBetween(face, side_vertices, ratio_1);
-						let c2_uv_coords: ArrayVector2 = uvBetween(face, opposite_vertices, ratio_2);
+						let { center_vertices, c1_uv_coords, c2_uv_coords } = cutEdges(face, side_vertices, opposite_vertices, cut_no);
 
 						let new_face = new MeshFace(mesh, face).extend({
 							vertices: [side_vertices[1], center_vertices[0], center_vertices[1], opposite_vertices[1]],
@@ -155,25 +178,7 @@ new Action('loop_cut', {
 						// Find next (and previous) face
 						splitNextFace(opposite_vertices);
 
-						if (double_side) {
-							for (let fkey in mesh_faces) {
-								let ref_face = mesh_faces[fkey];
-								if (ref_face.vertices.length < 3 || processed_faces.includes(ref_face)) continue;
-								let vertices = ref_face.vertices.filter(vkey => side_vertices.includes(vkey))
-								if (vertices.length >= 2) {
-									let ref_sorted_vertices = ref_face.getSortedVertices();
-									let ref_opposite_vertices = ref_sorted_vertices.filter(vkey => !side_vertices.includes(vkey)) as MeshEdge;
-									
-									if (ref_opposite_vertices.length == 2) {
-										splitFace(ref_face, ref_opposite_vertices, ref_face.vertices.length == 4, 0);
-										break;
-									} else if (ref_opposite_vertices.length == 1) {
-										splitFace(ref_face, side_vertices, false, 0);
-										break;
-									}
-								}
-							}
-						}
+						if (double_side) splitPreviousFace(side_vertices, true);
 
 					} else if (face.vertices.length == 3) {
 						if (direction > 2) {
@@ -182,18 +187,7 @@ new Action('loop_cut', {
 							let opposed_vertex = sorted_vertices.find(vkey => !side_vertices.includes(vkey));
 							let opposite_vertices: MeshEdge = [side_vertices[direction % side_vertices.length], opposed_vertex];
 
-							let opposite_index_diff = sorted_vertices.indexOf(opposite_vertices[0]) - sorted_vertices.indexOf(opposite_vertices[1]);
-							if (opposite_index_diff == 1 || opposite_index_diff < -2) opposite_vertices.reverse();
-
-							let ratio_1 = getRatio(side_vertices, cut_no);
-							let ratio_2 = getRatio(opposite_vertices, cut_no);
-							let center_vertices = [
-								getCenterVertex(side_vertices, ratio_1),
-								getCenterVertex(opposite_vertices, ratio_2)
-							]
-
-							let c1_uv_coords: ArrayVector2 = uvBetween(face, side_vertices, ratio_1);
-							let c2_uv_coords: ArrayVector2 = uvBetween(face, opposite_vertices, ratio_2);
+							let { center_vertices, c1_uv_coords, c2_uv_coords } = cutEdges(face, side_vertices, opposite_vertices, cut_no);
 
 							let other_quad_vertex = side_vertices.find(vkey => !opposite_vertices.includes(vkey));
 							let other_tri_vertex = side_vertices.find(vkey => opposite_vertices.includes(vkey));
@@ -231,22 +225,7 @@ new Action('loop_cut', {
 							// Find next (and previous) face
 							splitNextFace(opposite_vertices);
 
-							if (double_side) {
-								for (let fkey in mesh_faces) {
-									let ref_face = mesh_faces[fkey];
-									if (ref_face.vertices.length < 3 || processed_faces.includes(ref_face)) continue;
-									let vertices = ref_face.vertices.filter(vkey => side_vertices.includes(vkey))
-									if (vertices.length >= 2) {
-										let ref_sorted_vertices = ref_face.getSortedVertices();
-										let ref_opposite_vertices = ref_sorted_vertices.filter(vkey => !side_vertices.includes(vkey)) as MeshEdge;
-										
-										if (ref_opposite_vertices.length == 2) {
-											splitFace(ref_face, ref_opposite_vertices, ref_face.vertices.length == 4, 0);
-											break;
-										}
-									}
-								}
-							}
+							if (double_side) splitPreviousFace(side_vertices, false);
 						} else {
 							let opposite_vertex = sorted_vertices.find(vkey => !side_vertices.includes(vkey));
 

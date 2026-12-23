@@ -426,7 +426,6 @@ export const TextureGenerator = {
 		let new_resolution = [];
 		let box_uv_templates = [];
 		let doubles = {};
-		let avg_size = 0;
 
 		let vec1 = new THREE.Vector3(),
 			vec2 = new THREE.Vector3(),
@@ -545,7 +544,6 @@ export const TextureGenerator = {
 						}
 					}
 					box_uv_templates.push(template)
-					avg_size += box_uv_templates[box_uv_templates.length-1].template_size
 					
 				} else {
 					for (let fkey in element.faces) {

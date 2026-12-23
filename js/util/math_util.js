@@ -132,16 +132,16 @@ export function separateThousands(number) {
 }
 export function getAxisLetter(number) {
 	switch (number) {
-		case 0: return 'x'; break;
-		case 1: return 'y'; break;
-		case 2: return 'z'; break;
+		case 0: return 'x';
+		case 1: return 'y';
+		case 2: return 'z';
 	}
 }
 export function getAxisNumber(letter) {
 	switch (letter.toLowerCase()) {
-		case 'x': return 0; break;
-		case 'y': return 1; break;
-		case 'z': return 2; break;
+		case 'x': return 0;
+		case 'y': return 1;
+		case 'z': return 2;
 	}
 }
 let string_num_regex = /^-?\d+(\.\d+f?)?$/;

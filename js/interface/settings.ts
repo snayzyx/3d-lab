@@ -6,7 +6,6 @@ import { ipcRenderer } from "../native_apis";
 import { markerColors } from "../marker_colors";
 
 export const settings: Record<string, Setting> = {};
-export type settings_type = typeof settings;
 
 type SettingsValue = string | number | boolean;
 enum SettingsType {

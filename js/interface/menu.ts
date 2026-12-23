@@ -831,10 +831,7 @@ export class Menu implements Deletable {
 		if (path_arr instanceof Array == false) return;
 
 		function traverse(arr, layer) {
-			if (!isNaN(parseInt(path_arr[layer]))) {
-				let result = arr[parseInt(path_arr[layer])]
-
-			} else if (typeof path_arr[layer] === 'string') {
+			if (isNaN(parseInt(path_arr[layer])) && typeof path_arr[layer] === 'string') {
 				var i = arr.length-1;
 				while (i >= 0) {
 					var item = arr[i]

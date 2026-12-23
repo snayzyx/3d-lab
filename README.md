@@ -51,6 +51,8 @@ npm run build-windows   # l'exécutable, dans dist-electron
 
 Le code propre à 3D-Lab est dans `js/ai`, `electron/ai`, `css/ai.css`, `css/home.css`, `mod` et `tests`. Dans les fichiers venus de Blockbench, les lignes changées portent un commentaire `3D-Lab`.
 
+Ce qui reste à corriger ou à décider est dans [TODO.md](TODO.md).
+
 ## Licence et crédits
 
 3D-Lab est une version modifiée de Blockbench 5.2.4, par [JannisX11](https://github.com/JannisX11) et ses contributeurs. Il est distribué sous la même licence, [GPL-3.0 ou ultérieure](LICENSE.MD).

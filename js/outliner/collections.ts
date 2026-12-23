@@ -35,6 +35,16 @@ export interface CollectionOptions {
 /**
  * Collections are "selection presets" for a set of groups and elements in your project, independent from outliner hierarchy
  */
+/** Groups first, then each other type in the order it is met */
+function childrenByType(collection: Collection): Record<string, any[]> {
+	let types: Record<string, any[]> = {group: []};
+	for (let child of collection.getChildren()) {
+		types[child.type] ??= [];
+		types[child.type].push(child);
+	}
+	return types;
+}
+
 export class Collection {
 	uuid: string
 	name: string
@@ -264,14 +274,7 @@ export class Collection {
 		 */
 		let collection = this;
 		function getContentList() {
-			let types = {
-				group: []
-			}
-			for (let child of collection.getChildren()) {
-				let type = child.type;
-				if (!types[type]) types[type] = [];
-				types[type].push(child);
-			}
+			let types = childrenByType(collection);
 			let list = [];
 			for (let key in types) {
 				for (let node of types[key]) {
@@ -814,14 +817,7 @@ Interface.definePanels(function() {
 					}
 				},
 				getContentList(collection: Collection) {
-					let types = {
-						group: []
-					}
-					for (let child of collection.getChildren()) {
-						let type = child.type;
-						if (!types[type]) types[type] = [];
-						types[type].push(child);
-					}
+					let types = childrenByType(collection);
 					let list = [];
 					for (let key in types) {
 						if (!types[key].length) continue;

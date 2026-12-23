@@ -1,3 +1,4 @@
+import { toMoveVector } from "../../util/move_vector";
 import { Property } from "../../util/property";
 import { Face } from "../abstract/face";
 import { addPixelGrid } from "./pixel_grid";
@@ -901,13 +902,7 @@ export class Mesh extends OutlinerElement {
 		return this;
 	}
 	moveVector(arr, axis, update = true) {
-		if (typeof arr == 'number') {
-			var n = arr;
-			arr = [0, 0, 0];
-			arr[axis||0] = n;
-		} else if (arr instanceof THREE.Vector3) {
-			arr = arr.toArray();
-		}
+		arr = toMoveVector(arr, axis);
 		arr.forEach((val, i) => {
 			this.origin[i] += val;
 		})
@@ -1026,7 +1021,7 @@ export class Mesh extends OutlinerElement {
 			]
 			let applied_texture;
 			main_loop: for (let mesh of Mesh.selected) {
-				face_loop: for (let fkey in mesh.faces) {
+				for (let fkey in mesh.faces) {
 					let texture = mesh.faces[fkey].getTexture();
 					if (texture) {
 						if (!applied_texture) {
@@ -1034,7 +1029,6 @@ export class Mesh extends OutlinerElement {
 						} else if (applied_texture != texture) {
 							applied_texture = null;
 							break main_loop;
-							break face_loop;
 						}
 					}
 				}
@@ -1581,16 +1575,7 @@ new NodePreviewController(Mesh, {
 		let selected_faces = element.getSelectedFaces();
 
 		if (Toolbox.selected.id === 'weight_brush' && ArmatureBone.all[0] && element.getArmature()) {
-			/*let weight_color_generator;
-			if (element.getArmature()) {
-				weight_color_generator = new VertexWeightColorGenerator(element);
-			}*/
-			let colors = [];
-			for (let key in element.vertices) {
-				//let color = weight_color_generator?.getVertexColor(key) ?? [0.8, 0.8, 0.8];
-				//colors.push(color[0], color[1], color[2]);
-				colors.push(0.8, 0.8, 0.8);
-			}
+			let colors = new Array(Object.keys(element.vertices).length * 3).fill(0.8);
 			mesh.vertex_points.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
 			mesh.vertex_points.geometry.needsUpdate = true;
 

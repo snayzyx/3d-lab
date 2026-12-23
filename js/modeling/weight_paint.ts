@@ -42,7 +42,6 @@ function updateScreenSpaceVertexPositions(mesh: Mesh) {
 	const depth_check = BarItems.weight_brush_xray.value == false;
 	let vec = new THREE.Vector3();
 	raycaster.ray.origin.setFromMatrixPosition(Preview.selected.camera.matrixWorld);
-	let raycasts = 0;
 
 	screen_space_vertex_positions = {};
 	
@@ -54,7 +53,6 @@ function updateScreenSpaceVertexPositions(mesh: Mesh) {
 			const z_distance = raycaster.ray.direction.length();
 			raycaster.ray.direction.normalize();
 			let intersection = raycaster.intersectObject(mesh.mesh, false)[0];
-			raycasts++;
 			if (intersection && intersection.distance < z_distance-0.001) {
 				continue;
 			}
@@ -139,7 +137,6 @@ new Tool('weight_brush', {
 			let vec = new THREE.Vector2();
 			let limit = limit_slider.get() / 100;
 			let base_radius = 0.2;
-			let target_average_x = 0;
 			let affected_vkeys = new Set<string>();
 
 			updateScreenSpaceVertexPositions(mesh);
@@ -178,7 +175,6 @@ new Tool('weight_brush', {
 				} else {
 					armature_bone.setVertexWeight(mesh, vkey, value);
 				}
-				target_average_x += mesh.vertices[vkey][0];
 				affected_vkeys.add(vkey);
 			}
 			if (BarItems.mirror_modeling.value) {

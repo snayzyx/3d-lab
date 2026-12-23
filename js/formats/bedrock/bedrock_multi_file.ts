@@ -383,7 +383,6 @@ BARS.defineActions(function() {
 						return `${Math.sign(block_offset) == 1 ? positive : negative}${absolute >= 2 ? absolute : ''}`;
 					}
 
-					let scope = 0;
 					let collections: Record<string, Collection> = {};
 					for (let cube of Cube.all) {
 						let pos = cube.getWorldCenter();
@@ -395,7 +394,6 @@ BARS.defineActions(function() {
 						let key = block_offset.join('-');
 						let project_name = Project.geometry_name || Project.getDisplayName(false) || 'model';
 						if (!collections[key]) {
-							scope++;
 							let name = [
 								offsetName(block_offset[0], '', 'right', 'left'),
 								offsetName(block_offset[1], 'bottom', 'top', 'below'),
@@ -403,7 +401,6 @@ BARS.defineActions(function() {
 							].filter(v => v).join('_');
 							collections[key] = new Collection({
 								name,
-								//scope,
 								offset: block_offset.V3_multiply(16, 16, 16),
 								export_codec: 'bedrock',
 								model_identifier: Project.model_identifier + '.' + name,
@@ -413,8 +410,6 @@ BARS.defineActions(function() {
 							}
 						}
 						collections[key].children.push(cube.uuid);
-						//[key].children.safePush(...cube.getAllAncestors().map(node => node.uuid));
-						//cube.scope = collections[key].scope;
 					}
 
 					Canvas.updateView({elements: cubes_modified, element_aspects: {transform: true, geometry: true, uv: true}});

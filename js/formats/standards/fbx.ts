@@ -1,6 +1,6 @@
 import { Blockbench } from "../../api";
 import { Filesystem } from "../../file_system";
-import { writeTexturesBeside } from "./shared";
+import { cube_face_normals, writeTexturesBeside } from "./shared";
 import { Armature } from "../../outliner/types/armature";
 import { ArmatureBone } from "../../outliner/types/armature_bone";
 import { adjustFromAndToForInflateAndStretch } from "../../outliner/types/cube";
@@ -670,14 +670,6 @@ var codec = new Codec('fbx', {
 		})
 
 		// Cubes
-		const cube_face_normals = {
-			north: [0, 0, -1],
-			east: [1, 0, 0],
-			south: [0, 0, 1],
-			west: [-1, 0, 0],
-			up: [0, 1, 0],
-			down: [0, -1, 0],
-		}
 		Cube.all.forEach(cube => {
 			if (!cube.export) return;
 			addNodeBase(cube, 'Mesh');

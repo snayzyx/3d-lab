@@ -1,12 +1,6 @@
+import { cube_face_normals } from './shared';
+
 var _obj_export;
-const cube_face_normals = {
-	north: [0, 0, -1],
-	east: [1, 0, 0],
-	south: [0, 0, 1],
-	west: [-1, 0, 0],
-	up: [0, 1, 0],
-	down: [0, -1, 0],
-}
 
 var codec = new Codec('obj', {
 	name: 'OBJ Wavefront Model',
@@ -31,7 +25,6 @@ var codec = new Codec('obj', {
 		const vertex = new THREE.Vector3();
 		const normal = new THREE.Vector3();
 		const uv = new THREE.Vector2();
-		const face = [];
 		let face_export_mode = Settings.get('obj_face_export_mode');
 		let export_scale = Settings.get('model_export_scale');
 
@@ -328,6 +321,8 @@ var codec = new Codec('obj', {
 					}
 				}
 
+				const corner = j => indexVertex + j + ( normals || uvs ? '/' + ( uvs ? indexVertexUvs + j : '' ) + ( normals ? '/' + ( indexNormals + j ) : '' ) : '' );
+
 				// faces
 				if ( indices !== null ) {
 					for ( let i = 0, l = indices.count; i < l; i += 3 ) {
@@ -339,15 +334,7 @@ var codec = new Codec('obj', {
 								output.push(f_mat)
 							}
 
-							for ( let m = 0; m < 3; m ++ ) {
-
-								const j = indices.getX( i + m ) + 1;
-								face[ m ] = indexVertex + j + ( normals || uvs ? '/' + ( uvs ? indexVertexUvs + j : '' ) + ( normals ? '/' + ( indexNormals + j ) : '' ) : '' );
-
-							} // transform the face to export format
-
-
-							output.push('f ' + face.join( ' ' ) );
+							output.push('f ' + [0, 1, 2].map(m => corner(indices.getX( i + m ) + 1)).join( ' ' ) );
 						}
 					}
 
@@ -355,16 +342,7 @@ var codec = new Codec('obj', {
 
 					for ( let i = 0, l = vertices.count; i < l; i += 3 ) {
 
-						for ( let m = 0; m < 3; m ++ ) {
-
-							const j = i + m + 1;
-							face[ m ] = indexVertex + j + ( normals || uvs ? '/' + ( uvs ? indexVertexUvs + j : '' ) + ( normals ? '/' + ( indexNormals + j ) : '' ) : '' );
-
-						} // transform the face to export format
-
-
-						output.push('f ' + face.join( ' ' ) );
-
+						output.push('f ' + [1, 2, 3].map(m => corner(i + m)).join( ' ' ) );
 					}
 
 				}

@@ -139,31 +139,42 @@ BARS.defineActions(() => {
 				let vertical_size = end[1]-start[1];
 				
 				
-				function expand(box: MBox, axis: 0|1|2, direction: 1 | -1, max_misses?: number): boolean {
+				/** Goes through a layer across the axis, as wide as the box, until `stop` returns true */
+				function layerSome(box: MBox, axis: 0|1|2, position: number, stop: (value: boolean, surface_size: number) => boolean): boolean {
 					let axisa = (axis+1)%3;
 					let axisb = (axis+2)%3;
-					let cursor = box.slice(0, 3);
-					if (direction == 1) {
-						cursor[axis] = box[axis+3] + 1;
-					} else {
-						cursor[axis] -= 1;
-					}
-					if (cursor[axis] >= end[axis] || cursor[axis] < start[axis]) return false;
 					let surface_size = (box[axisa+3]-box[axisa]+1) * (box[axisb+3]-box[axisb]+1);
-					max_misses = max_misses ?? (surface_size * (1-miss_factor));
-					let misses = 0;
+					let cursor = [0, 0, 0];
+					cursor[axis] = position;
 					for (let a = box[axisa]; a <= box[axisa+3]; a++) {
 						cursor[axisa] = a;
 						for (let b = box[axisb]; b <= box[axisb+3]; b++) {
 							cursor[axisb] = b;
-							let value = matrix.get(cursor[0], cursor[1], cursor[2]);
-							if (value == null) return false; // Already occupied by box
-							if (!value) {
-								misses++;
-								if (misses > max_misses) return false;
+							if (stop(matrix.get(cursor[0], cursor[1], cursor[2]), surface_size)) return true;
+						}
+					}
+					return false;
+				}
+				function takeBox(box: MBox) {
+					boxes.push(box);
+					for (let x = box[0]; x <= box[3]; x++) {
+						for (let y = box[1]; y <= box[4]; y++) {
+							for (let z = box[2]; z <= box[5]; z++) {
+								matrix.delete(x, y, z);
 							}
 						}
 					}
+				}
+				function expand(box: MBox, axis: 0|1|2, direction: 1 | -1, max_misses?: number): boolean {
+					let position = direction == 1 ? box[axis+3] + 1 : box[axis] - 1;
+					if (position >= end[axis] || position < start[axis]) return false;
+					let misses = 0;
+					let blocked = layerSome(box, axis, position, (value, surface_size) => {
+						if (value == null) return true; // Already occupied by box
+						if (!value) misses++;
+						return misses > (max_misses ?? (surface_size * (1-miss_factor)));
+					});
+					if (blocked) return false;
 					if (direction == 1) {
 						box[axis+3] += 1;
 					} else {
@@ -173,26 +184,12 @@ BARS.defineActions(() => {
 				}
 				function shrink(box: MBox, axis: 0|1|2, direction: 1 | -1, min_matches?: number): boolean {
 					if (box[axis] == box[axis+3]) return false;
-					let axisa = (axis+1)%3;
-					let axisb = (axis+2)%3;
-					let cursor = box.slice(0, 3);
-					if (direction == 1) {
-						cursor[axis] = box[axis+3];
-					}
-					let surface_size = (box[axisa+3]-box[axisa]+1) * (box[axisb+3]-box[axisb]+1);
-					min_matches = min_matches ?? (surface_size * match_factor);
 					let matches = 0;
-					for (let a = box[axisa]; a <= box[axisa+3]; a++) {
-						cursor[axisa] = a;
-						for (let b = box[axisb]; b <= box[axisb+3]; b++) {
-							cursor[axisb] = b;
-							let value = matrix.get(cursor[0], cursor[1], cursor[2]);
-							if (value) {
-								matches++;
-								if (matches >= min_matches) return false;
-							}
-						}
-					}
+					let needed = layerSome(box, axis, direction == 1 ? box[axis+3] : box[axis], (value, surface_size) => {
+						if (value) matches++;
+						return value && matches >= (min_matches ?? (surface_size * match_factor));
+					});
+					if (needed) return false;
 					if (direction == 1) {
 						box[axis+3] -= 1;
 					} else {
@@ -244,14 +241,7 @@ BARS.defineActions(() => {
 								}
 							}
 						}
-						boxes.push(box);
-						for (let x = box[0]; x <= box[3]; x++) {
-							for (let y = box[1]; y <= box[4]; y++) {
-								for (let z = box[2]; z <= box[5]; z++) {
-									matrix.delete(x, y, z);
-								}
-							}
-						}
+						takeBox(box);
 					}
 				}
 
@@ -274,19 +264,10 @@ BARS.defineActions(() => {
 						if (directions[4]) directions[4] = expand(box, 1, 1);
 						if (directions[5]) directions[5] = expand(box, 1, -1);
 					}
-					boxes.push(box);
-					for (let x = box[0]; x <= box[3]; x++) {
-						for (let y = box[1]; y <= box[4]; y++) {
-							for (let z = box[2]; z <= box[5]; z++) {
-								matrix.delete(x, y, z);
-							}
-						}
-					}
+					takeBox(box);
 				}
 
-				let i = 0;
 				for (let box of boxes) {
-					i++
 					let bb = new BoundingBox({
 						from: [box[0], box[1], box[2]],
 						to: [box[3]+1, box[4]+1, box[5]+1],

@@ -718,10 +718,6 @@ export class Panel extends EventSystem {
 			if (!started) return;
 
 			let change_amount = (e2.clientY - e1.clientY) * direction;
-			let sidebar_gap = this.container.parentElement.clientHeight;
-			for (let panel of other_panels) {
-				sidebar_gap -= panel.container.clientHeight;
-			}
 
 			this.position_data.fixed_height = true;
 			this.position_data.height = Math.max(height_before + change_amount, this.min_height);

@@ -482,6 +482,16 @@ constructor ( object, preview ) {
 		}
 	}
 
+	function touchDistance( event ) {
+		var [ a, b ] = event.touches;
+		return Math.sqrt( ( a.pageX - b.pageX ) ** 2 + ( a.pageY - b.pageY ) ** 2 );
+	}
+
+	function setTouchCenter( vector, event ) {
+		var [ a, b ] = event.touches;
+		vector.set( 0.5 * ( a.pageX + b.pageX ), 0.5 * ( a.pageY + b.pageY ) );
+	}
+
 	function handleTouchStartRotate( event ) {
 		if (scope.enableRotate) {
 			rotateStart.set( event.touches[ 0 ].pageX, event.touches[ 0 ].pageY );
@@ -493,20 +503,12 @@ constructor ( object, preview ) {
 
 		if (scope.enableZoom) {
 
-			var dx = event.touches[ 0 ].pageX - event.touches[ 1 ].pageX;
-			var dy = event.touches[ 0 ].pageY - event.touches[ 1 ].pageY;
-
-			var distance = Math.sqrt( dx * dx + dy * dy );
-
-			dollyStart.set( 0, distance );
+			dollyStart.set( 0, touchDistance( event ) );
 
 		}
 		if (scope.enablePan) {
 
-			var x = 0.5 * ( event.touches[ 0 ].pageX + event.touches[ 1 ].pageX );
-			var y = 0.5 * ( event.touches[ 0 ].pageY + event.touches[ 1 ].pageY );
-
-			panStart.set( x, y );
+			setTouchCenter( panStart, event );
 		}
 	}
 
@@ -532,12 +534,7 @@ constructor ( object, preview ) {
 
 		if (scope.enableZoom) {
 
-			var dx = event.touches[ 0 ].pageX - event.touches[ 1 ].pageX;
-			var dy = event.touches[ 0 ].pageY - event.touches[ 1 ].pageY;
-
-			var distance = Math.sqrt( dx * dx + dy * dy );
-
-			dollyEnd.set( 0, distance );
+			dollyEnd.set( 0, touchDistance( event ) );
 
 			dollyDelta.set( 0, Math.pow( dollyEnd.y / dollyStart.y, scope.zoomSpeed ) );
 
@@ -548,10 +545,7 @@ constructor ( object, preview ) {
 
 		if (scope.enablePan) {
 
-			var x = 0.5 * ( event.touches[ 0 ].pageX + event.touches[ 1 ].pageX );
-			var y = 0.5 * ( event.touches[ 0 ].pageY + event.touches[ 1 ].pageY );
-
-			panEnd.set( x, y );
+			setTouchCenter( panEnd, event );
 
 			panDelta.subVectors( panEnd, panStart ).multiplyScalar( 1 );
 
@@ -563,28 +557,6 @@ constructor ( object, preview ) {
 
 
 		scope.update();
-		/*
-		var dx = event.touches[ 0 ].pageX - event.touches[ 1 ].pageX;
-		var dy = event.touches[ 0 ].pageY - event.touches[ 1 ].pageY;
-
-		var distance = Math.sqrt( dx * dx + dy * dy );
-
-		dollyEnd.set( 0, distance );
-		dollyDelta.subVectors( dollyEnd, dollyStart );
-		if ( dollyDelta.y > 0 ) {
-
-			dollyOut( getZoomScale() );
-
-		} else if ( dollyDelta.y < 0 ) {
-
-			dollyIn( getZoomScale() );
-
-		}
-
-		dollyStart.copy( dollyEnd );
-
-		scope.update();*/
-
 	}
 
 	//

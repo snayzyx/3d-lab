@@ -360,9 +360,6 @@ export function omitKeys(obj, keys, dual_level) {
 export function get (options, name, defaultValue) {
 	return (name in options ? options[name] : defaultValue)
 }
-export function getKeyByValue(object, value) {
-	return Object.keys(object).find(key => object[key] === value);
-}
 
 var Objector = {
 	equalKeys: function(obj, ref) {
@@ -660,13 +657,15 @@ export function stringifyLargeInt(int) {
 }
 
 
-export function intersectLines(p1, p2, p3, p4) {
+/** Whether two segments cross. With `margin`, segments that only touch at their ends do not count. */
+export function intersectLines(p1, p2, p3, p4, margin = 0) {
 	let s1 = [ p2[0] - p1[0],   p2[1] - p1[1] ];
 	let s2 = [ p4[0] - p3[0],   p4[1] - p3[1] ];
 
 	let s = (-s1[1] * (p1[0] - p3[0]) + s1[0] * (p1[1] - p3[1])) / (-s2[0] * s1[1] + s1[0] * s2[1]);
 	let t = ( s2[0] * (p1[1] - p3[1]) - s2[1] * (p1[0] - p3[0])) / (-s2[0] * s1[1] + s1[0] * s2[1]);
 
+	if (margin) return (s > margin && s < 1 - margin && t > margin && t < 1 - margin);
 	return (s >= 0 && s <= 1 && t >= 0 && t <= 1);
 }
 export function pointInRectangle(point, rect_start, rect_end) {
@@ -803,5 +802,4 @@ Object.assign(window, {
 	getDateDisplay,
 	wait,
 	Rectangle,
-	getKeyByValue,
 });

@@ -1,4 +1,5 @@
 import { THREE } from './../../lib/libs';
+import { mergeVertexInto } from './auto_fix';
 
 export function cleanupOverlappingMeshFaces(mesh: Mesh) {
 	for (let fkey in mesh.faces) {
@@ -78,26 +79,7 @@ BARS.defineActions(() => {
 					moveToCenter(mesh, first_vertex, selected_vertices);
 				}
 				selected_vertices.forEach(vkey => {
-					if (vkey == first_vertex) return;
-					for (let fkey in mesh.faces) {
-						let face = mesh.faces[fkey];
-						let index = face.vertices.indexOf(vkey);
-						if (index === -1) continue;
-
-						if (face.vertices.includes(first_vertex)) {
-							face.vertices.remove(vkey);
-							delete face.uv[vkey];
-							if (face.vertices.length < 2) {
-								delete mesh.faces[fkey];
-							}
-						} else {
-							let uv = face.uv[vkey];
-							face.vertices.splice(index, 1, first_vertex);
-							face.uv[first_vertex] = uv;
-							delete face.uv[vkey];
-						}
-					}
-					delete mesh.vertices[vkey];
+					if (vkey != first_vertex) mergeVertexInto(mesh, first_vertex, vkey);
 				})
 				selected_vertices.splice(1, selected_vertices.length);
 				
@@ -136,26 +118,8 @@ BARS.defineActions(() => {
 						moveToCenter(mesh, first_vertex, [first_vertex, ...group]);
 					}
 					group.forEach(vkey => {
-						for (let fkey in mesh.faces) {
-							let face = mesh.faces[fkey];
-							let index = face.vertices.indexOf(vkey);
-							if (index === -1) continue;
-
-							if (face.vertices.includes(first_vertex)) {
-								face.vertices.remove(vkey);
-								delete face.uv[vkey];
-								if (face.vertices.length < 2) {
-									delete mesh.faces[fkey];
-								}
-							} else {
-								let uv = face.uv[vkey];
-								face.vertices.splice(index, 1, first_vertex);
-								face.uv[first_vertex] = uv;
-								delete face.uv[vkey];
-							}
-						}
+						mergeVertexInto(mesh, first_vertex, vkey);
 						found++;
-						delete mesh.vertices[vkey];
 						current_selected_vertices.remove(vkey);
 					})
 					found++;

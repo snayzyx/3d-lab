@@ -1,6 +1,18 @@
 import { THREE } from "../../lib/libs";
 import { Armature } from "../../outliner/types/armature";
 
+/** Adds the material of each face that is drawn, and how many corners it takes in the index */
+function pushFaceMaterials(element, materials, face_vertex_counts) {
+	for (let key in element.faces) {
+		let face = element.faces[key];
+		if (face.vertices && face.vertices.length < 3) continue;
+		if (face.texture === null) continue;
+		let tex = face.getTexture();
+		materials.push(tex && tex.uuid ? tex.getMaterial() : Canvas.getEmptyMaterial(element.color));
+		face_vertex_counts.push(face.vertices && face.vertices.length == 3 ? 3 : 6);
+	}
+}
+
 export function buildAnimationTracks(export_scale = Settings.get('model_export_scale'), do_quaternions = true) {
 	let anims = [];
 	Animation.all.forEach(animation => {
@@ -209,22 +221,7 @@ export function buildSkinnedMeshFromGroup(root_group) {
 			indices.push(...geometry.index.array.map(v => index_offset + v));
 
 
-			for (let key in child.faces) {
-				let face = child.faces[key];
-				if (face.vertices && face.vertices.length < 3) continue;
-				if (face.texture === null) continue;
-				let tex = face.getTexture();
-				if (tex && tex.uuid) {
-					materials.push(tex.getMaterial())
-				} else {
-					materials.push(Canvas.getEmptyMaterial(child.color))
-				}
-				if (face.vertices && face.vertices.length == 3) {
-					face_vertex_counts.push(3);
-				} else {
-					face_vertex_counts.push(6);
-				}
-			}
+			pushFaceMaterials(child, materials, face_vertex_counts);
 		}
 		// Bone
 		let bone = new THREE.Bone();
@@ -364,22 +361,7 @@ export function buildSkinnedMeshMerged(armature, scale) {
 		indices.push(...geometry.index.array.map(v => index_offset + v));
 
 
-		for (let key in mesh_obj.faces) {
-			let face = mesh_obj.faces[key];
-			if (face.vertices && face.vertices.length < 3) continue;
-			if (face.texture === null) continue;
-			let tex = face.getTexture();
-			if (tex && tex.uuid) {
-				materials.push(tex.getMaterial())
-			} else {
-				materials.push(Canvas.getEmptyMaterial(mesh_obj.color))
-			}
-			if (face.vertices && face.vertices.length == 3) {
-				face_vertex_counts.push(3);
-			} else {
-				face_vertex_counts.push(6);
-			}
-		}
+		pushFaceMaterials(mesh_obj, materials, face_vertex_counts);
 
 		pushSkinWeights(mesh_obj, armature_bones, skinIndices, skinWeights);
 	}

@@ -1,6 +1,7 @@
 import { settings, Settings } from "../../interface/settings";
 import { markerColors } from "../../marker_colors";
 import { flipNameOnAxis } from "../../modeling/transform";
+import { toMoveVector } from "../../util/move_vector";
 import { fastWorldPosition } from "../../util/three_custom";
 import { lineIntersectsReactangle } from "../../util/util";
 import { OutlinerElement } from "../abstract/outliner_element";
@@ -260,13 +261,7 @@ export class BoundingBox extends OutlinerElement {
 		return this;
 	}
 	moveVector(arr, axis, update = true) {
-		if (typeof arr == 'number') {
-			let n = arr;
-			arr = [0, 0, 0];
-			arr[axis||0] = n;
-		} else if (arr instanceof THREE.Vector3) {
-			arr = arr.toArray();
-		}
+		arr = toMoveVector(arr, axis);
 		let scope = this;
 		let in_box = true;
 		arr.forEach((val, i) => {

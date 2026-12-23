@@ -34,6 +34,34 @@ export function gatherGeoOverlaps(meshes: Mesh[], vertexGatherer: (mesh: Mesh) =
 
 
 
+/**
+ * Puts `target` in the place of `vkey` in every face
+ * @param onShrink Called when a face had both and lost a corner, but still has at least an edge
+ */
+export function mergeVertexInto(mesh: Mesh, target: string, vkey: string, onShrink?: (face: MeshFace, fkey: string) => void) {
+	for (let fkey in mesh.faces) {
+		let face = mesh.faces[fkey];
+		let index = face.vertices.indexOf(vkey);
+		if (index === -1) continue;
+
+		if (face.vertices.includes(target)) {
+			face.vertices.remove(vkey);
+			delete face.uv[vkey];
+			if (face.vertices.length < 2) {
+				delete mesh.faces[fkey];
+			} else {
+				onShrink?.(face, fkey);
+			}
+		} else {
+			let uv = face.uv[vkey];
+			face.vertices.splice(index, 1, target);
+			face.uv[target] = uv;
+			delete face.uv[vkey];
+		}
+	}
+	delete mesh.vertices[vkey];
+}
+
 export function mergeVerticesOverlaps(meshes: Mesh[], overlaps: Record<string, MeshOverlaps>) {
 	let merge_counter = 0;
 	let cluster_counter = 0;
@@ -45,33 +73,16 @@ export function mergeVerticesOverlaps(meshes: Mesh[], overlaps: Record<string, M
 			cluster_counter++;
 
 			for (let vkey of other_vertices) {
-				for (let fkey in mesh.faces) {
-					let face = mesh.faces[fkey];
-					let index = face.vertices.indexOf(vkey);
-					if (index === -1) continue;
-
-					if (face.vertices.includes(first_vertex)) {
-						face.vertices.remove(vkey);
-						delete face.uv[vkey];
-						if (face.vertices.length < 2) {
+				mergeVertexInto(mesh, first_vertex, vkey, (face, fkey) => {
+					if (face.vertices.length != 2) return;
+					// Find face that overlaps the remaining edge
+					for (let fkey2 in mesh.faces) {
+						let face2 = mesh.faces[fkey2];
+						if (face2.vertices.length >= 3 && face2.vertices.includes(face.vertices[0]) && face2.vertices.includes(face.vertices[1])) {
 							delete mesh.faces[fkey];
-						} else if (face.vertices.length == 2) {
-							// Find face that overlaps the remaining edge
-							for (let fkey2 in mesh.faces) {
-								let face2 = mesh.faces[fkey2];
-								if (face2.vertices.length >= 3 && face2.vertices.includes(face.vertices[0]) && face2.vertices.includes(face.vertices[1])) {
-									delete mesh.faces[fkey];
-								}
-							}
 						}
-					} else {
-						let uv = face.uv[vkey];
-						face.vertices.splice(index, 1, first_vertex);
-						face.uv[first_vertex] = uv;
-						delete face.uv[vkey];
 					}
-				}
-				delete mesh.vertices[vkey];
+				});
 				selected_vertices.remove(vkey);
 				merge_counter++;
 			}

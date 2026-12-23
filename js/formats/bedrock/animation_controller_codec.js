@@ -1,4 +1,4 @@
-import { fs } from '../../native_apis';
+import { deleteFromAnimationFile, exportAnimationFile, findEffectFiles } from './animation_files';
 import { AnimationCodec } from './../../animations/animation_codec'
 
 
@@ -43,26 +43,8 @@ export const animation_codec = new AnimationCodec('bedrock_animation_controller'
 				new_animations.push(controller)
 				Blockbench.dispatchEvent('load_animation_controller', {animation_controller: controller, json});
 			}
-			if (Project.BedrockEntityManager) {
-				for (let short_name in new_particles) {
-					let path_result = Project.BedrockEntityManager.getParticleFile(short_name);
-					if (path_result) {
-						let effect = Animator.loadParticleEmitter(path_result, fs.readFileSync(path_result, 'utf-8'));
-						delete effect.config.preview_texture;
-						for (let entry of new_particles[short_name]) {
-							entry.file = path_result;
-						}
-					}
-				}
-				for (let short_name in new_sounds) {
-					let path_result = Project.BedrockEntityManager.getSoundFile(short_name);
-					if (path_result && fs.existsSync(path_result)) {
-						for (let entry of new_sounds[short_name]) {
-							entry.file = path_result;
-						}
-					}
-				}
-			}
+			const setFile = (entry, path) => { entry.file = path; };
+			findEffectFiles(new_particles, new_sounds, setFile, setFile);
 		}
 		return new_animations
 	},
@@ -83,66 +65,18 @@ export const animation_codec = new AnimationCodec('bedrock_animation_controller'
 		}
 	},
 	exportFile(path, save_as) {
-		let filter_path = path || '';
-
-		if (!path) {
-			path = Project.export_path
-			var exp = new RegExp(osfs.replace('\\', '\\\\')+'models'+osfs.replace('\\', '\\\\'))
-			var m_index = path.search(exp)
-			if (m_index > 3) {
-				path = path.substr(0, m_index) + osfs + 'animation_controllers' + osfs +  pathToName(Project.export_path, true)
-			}
-			path = path.replace(/(\.geo)?\.json$/, '.animation_controllers.json')
-		}
-
-		if (!save_as && path && fs.existsSync(path)) {
-			AnimationController.all.forEach(function(a) {
-				if (a.path == filter_path && !a.saved) {
-					a.save();
-				}
-			})
-		} else {
-			let animations = Animator.animations.filter((a) => {
-				return a.path == filter_path || (!a.path && !filter_path);
-			})
-			let content = this.compileFile(animations);
-			Blockbench.export({
-				resource_id: 'animation_controller',
-				type: 'JSON Animation Controller',
-				extensions: ['json'],
-				name: (Project.geometry_name||'model')+'.animation_controllers',
-				startpath: path,
-				content: autoStringify(content),
-				custom_writer: ((content, new_path, cb) => {
-					if (new_path && fs.existsSync(new_path)) {
-						AnimationController.all.forEach(function(a) {
-							if (a.path == filter_path && !a.saved) {
-								a.path = new_path;
-								a.save();
-							}
-						})
-					} else {
-						Blockbench.writeFile(new_path, {content})
-						cb(new_path);
-					}
-				})
-			}, new_path => {
-				AnimationController.all.forEach(function(a) {
-					if (a.path == filter_path) {
-						a.path = new_path;
-						a.saved = true;
-					}
-				})
-			})
-		}
+		// 3D-Lab: the animations of the project were written here instead of its controllers
+		let controllers = AnimationController.all;
+		exportAnimationFile({
+			codec: this, path, save_as,
+			all: controllers,
+			written: controllers.filter(a => (a.path || '') == (path || '')),
+			folder: 'animation_controllers',
+			resource_id: 'animation_controller',
+			type: 'JSON Animation Controller',
+		});
 	},
 	deleteAnimationFromFile(controller) {
-		let content = fs.readFileSync(controller.path, 'utf-8');
-		let json = autoParseJSON(content, false);
-		if (json && json.animation_controllers && json.animation_controllers[controller.name]) {
-			delete json.animation_controllers[controller.name];
-			Blockbench.writeFile(controller.path, {content: compileJSON(json)});
-			Undo.history.last().before.animation_controllers[controller.uuid].saved = false
-		}
+		deleteFromAnimationFile(controller, 'animation_controllers');
 	}
 })

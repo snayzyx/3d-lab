@@ -176,10 +176,8 @@ function calculateWeights(mesh: Mesh, armature: Armature) {
 
 				// Share between bones
 				let vertex_position = global_vertices[vkey];
-				let weight_sum = 0;
 				let weighted_vertices = closest_vertices.map(vkey2 => {
 					let distance = global_vertices[vkey2].distanceTo(vertex_position)
-					weight_sum += 1 / distance;
 					return { distance, bone: vertex_main_bone[vkey2], vkey: vkey2, weight: 1 / distance };
 				})
 				for (let weighted of weighted_vertices) {

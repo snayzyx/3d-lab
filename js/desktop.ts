@@ -189,9 +189,17 @@ export async function updateRecentProjectThumbnail() {
 
 	let thumbnail;
 	const resolution = [270, 150];
+	function save(url: string, resolve: () => void) {
+		let hash = project.path.hashCode().toString().replace(/^-/, '0');
+		thumbnail = url;
+		Blockbench.writeFile(PathModule.join(app.getPath('userData'), 'thumbnails', `${hash}.png`), {
+			savetype: 'image',
+			content: url
+		}, resolve)
+	}
 
 	if (Format.image_editor && Texture.all.length) {		
-		await new Promise((resolve, reject) => {
+		await new Promise<void>(resolve => {
 			let tex = Texture.getDefault();
 			let frame = new CanvasFrame(resolution[0], resolution[1]);
 			frame.ctx.imageSmoothingEnabled = false;
@@ -206,15 +214,7 @@ export async function updateRecentProjectThumbnail() {
 			}
 			frame.ctx.drawImage(tex.img, (resolution[0] - width)/2, (resolution[1] - height)/2, width, height)
 
-			let url = frame.canvas.toDataURL();
-
-			let hash = project.path.hashCode().toString().replace(/^-/, '0');
-			let path = PathModule.join(app.getPath('userData'), 'thumbnails', `${hash}.png`)
-			thumbnail = url;
-			Blockbench.writeFile(path, {
-				savetype: 'image',
-				content: url
-			}, resolve)
+			save(frame.canvas.toDataURL(), resolve);
 		})
 	} else {
 		if (Outliner.elements.length == 0) return;
@@ -234,15 +234,9 @@ export async function updateRecentProjectThumbnail() {
 		let camera_dist = MediaPreview.camera.position.length();
 		MediaPreview.camera.position.multiplyScalar(size / camera_dist * 1.2);
 		
-		await new Promise((resolve, reject) => {
+		await new Promise<void>(resolve => {
 			MediaPreview.screenshot({crop: false}, url => {
-				let hash = project.path.hashCode().toString().replace(/^-/, '0');
-				let path = PathModule.join(app.getPath('userData'), 'thumbnails', `${hash}.png`)
-				thumbnail = url;
-				Blockbench.writeFile(path, {
-					savetype: 'image',
-					content: url
-				}, resolve)
+				save(url, resolve);
 				let store_path = project.path;
 				project.path = '';
 				project.path = store_path;

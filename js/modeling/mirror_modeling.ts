@@ -719,8 +719,7 @@ MirrorModeling.registerElementType(ArmatureBone, {
 		return false;
 	},
 	createLocalSymmetry(element: ArmatureBone, cached_data) {
-		let edit_side = MirrorModeling.getEditSide();
-		let options = BarItems.mirror_modeling.tool_config.options;
+		// A bone has no shape of its own to mirror
 	},
 	updateCounterpart(original: ArmatureBone, counterpart: ArmatureBone, context: any) {
 		// Update vertex weights on off-centered bones

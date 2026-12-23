@@ -199,7 +199,7 @@ new TransformerModule('edit', {
 			var snap_factor = canvasGridSize(event.shiftKey || Pressing.overrides.shift, event.ctrlOrCmd || Pressing.overrides.ctrl)
 			return Math.round( point[axis] / snap_factor ) * snap_factor;
 			
-		} else if (tool_id === 'resize_tool') {
+		} else if (tool_id === 'resize_tool' || tool_id === 'stretch_tool') {
 			if (second_axis) {
 				if (axis == 'y') {axis = 'z';} else
 				if (second_axis == 'y') {axis = 'y';} else
@@ -210,18 +210,7 @@ new TransformerModule('edit', {
 			if (axis == 'e') move_value = point.length() * Math.sign(point.y||point.x);
 			move_value = Math.round( move_value / snap_factor ) * snap_factor;
 
-			return move_value
-
-		} else if (tool_id === 'stretch_tool') {
-			if (second_axis) {
-				if (axis == 'y') {axis = 'z';} else
-				if (second_axis == 'y') {axis = 'y';} else
-				if (second_axis == 'z') {axis = 'x';}
-			}
-			var snap_factor = canvasGridSize(event.shiftKey || Pressing.overrides.shift, event.ctrlOrCmd || Pressing.overrides.ctrl)
-			let move_value = point[axis];
-			if (axis == 'e') move_value = point.length() * Math.sign(point.y||point.x);
-			move_value = Math.round( move_value / snap_factor ) * snap_factor;
+			if (tool_id === 'resize_tool') return move_value;
 			move_value *= context.direction * 1/8;
 
 			return move_value;
