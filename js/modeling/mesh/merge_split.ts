@@ -37,6 +37,33 @@ function transferMeshWeights(old_mesh: Mesh, new_mesh: Mesh, vkeys: string[], up
 	}
 }
 
+/** Puts a vertex in the middle of several, and their places on the texture together */
+function moveToCenter(mesh: Mesh, first_vertex: string, vkeys: string[]) {
+	let center: ArrayVector3 = [0, 0, 0];
+	vkeys.forEach(vkey => {
+		center.V3_add(mesh.vertices[vkey]);
+	})
+	center.V3_divide(vkeys.length);
+	mesh.vertices[first_vertex].V3_set(center);
+
+	for (let fkey in mesh.faces) {
+		let face = mesh.faces[fkey];
+		let matches = vkeys.filter(vkey => face.vertices.includes(vkey));
+		if (matches.length < 2) continue;
+		let center = [0, 0];
+		matches.forEach(vkey => {
+			center[0] += face.uv[vkey][0];
+			center[1] += face.uv[vkey][1];
+		})
+		center[0] /= matches.length;
+		center[1] /= matches.length;
+		matches.forEach(vkey => {
+			face.uv[vkey][0] = center[0];
+			face.uv[vkey][1] = center[1];
+		})
+	}
+}
+
 BARS.defineActions(() => {
 	function mergeVertices(by_distance: boolean, in_center: boolean) {
 		let found = 0, result = 0;
@@ -48,29 +75,7 @@ BARS.defineActions(() => {
 			if (!by_distance) {
 				let first_vertex = selected_vertices[0];
 				if (in_center) {
-					let center: ArrayVector3 = [0, 0, 0];
-					selected_vertices.forEach(vkey => {
-						center.V3_add(mesh.vertices[vkey]);
-					})
-					center.V3_divide(selected_vertices.length);
-					mesh.vertices[first_vertex].V3_set(center);
-
-					for (let fkey in mesh.faces) {
-						let face = mesh.faces[fkey];
-						let matches = selected_vertices.filter(vkey => face.vertices.includes(vkey));
-						if (matches.length < 2) continue;
-						let center = [0, 0];
-						matches.forEach(vkey => {
-							center[0] += face.uv[vkey][0];
-							center[1] += face.uv[vkey][1];
-						})
-						center[0] /= matches.length;
-						center[1] /= matches.length;
-						matches.forEach(vkey => {
-							face.uv[vkey][0] = center[0];
-							face.uv[vkey][1] = center[1];
-						})
-					}
+					moveToCenter(mesh, first_vertex, selected_vertices);
 				}
 				selected_vertices.forEach(vkey => {
 					if (vkey == first_vertex) return;
@@ -128,30 +133,7 @@ BARS.defineActions(() => {
 				for (let first_vertex in groups) {
 					let group = groups[first_vertex];
 					if (in_center) {
-						let group_all = [first_vertex, ...group];
-						let center: ArrayVector3 = [0, 0, 0];
-						group_all.forEach(vkey => {
-							center.V3_add(mesh.vertices[vkey]);
-						})
-						center.V3_divide(group_all.length);
-						mesh.vertices[first_vertex].V3_set(center);
-
-						for (let fkey in mesh.faces) {
-							let face = mesh.faces[fkey];
-							let matches = group_all.filter(vkey => face.vertices.includes(vkey));
-							if (matches.length < 2) continue;
-							let center = [0, 0];
-							matches.forEach(vkey => {
-								center[0] += face.uv[vkey][0];
-								center[1] += face.uv[vkey][1];
-							})
-							center[0] /= matches.length;
-							center[1] /= matches.length;
-							matches.forEach(vkey => {
-								face.uv[vkey][0] = center[0];
-								face.uv[vkey][1] = center[1];
-							})
-						}
+						moveToCenter(mesh, first_vertex, [first_vertex, ...group]);
 					}
 					group.forEach(vkey => {
 						for (let fkey in mesh.faces) {

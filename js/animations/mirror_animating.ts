@@ -2,7 +2,6 @@ import { Blockbench } from "../api";
 import { FormElementOptions } from "../interface/form";
 import { flipNameOnAxis } from "../modeling/transform";
 import { Animation } from "./animation";
-import { Keyframe } from "./keyframe";
 import { BoneAnimator } from "./timeline_animators";
 
 type TKeyframe = BBKeyframe;

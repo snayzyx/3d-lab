@@ -1,3 +1,18 @@
+function createHandles(spline, vKeys) {
+	for (let i = 0; i < vKeys.length; i += 3) {
+		spline.addHandles(new SplineHandle(spline, { 
+			control1: vKeys[i],
+			joint: vKeys[i + 1],
+			control2: vKeys[i + 2]
+		}));
+	}
+}
+function createCurves(spline, hKeys) {
+	for (let i = 0; i < (hKeys.length - 1); i++) {
+		spline.addCurves(new SplineCurve(spline, { start_handle: hKeys[i], end_handle: hKeys[i + 1] }));
+	}
+}
+
 SharedActions.add('delete', {
 	condition: () => Modes.edit && Prop.active_panel == 'preview' && SplineMesh.selected[0] && Project.spline_selection[SplineMesh.selected[0].uuid],
 	run() {
@@ -137,15 +152,8 @@ BARS.defineActions(function() {
 						[length_fac *  3, 0, 0], [0, 0, 0], [length_fac * -3, 0, 0],
 						[length_fac * -5, 0, 0], [length_fac * -8, 0, 0], [length_fac * -11, 0, 0]
 					);
-					let vertex_keys = Object.keys(spline.vertices);
-
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[0], joint: vertex_keys[1], control2: vertex_keys[2] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[3], joint: vertex_keys[4], control2: vertex_keys[5] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[6], joint: vertex_keys[7], control2: vertex_keys[8] }))
-					let handle_keys = Object.keys(spline.handles);
-
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[0], end_handle: handle_keys[1] }));
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[1], end_handle: handle_keys[2] }));
+					createHandles(spline, Object.keys(spline.vertices));
+					createCurves(spline, Object.keys(spline.handles));
 				}
 				if (result.shape == "square") {
 					let width_fac = (result.width / 8);
@@ -171,17 +179,8 @@ BARS.defineActions(function() {
 						[width_fac * 4, 0, length_fac * -4], 
 						[width_fac * 4, 0, length_fac * -1]
 					);
-					let vertex_keys = Object.keys(spline.vertices);
-
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[0], joint: vertex_keys[1], control2: vertex_keys[2] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[3], joint: vertex_keys[4], control2: vertex_keys[5] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[6], joint: vertex_keys[7], control2: vertex_keys[8] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[9], joint: vertex_keys[10], control2: vertex_keys[11] }))
-					let handle_keys = Object.keys(spline.handles);
-
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[0], end_handle: handle_keys[1] }));
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[1], end_handle: handle_keys[2] }));
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[2], end_handle: handle_keys[3] }));
+					createHandles(spline, Object.keys(spline.vertices));
+					createCurves(spline, Object.keys(spline.handles));
 
 					spline.cyclic = true; // close circle
 
@@ -210,17 +209,8 @@ BARS.defineActions(function() {
 						[0, 0, -diameter_fac * 8], 
 						[(ctrl_off * diameter_fac * 8), 0, -diameter_fac * 8]
 					);
-					let vertex_keys = Object.keys(spline.vertices);
-
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[0], joint: vertex_keys[1], control2: vertex_keys[2] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[3], joint: vertex_keys[4], control2: vertex_keys[5] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[6], joint: vertex_keys[7], control2: vertex_keys[8] }))
-					spline.addHandles(new SplineHandle(spline, { control1: vertex_keys[9], joint: vertex_keys[10], control2: vertex_keys[11] }))
-					let handle_keys = Object.keys(spline.handles);
-
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[0], end_handle: handle_keys[1] }));
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[1], end_handle: handle_keys[2] }));
-					spline.addCurves(new SplineCurve(spline, { start_handle: handle_keys[2], end_handle: handle_keys[3] }));
+					createHandles(spline, Object.keys(spline.vertices));
+					createCurves(spline, Object.keys(spline.handles));
 
 					spline.cyclic = true; // close circle
 				}
@@ -345,7 +335,7 @@ BARS.defineActions(function() {
 				Undo.initEdit({elements: SplineMesh.selected, selection: true}, amended);
 
 				function extrudeAlongSpline(spline, cKey, hKey, isEnd = false) {
-					let { vec1, vec2, vec3, vec4, vec5 } = Reusable;
+					let { vec1, vec2, vec3, vec4 } = Reusable;
 					let bézier = spline.getBézierForCurve(isEnd ? 1 : 0, cKey);
 					let tangent = bézier.tangent.multiplyScalar(extend);
 
@@ -560,22 +550,6 @@ BARS.defineActions(function() {
 				obj[control1] = spline.vertices[control1];
 				obj[joint] = spline.vertices[joint];
 				obj[control2] = spline.vertices[control2];
-			}
-
-			function createHandles(spline, vKeys) {
-				for (let i = 0; i < vKeys.length; i += 3) {
-					spline.addHandles(new SplineHandle(spline, { 
-						control1: vKeys[i],
-						joint: vKeys[i + 1],
-						control2: vKeys[i + 2]
-					}));
-				}
-			}
-
-			function createCurves(spline, hKeys) {
-				for (let i = 0; i < (hKeys.length - 1); i++) {
-					spline.addCurves(new SplineCurve(spline, { start_handle: hKeys[i], end_handle: hKeys[i + 1] }));
-				}
 			}
 
 			function createHalf(split) {

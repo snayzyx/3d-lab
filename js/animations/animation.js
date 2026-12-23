@@ -1,8 +1,8 @@
 import { Blockbench } from "../api";
 import { Filesystem } from "../file_system";
 import { openMolangEditor } from "./molang_editor";
-import { clipboard, currentwindow, dialog, fs, ipcRenderer } from "../native_apis";
-import { invertMolang } from "../util/molang";
+import { clipboard, fs, ipcRenderer } from "../native_apis";
+import "../util/molang"; // 3D-Lab: only for the order in which files are loaded
 import { ScopeColors } from "../multi_file_editing";
 import { dragHelper } from "../util/drag_helper";
 
@@ -1705,7 +1705,6 @@ Interface.definePanels(function() {
 			if (loc < 16) return -1;
 			return 1;
 		}
-		return 0;
 	}
 
 	new Panel('animations', {

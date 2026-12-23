@@ -1,4 +1,4 @@
-import {app, BrowserWindow, Menu, ipcMain, shell} from 'electron'
+import {app, BrowserWindow, ipcMain, shell} from 'electron'
 import path from 'path'
 import url from 'url'
 import { createRequire } from 'node:module'
@@ -55,9 +55,6 @@ const LaunchSettings = {
 
 if (LaunchSettings.get('hardware_acceleration') == false) {
 	app.disableHardwareAcceleration();
-	if (process.platform != 'win32') {
-		app.commandLine.appendSwitch('enable-unsafe-swiftshader');
-	}
 }
 
 function createWindow(second_instance, options = {}) {
@@ -80,8 +77,7 @@ function createWindow(second_instance, options = {}) {
 			webgl: true,
 			webSecurity: true,
 			nodeIntegration: true,
-			contextIsolation: false,
-			enableRemoteModule: true
+			contextIsolation: false
 		}
 	};
 	if (options.position) {
@@ -94,76 +90,7 @@ function createWindow(second_instance, options = {}) {
 
 	remote.enable(win.webContents)
 
-	if (process.platform === 'darwin') {
-
-		let template = [
-			{
-				"label": "3D-Lab",
-				"submenu": [
-					{
-						"role": "hide"
-					},
-					{
-						"role": "hideothers"
-					},
-					{
-						"role": "unhide"
-					},
-					{
-						"type": "separator"
-					},
-					{
-                        "role": "quit"
-					}
-				]
-			},
-			{
-				"label": "Edit",
-				"submenu": [
-					{
-						"role": "cut"
-					},
-					{
-						"role": "copy"
-					},
-					{
-						"role": "paste"
-					},
-					{
-						"role": "selectall"
-					}
-				]
-			},
-			{
-				"label": "Window",
-				"role": "window",
-				"submenu": [
-					{
-						"label": "Toggle Full Screen",
-						"accelerator": "Ctrl+Command+F"
-					},
-					{
-						"role": "minimize"
-					},
-					{
-						"role": "close"
-					},
-					{
-						"type": "separator"
-					},
-					{
-						"role": "front"
-					}
-				]
-			}
-		]
-
-
-		var osxMenu = Menu.buildFromTemplate(template);
-		Menu.setApplicationMenu(osxMenu)
-	} else {
-		win.setMenu(null);
-	}
+	win.setMenu(null);
 	
 	if (options.maximize !== false) win.maximize()
 
@@ -198,13 +125,6 @@ app.on('second-instance', function (event, argv, cwd) {
 		win.focus();
 	} else {
 		createWindow(true);
-	}
-})
-app.on('open-file', function (event, path) {
-	process.argv[process.argv.length-1 || 1] = path;
-	let win = all_wins.find(win => !win.isDestroyed());
-	if (win) {
-		win.webContents.send('open-model', path);
 	}
 })
 

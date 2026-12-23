@@ -18,7 +18,6 @@ import { FormElementOptions } from "../interface/form";
 import { fs } from "../native_apis";
 import { Filesystem } from "../file_system";
 import { loadModelFile } from "../io/io";
-import { OutlinerElement } from "./abstract/outliner_element";
 import { OutlinerNode } from "./abstract/outliner_node";
 import { ScopeColors } from "../multi_file_editing";
 

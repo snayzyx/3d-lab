@@ -87,7 +87,7 @@ new TransformerModule('animation', {
 	},
 	onMove(context) {
 		if (!transform_keyframes[0]) return;
-		let {point, axis, axis_number, value} = context;
+		let {axis, axis_number, value} = context;
 		let tool_id = Toolbox.selected.id;
 
 		var difference = value - (this.previous_value||0)

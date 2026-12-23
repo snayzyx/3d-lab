@@ -1,4 +1,3 @@
-import { PreviewModel } from "../preview/preview_scenes";
 
 /**
  * @internal

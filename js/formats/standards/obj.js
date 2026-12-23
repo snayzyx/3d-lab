@@ -29,7 +29,6 @@ var codec = new Codec('obj', {
 		let indexVertexUvs = 0;
 		let indexNormals = 0;
 		const vertex = new THREE.Vector3();
-		const color = new THREE.Color();
 		const normal = new THREE.Vector3();
 		const uv = new THREE.Vector2();
 		const face = [];

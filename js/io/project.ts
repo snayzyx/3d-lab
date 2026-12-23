@@ -497,9 +497,7 @@ export class ModelProject {
 
 		async function saveWarning() {
 			return await new Promise((resolve) => {
-				if (Blockbench.platform == 'win32') {
-					shell.beep();
-				}
+				shell.beep();
 				Blockbench.showMessageBox({
 					title: Project.getDisplayName(),
 					message: tl('message.close_warning.message'),
@@ -859,9 +857,7 @@ export function showUnsavedWorkDialog(projects = ModelProject.all) {
 			}
 		})
 		dialog.show();
-		if (Blockbench.platform == 'win32') {
-			shell.beep();
-		}
+		shell.beep();
 	})
 }
 
@@ -1082,11 +1078,6 @@ onVueSetup(() => {
 
 				addEventListeners(document, 'mousemove touchmove', move, {passive: false});
 				addEventListeners(document, 'mouseup touchend', off, {passive: false});
-			},
-			selectProject(project, event) {
-				if (!event.target.classList.contains('project_tab_close_button')) {
-					project.select();
-				}
 			},
 			mouseUp(tab, e1) {
 				if (e1.button === 1 && tab.middle_mouse_pressing) {

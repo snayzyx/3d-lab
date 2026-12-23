@@ -1276,17 +1276,10 @@ BARS.defineActions(function() {
 	new Action('pick_screen_color', {
 		icon: 'colorize',
 		category: 'color',
-		condition: () => (typeof EyeDropper == 'function' && Blockbench.platform != 'linux'),
+		condition: () => typeof EyeDropper == 'function',
 		click: async function () {
-			if (Blockbench.platform == 'win32') {
-				// workaround for https://github.com/electron/electron/issues/27980
-				ipcRenderer.send('request-color-picker', {sync: false});
-
-			} else if (typeof EyeDropper == 'function') {
-				let dropper = new EyeDropper();
-				let {sRGBHex} = await dropper.open();
-				ColorPanel.set(sRGBHex);
-			}
+			// workaround for https://github.com/electron/electron/issues/27980
+			ipcRenderer.send('request-color-picker', {sync: false});
 		}
 	})
 })

@@ -238,11 +238,6 @@ export function setupInterface() {
 	}
 
 
-	// iOS long-press contextmenu fix
-	let isIOS =  ['iPad Simulator', 'iPhone Simulator', 'iPod Simulator', 'iPad', 'iPhone', 'iPod'].includes(navigator.platform) ||
-		(navigator.userAgent.includes("Mac") && "ontouchend" in document);
-
-
 	// Click binds
 	Interface.preview.addEventListener('click', e => setActivePanel(Format.image_editor ? 'uv' : 'preview'));
 	

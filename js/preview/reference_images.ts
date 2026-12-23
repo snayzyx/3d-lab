@@ -760,7 +760,6 @@ export class ReferenceImage {
 
 				let original_position = this.position.slice();
 				let original_b_position = this.plane_position.slice();
-				let original_b_rotation = this.plane_rotation.slice();
 				let zoom = this.getZoomLevel();
 				let z_movement = target_classes.contains('reference_image_z_handle');
 

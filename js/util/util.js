@@ -758,23 +758,6 @@ export function getDateDisplay(input_date, print_time = true) {
 	}
 }
 
-if (!window.structuredClone) {
-	window.structuredClone = function structuredClone(data) {
-		return JSON.parse(JSON.stringify(data));
-	}
-}
-
-export const NativeGlobals = {
-	Animation
-}
-
-if (!window.structuredClone) {
-	window.structuredClone = (input) => {
-		if (!input) return;
-		return JSON.parse(JSON.stringify(input));
-	}
-}
-
 Object.assign(window, {
 	Condition,
 	Objector,

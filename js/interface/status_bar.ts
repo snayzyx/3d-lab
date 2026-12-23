@@ -1,6 +1,5 @@
 import { Blockbench } from "../api";
 import { openTouchKeyboardModifierMenu } from "./interface";
-import { isMac } from "./keyboard";
 
 onVueSetup(function() {
 	Interface.status_bar.vue = new Vue({
@@ -117,7 +116,7 @@ onVueSetup(function() {
 
 				<template v-if="show_modifier_keys && !isMobile">
 					<div class="status_bar_modifier_key" v-if="modifier_keys.ctrl.length" @click="clickModifiers()">
-						<kbd>${tl(Blockbench.platform == 'darwin' ? 'keys.meta' : 'keys.ctrl')}</kbd>
+						<kbd>${tl('keys.ctrl')}</kbd>
 						<span>{{ tl(modifier_keys.ctrl.last()) }}</span>
 					</div>
 					<div class="status_bar_modifier_key" v-if="modifier_keys.shift.length" @click="clickModifiers()">
@@ -125,7 +124,7 @@ onVueSetup(function() {
 						<span>{{ tl(modifier_keys.shift.last()) }}</span>
 					</div>
 					<div class="status_bar_modifier_key" v-if="modifier_keys.alt.length" @click="clickModifiers()">
-						<kbd>${tl(isMac ? 'keys.option' : 'keys.alt')}</kbd>
+						<kbd>${tl('keys.alt')}</kbd>
 						<span>{{ tl(modifier_keys.alt.last()) }}</span>
 					</div>
 				</template>

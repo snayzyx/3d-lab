@@ -276,11 +276,7 @@ export function getPCUsername() {
  * @internal
  */
 export function openFileInEditor(file_path: string, editor: string) {
-	if (SystemInfo.platform == 'darwin') {
-		child_process.exec(`open '${file_path}' -a '${editor}'`)
-	} else {
-		child_process.spawn(editor, [file_path])
-	}
+	child_process.spawn(editor, [file_path])
 }
 
 /**

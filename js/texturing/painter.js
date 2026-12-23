@@ -1394,7 +1394,6 @@ export const Painter = {
 			}
 			let layer = texture.getActiveLayer();
 			if (layer) {
-				let initial_offset = offset.slice();
 				layer.expandTo([0, 0], [texture.width, texture.height]);
 			}
 
@@ -2647,7 +2646,7 @@ SharedActions.add('copy', {
 		let texture = UVEditor.texture;
 		let selection = texture.selection;
 
-		let {canvas, ctx, offset} = texture.getActiveCanvas();
+		let {canvas, offset} = texture.getActiveCanvas();
 		
 		if (selection.override != null) {
 			Clipbench.image = {
@@ -2737,7 +2736,7 @@ SharedActions.add('duplicate', {
 		let texture = UVEditor.texture;
 		let selection = texture.selection;
 
-		let {canvas, ctx, offset} = texture.getActiveCanvas();
+		let {canvas, offset} = texture.getActiveCanvas();
 		let layer = texture.selected_layer;
 		
 		if (selection.is_custom) {

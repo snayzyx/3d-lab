@@ -648,19 +648,6 @@ export const animation_codec = new AnimationCodec('bedrock', {
 				animation.path = real_path;
 			});
 
-		} else {
-			// Web Download
-			Blockbench.export({
-				resource_id: 'animation',
-				type: 'JSON Animation',
-				extensions: ['json'],
-				name: (Project.geometry_name||'model')+'.animation',
-				startpath: animation.path,
-				content: compileJSON(content),
-			}, (real_path) => {
-				animation.path == real_path;
-				animation.saved = true;
-			})
 		}
 	},
 	exportFile(path, save_as) {

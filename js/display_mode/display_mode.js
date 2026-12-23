@@ -1533,7 +1533,7 @@ new TransformerModule('display', {
 		Undo.initEdit({display_slots: [DisplayMode.display_slot]})
 	},
 	onMove(context) {
-		let {point, axis, axis_number, value} = context;
+		let {axis, axis_number, value} = context;
 		var channel = Toolbox.selected.animation_channel
 		if (channel === 'position') channel = 'translation';
 

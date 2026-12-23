@@ -190,7 +190,6 @@ export class Toolbar {
 	 * @param {boolean} force If true, customization data will be ignored. Used when resetting toolbar
 	 */
 	build(data, force: boolean = false) {
-		var scope = this;
 		//Items
 		this.children.length = 0;
 		var items = data.children

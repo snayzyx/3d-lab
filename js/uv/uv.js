@@ -1021,7 +1021,7 @@ export const UVEditor = {
 			(uv_viewport.scrollLeft - vue.width/2) / vue.inner_width,
 			(uv_viewport.scrollTop - vue.height/2) / vue.inner_height
 		];
-		let {zoom, uv_resolution} = vue;
+		let {uv_resolution} = vue;
 		let view_box = [
 			offset[0] * uv_resolution[0],
 			offset[1] * uv_resolution[1],

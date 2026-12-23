@@ -1040,19 +1040,6 @@ export class AnimationController extends AnimationItem {
 				this.path = real_path;
 			});
 
-		} else {
-			// Web Download
-			Blockbench.export({
-				resource_id: 'animation',
-				type: 'JSON Animation',
-				extensions: ['json'],
-				name: (Project.geometry_name||'model')+'.animation',
-				startpath: this.path,
-				content: compileJSON(content),
-			}, (real_path) => {
-				this.path == real_path;
-				this.saved = true;
-			})
 		}
 		return this;
 	}
@@ -1877,7 +1864,7 @@ Interface.definePanels(() => {
 						max_layer_bottom: 0
 					};
 					if (!this.controller) return connections;
-					let {states, selected_state} = this.controller;
+					let {states} = this.controller;
 
 					// Count incoming plugs
 					let incoming_plugs = {};

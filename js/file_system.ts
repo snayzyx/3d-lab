@@ -605,15 +605,9 @@ export namespace Filesystem {
 	}
 	document.body.ondragenter = function(event) {
 		event.preventDefault()
-		forDragHandlers(event, function(handler, el) {
-			//$(el).css('background-color', 'red')
-		})
 	}
 	document.body.ondragleave = function(event) {
 		event.preventDefault()
-		forDragHandlers(event, function(handler, el) {
-			//$(el).css('background-color', '')
-		})
 	}
 
 	function forDragHandlers(event: DragEvent, cb: (handler: Filesystem.DragHandler, el: HTMLElement) => void) {

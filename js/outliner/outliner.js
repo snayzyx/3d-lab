@@ -1215,7 +1215,6 @@ BARS.defineActions(function() {
 		condition: {modes: ['edit', 'paint']},
 		click() {
 			if (PointerTarget.hasMinPriority(2)) return;
-			let enabled = !Project.only_hidden_elements;
 
 			if (Project.only_hidden_elements) {
 				let affected = Project.elements.filter(el => typeof el.visibility == 'boolean' && Project.only_hidden_elements.includes(el.uuid));
@@ -1312,13 +1311,6 @@ Interface.definePanels(function() {
 				if (node.selected == true) classes.push('selected');
 				Blockbench.dispatchEvent('get_outliner_node_classes', {node, classes});
 				return classes;
-			},
-			nodeClass: function (node) {
-				if (node.isOpen) {
-					return node.openedIcon || node.icon;
-				} else {
-					return node.closedIcon || node.icon;
-				}
 			},
 			getButtonIcon: function (btn, node) {
 				let value = node.isIconEnabled(btn);

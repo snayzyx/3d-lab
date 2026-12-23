@@ -723,7 +723,6 @@ export class Panel extends EventSystem {
 				sidebar_gap -= panel.container.clientHeight;
 			}
 
-			let height1 = this.position_data.height;
 			this.position_data.fixed_height = true;
 			this.position_data.height = Math.max(height_before + change_amount, this.min_height);
 			this.update();

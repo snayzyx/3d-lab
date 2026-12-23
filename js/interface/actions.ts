@@ -1,5 +1,5 @@
 import MolangParser from "molangjs";
-import { isMac, Keybinds } from "./keyboard";
+import { Keybinds } from "./keyboard";
 import tinycolor from "tinycolor2";
 import { RaycastResult } from "../preview/preview";
 import { MenuItem } from "./menu";
@@ -331,7 +331,6 @@ export class KeybindItem {
 		if (data.keybind) {
 			this.default_keybind = data.keybind
 		}
-		let a = this.default_keybind?.variations
 		if (Keybinds.stored[this.id]) {
 			this.keybind = new Keybind(null, this.default_keybind?.variations).set(Keybinds.stored[this.id], this.default_keybind);
 		} else {
@@ -539,7 +538,7 @@ export class Action extends BarItem {
 	updateKeybindingLabel(): this {
 		let keybind_text = this.keybind?.toString() || '';
 		if (!keybind_text && this.id == 'color_picker') {
-			keybind_text = tl(isMac ? 'keys.option' : 'keys.alt');
+			keybind_text = tl('keys.alt');
 		}
 		this.menu_node.querySelector('.keybinding_label').textContent = keybind_text;
 		this.nodes.forEach(node => {

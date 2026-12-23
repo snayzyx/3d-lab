@@ -325,12 +325,8 @@ export const Blockbench = {
 })();
 
 Blockbench.platform = SystemInfo.platform;
-switch (Blockbench.platform) {
-	case 'win32': 	Blockbench.operating_system = 'Windows'; break;
-	case 'darwin': 	Blockbench.operating_system = 'macOS'; break;
-	default:		Blockbench.operating_system = 'Linux'; break;
-}
-if (Blockbench.platform.includes('win32') === true) window.osfs = '\\';
+Blockbench.operating_system = 'Windows';
+window.osfs = '\\';
 
 declare global {
 	interface Window {

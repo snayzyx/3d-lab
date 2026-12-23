@@ -4,14 +4,13 @@ import maya from '../../keymaps/maya.bbkeymap';
 import { dragHelper } from '../util/drag_helper';
 import { preventContextMenu } from './menu';
 import { PointerTarget } from './pointer_target';
-import { BARS } from './toolbars';
+import './toolbars'; // 3D-Lab: only for the order in which files are loaded
 
 const KeymapPresets = {
 	blender,
 	cinema4d,
 	maya,
 }
-export const isMac = window.SystemInfo?.platform == 'darwin' || navigator.userAgent.includes('Mac OS');
 
 export const Keybinds = {
 	actions: [],
@@ -49,15 +48,6 @@ export class Keybind {
 		this.label = '';
 		this.conflict = false;
 		if (keys) {
-			if (isMac) {
-				if (keys.ctrl && !keys.meta) {
-					keys.meta = true;
-					keys.ctrl = undefined;
-				}
-				if (keys.key == 46) {
-					keys.key = 8;
-				}
-			}
 			if (typeof keys.key == 'string') {
 				keys.key = keys.key.toUpperCase().charCodeAt(0)
 			}
@@ -163,8 +153,8 @@ export class Keybind {
 		if (this.ctrl === null) 	modifiers.push(`[${tl('keys.ctrl')}]`)
 		if (this.shift) modifiers.push(tl('keys.shift'))	
 		if (this.shift === null) modifiers.push(`[${tl('keys.shift')}]`)
-		if (this.alt) 	modifiers.push(tl(isMac ? 'keys.option' : 'keys.alt'))	
-		if (this.alt === null) 	modifiers.push(`[${tl(isMac ? 'keys.option' : 'keys.alt')}]`)
+		if (this.alt) 	modifiers.push(tl('keys.alt'))	
+		if (this.alt === null) 	modifiers.push(`[${tl('keys.alt')}]`)
 		if (this.meta) 	modifiers.push(tl('keys.meta'))	
 		if (this.meta === null) 	modifiers.push(`[${tl('keys.meta')}]`)
 
@@ -452,7 +442,7 @@ export class Keybind {
 			let modifiers = [];
 			if (event.ctrlKey) 	modifiers.push(tl('keys.ctrl'))	
 			if (event.shiftKey)	modifiers.push(tl('keys.shift'))	
-			if (event.altKey) 	modifiers.push(tl(isMac ? 'keys.option' : 'keys.alt'))	
+			if (event.altKey) 	modifiers.push(tl('keys.alt'))	
 			if (event.metaKey) 	modifiers.push(tl('keys.meta'))	
 
 			modifiers.forEach((text, i) => {
@@ -494,10 +484,6 @@ Keybinds.loadKeymap = function(id, from_start_screen = false) {
 				if (keys === null) {
 					keybind.clear();
 				} else if (keys) {
-					if (Blockbench.platform == 'darwin' && keys.ctrl && !keys.meta) {
-						keys.meta = true;
-						keys.ctrl = undefined;
-					}
 					if (typeof keys.key == 'string') {
 						keys.key = keys.key.toUpperCase().charCodeAt(0);
 					}

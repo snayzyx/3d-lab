@@ -1,6 +1,70 @@
+import { writeTexturesBeside } from './shared';
 
 function arrangeArray(array) {
 	return array.map(v => Math.roundTo(v, 6)).join(' ');
+}
+/** Numbers that the rest of the file refers to by this id, with one for each axis */
+function sourceTag(id, values, axes) {
+	return {
+		type: 'source',
+		attributes: {id},
+		content: [
+			{
+				type: 'float_array',
+				attributes: {id: `${id}-array`, count: values.length},
+				content: arrangeArray(values)
+			},
+			{
+				type: 'technique_common',
+				content: {
+					type: 'accessor',
+					attributes: {source: `#${id}-array`, count: values.length/axes.length, stride: axes.length},
+					content: axes.map(name => ({type: 'param', attributes: {name, type: 'float'}}))
+				}
+			}
+		]
+	}
+}
+function geometryTag(node, positions, normals, uv, render_groups) {
+	return {
+		type: 'geometry',
+		attributes: {
+			id: `${node.uuid}-mesh`,
+			name: node.name
+		},
+		content: {
+			type: 'mesh',
+			content: [
+				sourceTag(`${node.uuid}-mesh-positions`, positions, ['X', 'Y', 'Z']),
+				sourceTag(`${node.uuid}-mesh-normals`, normals, ['X', 'Y', 'Z']),
+				sourceTag(`${node.uuid}-mesh-map-0`, uv, ['S', 'T']),
+				{
+					type: 'vertices',
+					attributes: {id: `${node.uuid}-mesh-vertices`},
+					content: [
+						{
+							type: 'input',
+							attributes: {semantic: 'POSITION', source: `#${node.uuid}-mesh-positions`}
+						}
+					]
+				},
+				...render_groups.map(render_group => ({
+					type: 'polylist',
+					attributes: {
+						material: `Material_${Texture.all.indexOf(render_group.texture)}-material`,
+						count: 6
+					},
+					content: [
+						{type: 'input', attributes: {semantic: 'VERTEX', source: `#${node.uuid}-mesh-vertices`, offset: 0}},
+						{type: 'input', attributes: {semantic: 'NORMAL', source: `#${node.uuid}-mesh-normals`, offset: 1}},
+						{type: 'input', attributes: {semantic: 'TEXCOORD', source: `#${node.uuid}-mesh-map-0`, offset: 2, set: 0}},
+						{type: 'vcount', content: arrangeArray(render_group.vcount)},
+						{type: 'p', content: arrangeArray(render_group.primitive)}
+					]
+				}))
+			]
+		}
+	}
 }
 
 
@@ -221,97 +285,6 @@ var codec = new Codec('collada', {
 				)
 			}
 
-			let geometry = {
-				type: 'geometry',
-				attributes: {
-					id: `${cube.uuid}-mesh`,
-					name: cube.name
-				},
-				content: {
-					type: 'mesh',
-					content: [
-						{
-							type: 'source',
-							attributes: {id: `${cube.uuid}-mesh-positions`},
-							content: [
-								{
-									type: 'float_array',
-									attributes: {id: `${cube.uuid}-mesh-positions-array`, count: positions.length},
-									content: arrangeArray(positions)
-								},
-								{
-									type: 'technique_common',
-									content: {
-										type: 'accessor',
-										attributes: {source: `#${cube.uuid}-mesh-positions-array`, count: positions.length/3, stride: 3},
-										content: [
-											{type: 'param', attributes: {name: 'X', type: 'float'}},
-											{type: 'param', attributes: {name: 'Y', type: 'float'}},
-											{type: 'param', attributes: {name: 'Z', type: 'float'}},
-										]
-									}
-								}
-							]
-						},
-						{
-							type: 'source',
-							attributes: {id: `${cube.uuid}-mesh-normals`},
-							content: [
-								{
-									type: 'float_array',
-									attributes: {id: `${cube.uuid}-mesh-normals-array`, count: normals.length},
-									content: arrangeArray(normals)
-								},
-								{
-									type: 'technique_common',
-									content: {
-										type: 'accessor',
-										attributes: {source: `#${cube.uuid}-mesh-normals-array`, count: normals.length/3, stride: 3},
-										content: [
-											{type: 'param', attributes: {name: 'X', type: 'float'}},
-											{type: 'param', attributes: {name: 'Y', type: 'float'}},
-											{type: 'param', attributes: {name: 'Z', type: 'float'}},
-										]
-									}
-								}
-							]
-						},
-						{
-							type: 'source',
-							attributes: {id: `${cube.uuid}-mesh-map-0`},
-							content: [
-								{
-									type: 'float_array',
-									attributes: {id: `${cube.uuid}-mesh-map-0-array`, count: uv.length},
-									content: arrangeArray(uv)
-								},
-								{
-									type: 'technique_common',
-									content: {
-										type: 'accessor',
-										attributes: {source: `#${cube.uuid}-mesh-map-0-array`, count: uv.length/2, stride: 2},
-										content: [
-											{type: 'param', attributes: {name: 'S', type: 'float'}},
-											{type: 'param', attributes: {name: 'T', type: 'float'}},
-										]
-									}
-								}
-							]
-						},
-						{
-							type: 'vertices',
-							attributes: {id: `${cube.uuid}-mesh-vertices`},
-							content: [
-								{
-									type: 'input',
-									attributes: {semantic: 'POSITION', source: `#${cube.uuid}-mesh-positions`}
-								}
-							]
-						}
-					]
-				}
-			}
-
 			let j = 0;
 			let last_tex;
 			let render_groups = [];
@@ -335,24 +308,7 @@ var codec = new Codec('collada', {
 					j++;
 				}
 			}
-			render_groups.forEach(render_group => {
-				geometry.content.content.push({
-					type: 'polylist',
-					attributes: {
-						material: `Material_${Texture.all.indexOf(render_group.texture)}-material`,
-						count: 6
-					},
-					content: [
-						{type: 'input', attributes: {semantic: 'VERTEX', source: `#${cube.uuid}-mesh-vertices`, offset: 0}},
-						{type: 'input', attributes: {semantic: 'NORMAL', source: `#${cube.uuid}-mesh-normals`, offset: 1}},
-						{type: 'input', attributes: {semantic: 'TEXCOORD', source: `#${cube.uuid}-mesh-map-0`, offset: 2, set: 0}},
-						{type: 'vcount', content: arrangeArray(render_group.vcount)},
-						{type: 'p', content: arrangeArray(render_group.primitive)}
-					]
-				})
-			})
-
-			geometries.push(geometry);
+			geometries.push(geometryTag(cube, positions, normals, uv, render_groups));
 		})
 
 		// Mesh Geo
@@ -417,115 +373,7 @@ var codec = new Codec('collada', {
 				}
 			}
 
-			let geometry = {
-				type: 'geometry',
-				attributes: {
-					id: `${mesh.uuid}-mesh`,
-					name: mesh.name
-				},
-				content: {
-					type: 'mesh',
-					content: [
-						{
-							type: 'source',
-							attributes: {id: `${mesh.uuid}-mesh-positions`},
-							content: [
-								{
-									type: 'float_array',
-									attributes: {id: `${mesh.uuid}-mesh-positions-array`, count: positions.length},
-									content: arrangeArray(positions)
-								},
-								{
-									type: 'technique_common',
-									content: {
-										type: 'accessor',
-										attributes: {source: `#${mesh.uuid}-mesh-positions-array`, count: positions.length/3, stride: 3},
-										content: [
-											{type: 'param', attributes: {name: 'X', type: 'float'}},
-											{type: 'param', attributes: {name: 'Y', type: 'float'}},
-											{type: 'param', attributes: {name: 'Z', type: 'float'}},
-										]
-									}
-								}
-							]
-						},
-						{
-							type: 'source',
-							attributes: {id: `${mesh.uuid}-mesh-normals`},
-							content: [
-								{
-									type: 'float_array',
-									attributes: {id: `${mesh.uuid}-mesh-normals-array`, count: normals.length},
-									content: arrangeArray(normals)
-								},
-								{
-									type: 'technique_common',
-									content: {
-										type: 'accessor',
-										attributes: {source: `#${mesh.uuid}-mesh-normals-array`, count: normals.length/3, stride: 3},
-										content: [
-											{type: 'param', attributes: {name: 'X', type: 'float'}},
-											{type: 'param', attributes: {name: 'Y', type: 'float'}},
-											{type: 'param', attributes: {name: 'Z', type: 'float'}},
-										]
-									}
-								}
-							]
-						},
-						{
-							type: 'source',
-							attributes: {id: `${mesh.uuid}-mesh-map-0`},
-							content: [
-								{
-									type: 'float_array',
-									attributes: {id: `${mesh.uuid}-mesh-map-0-array`, count: uv.length},
-									content: arrangeArray(uv)
-								},
-								{
-									type: 'technique_common',
-									content: {
-										type: 'accessor',
-										attributes: {source: `#${mesh.uuid}-mesh-map-0-array`, count: uv.length/2, stride: 2},
-										content: [
-											{type: 'param', attributes: {name: 'S', type: 'float'}},
-											{type: 'param', attributes: {name: 'T', type: 'float'}},
-										]
-									}
-								}
-							]
-						},
-						{
-							type: 'vertices',
-							attributes: {id: `${mesh.uuid}-mesh-vertices`},
-							content: [
-								{
-									type: 'input',
-									attributes: {semantic: 'POSITION', source: `#${mesh.uuid}-mesh-positions`}
-								}
-							]
-						}
-					]
-				}
-			}
-
-			render_groups.forEach(render_group => {
-				geometry.content.content.push({
-					type: 'polylist',
-					attributes: {
-						material: `Material_${Texture.all.indexOf(render_group.texture)}-material`,
-						count: 6
-					},
-					content: [
-						{type: 'input', attributes: {semantic: 'VERTEX', source: `#${mesh.uuid}-mesh-vertices`, offset: 0}},
-						{type: 'input', attributes: {semantic: 'NORMAL', source: `#${mesh.uuid}-mesh-normals`, offset: 1}},
-						{type: 'input', attributes: {semantic: 'TEXCOORD', source: `#${mesh.uuid}-mesh-map-0`, offset: 2, set: 0}},
-						{type: 'vcount', content: arrangeArray(render_group.vcount)},
-						{type: 'p', content: arrangeArray(render_group.primitive)}
-					]
-				})
-			})
-
-			geometries.push(geometry);
+			geometries.push(geometryTag(mesh, positions, normals, uv, render_groups));
 		})
 
 		// Object Hierarchy
@@ -852,19 +700,7 @@ var codec = new Codec('collada', {
 		content = this.compile();
 		Blockbench.writeFile(path, {content}, path => scope.afterSave(path));
 
-		Texture.all.forEach(tex => {
-			if (tex.error) return;
-			var name = tex.name;
-			if (name.substr(-4).toLowerCase() !== '.png') {
-				name += '.png';
-			}
-			var image_path = path.split(osfs);
-			image_path.splice(-1, 1, name);
-			Blockbench.writeFile(image_path.join(osfs), {
-				content: tex.source,
-				savetype: 'image'
-			})
-		})
+		writeTexturesBeside(path);
 	},
 	export() {
 		var scope = this;

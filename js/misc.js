@@ -1,4 +1,3 @@
-import { currentwindow } from "./native_apis";
 
 window.osfs = '/'
 window.open_dialog = false;
@@ -312,13 +311,6 @@ export function benchmarkCode(id, iterations, code) {
 	}
 	console.timeEnd(id);
 }
-
-export const documentReady = new Promise((resolve, reject) => {
-	$(document).ready(function() {
-		resolve()
-	})
-});
-
 
 Object.assign(window, {
 	Pressing,

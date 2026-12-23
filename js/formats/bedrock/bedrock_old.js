@@ -1,4 +1,5 @@
-import { currentwindow, dialog, electron, fs } from "../../native_apis";
+import { selectGeometry } from "./select_geometry";
+import { currentwindow, dialog, fs } from "../../native_apis";
 
 export function parseGeometry(data, args) {
 	let geometry_name = data.name.replace(/^geometry\./, '');
@@ -262,65 +263,7 @@ var codec = new Codec('bedrock_old', {
 			return parseGeometry(geometries.find(geo => geo.name == BedrockEntityManager.CurrentContext.geometry), args);
 		}
 
-		geometries.forEach(geo => {
-			geo.uuid = guid();
-
-			geo.bonecount = 0;
-			geo.cubecount = 0;
-			if (geo.object.bones instanceof Array) {
-				geo.object.bones.forEach(bone => {
-					geo.bonecount++;
-					if (bone.cubes instanceof Array) geo.cubecount += bone.cubes.length;
-				})
-			}
-		})
-
-		let selected = null;
-		new Dialog({
-			id: 'bedrock_model_select',
-			title: 'dialog.select_model.title',
-			buttons: ['Import', 'dialog.cancel'],
-			component: {
-				data() {return {
-					search_term: '',
-					geometries,
-					selected: null,
-				}},
-				computed: {
-					filtered_geometries() {
-						if (!this.search_term) return this.geometries;
-						let term = this.search_term.toLowerCase();
-						return this.geometries.filter(geo => {
-							return geo.name.toLowerCase().includes(term)
-						})
-					}
-				},
-				methods: {
-					selectGeometry(geo) {
-						this.selected = selected = geo;
-					},
-					open(geo) {
-						Dialog.open.hide();
-						parseGeometry(geo, args);
-					},
-					tl
-				},
-				template: `
-					<div>
-						<search-bar v-model="search_term"></search-bar>
-						<ul class="list" id="model_select_list">
-							<li v-for="geometry in filtered_geometries" :key="geometry.uuid" :class="{selected: geometry == selected}" @click="selectGeometry(geometry)" @dblclick="open(geometry)">
-								<p>{{ geometry.name }}</p>
-								<label>{{ geometry.bonecount+' ${tl('dialog.select_model.bones')}' }}, {{ geometry.cubecount+' ${tl('dialog.select_model.cubes')}' }}</label>
-							</li>
-						</ul>
-					</div>
-				`
-			},
-			onConfirm() {
-				parseGeometry(selected, args);
-			}
-		}).show();
+		selectGeometry(geometries, geo => parseGeometry(geo, args));
 	},
 	export() {
 		var scope = this;

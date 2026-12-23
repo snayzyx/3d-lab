@@ -1,4 +1,4 @@
-import { isMac, updateKeybindConflicts } from './keyboard';
+import { updateKeybindConflicts } from './keyboard';
 import { BARS } from './toolbars';
 
 
@@ -138,12 +138,12 @@ onVueSetup(function() {
 				modifier_options: {
 					'': '-',
 					always: tl('modifier_actions.always'),
-					ctrl: tl(Blockbench.platform == 'darwin' ? 'keys.meta' : 'keys.ctrl'),
+					ctrl: tl('keys.ctrl'),
 					shift: tl('keys.shift'),
-					alt: tl(isMac ? 'keys.option' : 'keys.alt'),
-					unless_ctrl: tl('modifier_actions.unless', tl(Blockbench.platform == 'darwin' ? 'keys.meta' : 'keys.ctrl')),
+					alt: tl('keys.alt'),
+					unless_ctrl: tl('modifier_actions.unless', tl('keys.ctrl')),
 					unless_shift: tl('modifier_actions.unless', tl('keys.shift')),
-					unless_alt: tl('modifier_actions.unless', tl(isMac ? 'keys.option' : 'keys.alt')),
+					unless_alt: tl('modifier_actions.unless', tl('keys.alt')),
 				} 
 			}},
 			methods: {
@@ -182,15 +182,6 @@ onVueSetup(function() {
 					} else if (item.keybind) {
 						item.keybind.clear().save(true)
 					}
-				},
-				toggleCategory(category) {
-					if (!category.open) {
-						for (let ct in Keybinds.structure) {
-							Keybinds.structure[ct].open = false
-						}
-						
-					}
-					category.open = !category.open
 				},
 				hasSubKeybinds(item: KeybindItem) {
 					return "sub_keybinds" in item && typeof item.sub_keybinds === 'object' && Object.keys(item.sub_keybinds).length > 0;

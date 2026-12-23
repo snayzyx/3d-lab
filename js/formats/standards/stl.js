@@ -8,7 +8,6 @@ var codec = new Codec('stl', {
 	},
 	compile(options = 0) {
 		let scope = this;
-		let export_scale = Settings.get('model_export_scale');
 		let exporter = new STLExporter();
 		let scene = new THREE.Scene();
 		scene.name = 'blockbench_export'

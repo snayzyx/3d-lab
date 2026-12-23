@@ -1,6 +1,5 @@
 import { Blockbench } from "../api";
 import { Dialog } from "../interface/dialog";
-import { FormInputType } from "../interface/form";
 import { settings } from "../interface/settings";
 import { BARS } from "../interface/toolbars";
 import { tl } from "../languages";

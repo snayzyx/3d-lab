@@ -87,6 +87,22 @@ new Action('loop_cut', {
 					return ratio;
 				}
 
+				function uvBetween(face: MeshFace, [a, b]: string[], ratio: number): ArrayVector2 {
+					return [
+						Math.lerp(face.uv[a][0], face.uv[b][0], ratio),
+						Math.lerp(face.uv[a][1], face.uv[b][1], ratio),
+					];
+				}
+				function splitNextFace(edge: MeshEdge) {
+					for (let fkey in mesh_faces) {
+						let ref_face = mesh_faces[fkey];
+						if (ref_face.vertices.length < 3 || processed_faces.includes(ref_face)) continue;
+						if (ref_face.vertices.filter(vkey => edge.includes(vkey)).length >= 2) {
+							splitFace(ref_face, edge, ref_face.vertices.length == 4, 0);
+							break;
+						}
+					}
+				}
 				function splitFace(face: MeshFace, side_vertices: MeshEdge, double_side: boolean, cut_no: number) {
 					processed_faces.push(face);
 					let sorted_vertices = face.getSortedVertices();
@@ -107,14 +123,8 @@ new Action('loop_cut', {
 							getCenterVertex(opposite_vertices, ratio_2)
 						]
 
-						let c1_uv_coords: ArrayVector2 = [
-							Math.lerp(face.uv[side_vertices[0]][0], face.uv[side_vertices[1]][0], ratio_1),
-							Math.lerp(face.uv[side_vertices[0]][1], face.uv[side_vertices[1]][1], ratio_1),
-						];
-						let c2_uv_coords: ArrayVector2 = [
-							Math.lerp(face.uv[opposite_vertices[0]][0], face.uv[opposite_vertices[1]][0], ratio_2),
-							Math.lerp(face.uv[opposite_vertices[0]][1], face.uv[opposite_vertices[1]][1], ratio_2),
-						];
+						let c1_uv_coords: ArrayVector2 = uvBetween(face, side_vertices, ratio_1);
+						let c2_uv_coords: ArrayVector2 = uvBetween(face, opposite_vertices, ratio_2);
 
 						let new_face = new MeshFace(mesh, face).extend({
 							vertices: [side_vertices[1], center_vertices[0], center_vertices[1], opposite_vertices[1]],
@@ -143,15 +153,7 @@ new Action('loop_cut', {
 
 						if (cut_no != 0) return;
 						// Find next (and previous) face
-						for (let fkey in mesh_faces) {
-							let ref_face = mesh_faces[fkey];
-							if (ref_face.vertices.length < 3 || processed_faces.includes(ref_face)) continue;
-							let vertices = ref_face.vertices.filter(vkey => opposite_vertices.includes(vkey))
-							if (vertices.length >= 2) {
-								splitFace(ref_face, opposite_vertices, ref_face.vertices.length == 4, 0);
-								break;
-							}
-						}
+						splitNextFace(opposite_vertices);
 
 						if (double_side) {
 							for (let fkey in mesh_faces) {
@@ -190,14 +192,8 @@ new Action('loop_cut', {
 								getCenterVertex(opposite_vertices, ratio_2)
 							]
 
-							let c1_uv_coords: ArrayVector2 = [
-								Math.lerp(face.uv[side_vertices[0]][0], face.uv[side_vertices[1]][0], ratio_1),
-								Math.lerp(face.uv[side_vertices[0]][1], face.uv[side_vertices[1]][1], ratio_1),
-							];
-							let c2_uv_coords: ArrayVector2 = [
-								Math.lerp(face.uv[opposite_vertices[0]][0], face.uv[opposite_vertices[1]][0], ratio_2),
-								Math.lerp(face.uv[opposite_vertices[0]][1], face.uv[opposite_vertices[1]][1], ratio_2),
-							];
+							let c1_uv_coords: ArrayVector2 = uvBetween(face, side_vertices, ratio_1);
+							let c2_uv_coords: ArrayVector2 = uvBetween(face, opposite_vertices, ratio_2);
 
 							let other_quad_vertex = side_vertices.find(vkey => !opposite_vertices.includes(vkey));
 							let other_tri_vertex = side_vertices.find(vkey => opposite_vertices.includes(vkey));
@@ -233,15 +229,7 @@ new Action('loop_cut', {
 
 							if (cut_no != 0) return;
 							// Find next (and previous) face
-							for (let fkey in mesh_faces) {
-								let ref_face = mesh_faces[fkey];
-								if (ref_face.vertices.length < 3 || processed_faces.includes(ref_face)) continue;
-								let vertices = ref_face.vertices.filter(vkey => opposite_vertices.includes(vkey))
-								if (vertices.length >= 2) {
-									splitFace(ref_face, opposite_vertices, ref_face.vertices.length == 4, 0);
-									break;
-								}
-							}
+							splitNextFace(opposite_vertices);
 
 							if (double_side) {
 								for (let fkey in mesh_faces) {
@@ -265,10 +253,7 @@ new Action('loop_cut', {
 							let ratio = getRatio(side_vertices, cut_no);
 							let center_vertex = getCenterVertex(side_vertices, ratio);
 
-							let c1_uv_coords: ArrayVector2 = [
-								Math.lerp(face.uv[side_vertices[0]][0], face.uv[side_vertices[1]][0], ratio),
-								Math.lerp(face.uv[side_vertices[0]][1], face.uv[side_vertices[1]][1], ratio),
-							];
+							let c1_uv_coords: ArrayVector2 = uvBetween(face, side_vertices, ratio);
 
 							let new_face = new MeshFace(mesh, face).extend({
 								vertices: [side_vertices[1], center_vertex, opposite_vertex],
@@ -300,10 +285,7 @@ new Action('loop_cut', {
 						}
 						let center_vertex = getCenterVertex(side_vertices, ratio);
 
-						let c1_uv_coords: ArrayVector2 = [
-							Math.lerp(face.uv[side_vertices[0]][0], face.uv[side_vertices[1]][0], ratio),
-							Math.lerp(face.uv[side_vertices[0]][1], face.uv[side_vertices[1]][1], ratio),
-						];
+						let c1_uv_coords: ArrayVector2 = uvBetween(face, side_vertices, ratio);
 
 						let new_face = new MeshFace(mesh, face).extend({
 							vertices: [side_vertices[1], center_vertex],

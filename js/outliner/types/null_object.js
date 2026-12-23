@@ -1,3 +1,55 @@
+/** Nodes beside the selected null object, at any depth, that it can lead */
+function getIKTargets() {
+	let nodes = [];
+	iterate(NullObject.selected[0].getParentArray(), 0);
+
+	function iterate(arr, level) {
+		arr.forEach(node => {
+			if (node.constructor.animator || node instanceof Locator) {
+				if (level) nodes.push(node);
+			}
+			if (node.children) {
+				iterate(node.children, level+1);
+			}
+		})
+	}
+	return nodes;
+}
+/** Where such a chain can start */
+function getIKSources() {
+	let nodes = [];
+	iterate(Outliner.root)
+
+	function iterate(arr) {
+		arr.forEach(node => {
+			if (node.children) {
+				if (node.constructor.animator) {
+					nodes.push(node);
+				}
+				iterate(node.children)
+			}
+		})
+	}
+	return nodes;
+}
+/** What it can bend towards */
+function getIKPoles() {
+	let nodes = [];
+	iterate(NullObject.selected[0].getParentArray());
+
+	function iterate(arr) {
+		arr.forEach(node => {
+			if (node.selected) return;
+			if (node instanceof Group) {
+				nodes.push(node);
+				iterate(node.children);
+			} else if (node instanceof Locator || node instanceof NullObject) {
+				nodes.push(node);
+			}
+		})
+	}
+	return nodes;
+}
 
 export class NullObject extends OutlinerElement {
 	constructor(data, uuid) {
@@ -125,19 +177,7 @@ export class NullObject extends OutlinerElement {
 		inputs: {
 			element_panel: {
 				input: {label: 'null_object.ik_target', description: 'action.set_ik_target.desc', type: 'outliner_node', getOutlinerNodes() {
-					let nodes = [];
-					if (NullObject.hasSelected()) iterate(NullObject.selected[0].getParentArray(), 0);
-					function iterate(arr, level) {
-						arr.forEach(node => {
-							if (node.constructor.animator || node instanceof Locator) {
-								if (level) nodes.push(node);
-							}
-							if (node.children) {
-								iterate(node.children, level+1);
-							}
-						})
-					}
-					return nodes;
+					return NullObject.hasSelected() ? getIKTargets() : [];
 				}},
 				onChange() {
 					if (Modes.animate) Animator.preview();
@@ -150,19 +190,7 @@ export class NullObject extends OutlinerElement {
 		inputs: {
 			element_panel: {
 				input: {label: 'null_object.ik_source', description: 'action.set_ik_source.desc', type: 'outliner_node', getOutlinerNodes() {
-					let nodes = [];
-					iterate(Outliner.root)
-					function iterate(arr) {
-						arr.forEach(node => {
-							if (node.children) {
-								if (node.constructor.animator) {
-									nodes.push(node);
-								}
-								iterate(node.children)
-							}
-						})
-					}
-					return nodes;
+					return getIKSources();
 				}},
 				onChange() {
 					if (Modes.animate) Animator.preview();
@@ -175,20 +203,7 @@ export class NullObject extends OutlinerElement {
 		inputs: {
 			element_panel: {
 				input: {label: 'null_object.ik_pole', description: 'action.set_ik_pole.desc', type: 'outliner_node', getOutlinerNodes() {
-					let nodes = [];
-					if (NullObject.hasSelected()) iterate(NullObject.selected[0].getParentArray(), 0);
-					function iterate(arr) {
-						arr.forEach(node => {
-							if (node.selected) return;
-							if (node instanceof Group) {
-								nodes.push(node);
-								iterate(node.children);
-							} else if (node instanceof Locator || node instanceof NullObject) {
-								nodes.push(node);
-							}
-						})
-					}
-					return nodes;
+					return NullObject.hasSelected() ? getIKPoles() : [];
 				}},
 				onChange() {
 					if (Modes.animate) Animator.preview();
@@ -291,20 +306,7 @@ BARS.defineActions(function() {
 		},
 		searchable: true,
 		children() {
-			let nodes = [];
-			iterate(NullObject.selected[0].getParentArray(), 0);
-
-			function iterate(arr, level) {
-				arr.forEach(node => {
-					if (node.constructor.animator || node instanceof Locator) {
-						if (level) nodes.push(node);
-					}
-					if (node.children) {
-						iterate(node.children, level+1);
-					}
-				})
-			}
-			return nodes.map(node => {
+			return getIKTargets().map(node => {
 				return {
 					name: node.name + (node.uuid == NullObject.selected[0].ik_target ? ' (✔)' : ''),
 					icon: node.icon,
@@ -334,20 +336,7 @@ BARS.defineActions(function() {
 		},
 		searchable: true,
 		children() {
-			let nodes = [];
-			iterate(Outliner.root)
-
-			function iterate(arr) {
-				arr.forEach(node => {
-					if (node.children) {
-						if (node.constructor.animator) {
-							nodes.push(node);
-						}
-						iterate(node.children)
-					}
-				})
-			}
-			return nodes.map(node => {
+			return getIKSources().map(node => {
 				return {
 					name: node.name + (node.uuid == NullObject.selected[0].ik_source ? ' (✔)' : ''),
 					icon: node instanceof Locator ? 'fa-anchor' : 'folder',
@@ -378,21 +367,7 @@ BARS.defineActions(function() {
 		},
 		searchable: true,
 		children() {
-			let nodes = [];
-			iterate(NullObject.selected[0].getParentArray());
-
-			function iterate(arr) {
-				arr.forEach(node => {
-					if (node.selected) return;
-					if (node instanceof Group) {
-						nodes.push(node);
-						iterate(node.children);
-					} else if (node instanceof Locator || node instanceof NullObject) {
-						nodes.push(node);
-					}
-				})
-			}
-			return nodes.map(node => {
+			return getIKPoles().map(node => {
 				return {
 					name: node.name + (node.uuid == NullObject.selected[0].ik_pole ? ' (✔)' : ''),
 					icon: node.icon,

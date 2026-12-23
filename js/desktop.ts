@@ -47,31 +47,7 @@ export function initializeDesktopApp() {
 
 	if (settings.native_window_frame.value != true) {
 		// Window controls
-		if (Blockbench.platform == 'darwin') {
-			//Placeholder
-			$('#mac_window_menu').show()
-			currentwindow.on('enter-full-screen', () => {
-				$('#mac_window_menu').hide()
-			})
-			currentwindow.on('leave-full-screen', () => {
-				$('#mac_window_menu').show()
-			})
-		} else {
-			$('#windows_window_menu').show()
-		}
-	}
-	if (Blockbench.platform == 'linux') {
-		// Clear GPU cache: https://github.com/JannisX11/blockbench/issues/1964
-		let gpu_cache_path = PathModule.join(app.getPath('userData'), 'GPUCache');
-		try {
-			let cache_files = fs.readdirSync(gpu_cache_path);
-			for (let file_name of cache_files) {
-				fs.unlinkSync(PathModule.join(gpu_cache_path, file_name));
-			}
-			console.log(`Cleared ${cache_files.length} GPU-cache files`);
-		} catch (err) {
-			console.error('Attempted and failed to clear GPU cache', err);
-		}
+		$('#windows_window_menu').show()
 	}
 }
 //Load Model
@@ -342,32 +318,24 @@ const ImageEditorPresets = {
 		name: 'Aseprite',
 		paths: {
 			win32: 'C:\\Program Files\\Aseprite\\Aseprite.exe',
-			darwin: '/Applications/Aseprite.app',
-			linux: '/usr/share/applications/aseprite.desktop',
 		}
 	},
 	pixieditor: {
 		name: 'PixiEditor',
 		paths: {
 			win32: 'C:\\Program Files\\PixiEditor\\PixiEditor.exe',
-			darwin: '/Applications/PixiEditor.app',
-			linux: '/usr/share/applications/pixieditor.desktop',
 		}
 	},
 	ps: {
 		name: 'Photoshop',
 		paths: {
 			win32: 'C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\Photoshop.exe',
-			darwin: '/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app',
-			linux: '/usr/share/applications/photoshop.desktop'
 		}
 	},
 	gimp: {
 		name: 'GIMP',
 		paths: {
 			win32: 'C:\\Program Files\\GIMP 3\\bin\\gimp-3.exe',
-			darwin: '/Applications/Gimp-3.app',
-			linux: '/usr/share/applications/gimp.desktop',
 		}
 	},
 	pdn: {
@@ -380,7 +348,6 @@ const ImageEditorPresets = {
 		name: 'Affinity',
 		paths: {
 			win32: () => PathModule.join(SystemInfo.appdata_directory, '..\\Local\\Microsoft\\WindowsApps\\Affinity.exe'),
-			darwin: '/Applications/Affinity.app'
 		}
 	}
 };
@@ -396,16 +363,9 @@ export function isImageEditorValid(path: string) {
 	}
 }
 export function changeImageEditor(texture?: Texture, not_found?: boolean) {
-	let app_file_extension = {
-		'win32': ['exe'],
-		'linux': [],
-		'darwin': ['app'],
-	};
 	let options: Record<string, string> = {};
 	for (let key in ImageEditorPresets) {
-		let entry = ImageEditorPresets[key];
-		if (!entry.paths[SystemInfo.platform]) continue;
-		options[key] = entry.name;
+		options[key] = ImageEditorPresets[key].name;
 	}
 	options.other = 'message.image_editor.file';
 
@@ -419,7 +379,7 @@ export function changeImageEditor(texture?: Texture, not_found?: boolean) {
 				label: 'message.image_editor.file',
 				type: 'file',
 				filetype: 'Program',
-				extensions: app_file_extension[Blockbench.platform],
+				extensions: ['exe'],
 				readtype: 'none',
 				description: 'message.image_editor.exe',
 				condition: result => result.editor == 'other'

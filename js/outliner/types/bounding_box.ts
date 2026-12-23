@@ -210,7 +210,6 @@ export class BoundingBox extends OutlinerElement {
 		return this;
 	}
 	flip(axis: AxisNumber, center: number) {
-		let scope = this;
 
 		let from = this.from[axis]
 		this.from[axis] = center - (this.to[axis] - center)
@@ -272,7 +271,6 @@ export class BoundingBox extends OutlinerElement {
 		let in_box = true;
 		arr.forEach((val, i) => {
 
-			let size = scope.size(i);
 			val += scope.from[i];
 
 			let val_before = val;

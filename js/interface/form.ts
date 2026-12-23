@@ -407,7 +407,6 @@ export class FormElement extends EventSystem {
 		let copy_button = Interface.createElement('div', {class: 'form_input_tool tool', title: tl('dialog.copy_to_clipboard')}, Blockbench.getIconNode('content_paste'));
 		copy_button.addEventListener('click', e => {
 			let text = this.getValue();
-			let is_url = text.startsWith('https://');
 			Clipbench.setText(text);
 			Blockbench.showQuickMessage('dialog.copied_to_clipboard');
 			input.focus();

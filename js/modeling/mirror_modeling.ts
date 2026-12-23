@@ -741,7 +741,6 @@ MirrorModeling.registerElementType(Billboard, {
 	getMirroredElement(element: Billboard, {center}) {
 		let e = 0.01;
 		let symmetry_axes = [0];
-		let off_axes = [1, 2];
 		if (
 			symmetry_axes.allAre((axis) => Math.epsilon(element.position[axis], center, e))
 			//off_axes.find(axis => element.rotation[axis]) == undefined

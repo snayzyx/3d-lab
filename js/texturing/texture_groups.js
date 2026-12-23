@@ -306,11 +306,7 @@ export class TextureGroupMaterialConfig {
 		return copy;
 	}
 	getSaveCopy() {
-		let copy = {};
-		for (let key in TextureGroupMaterialConfig.properties) {
-			TextureGroupMaterialConfig.properties[key].copy(this, copy)
-		}
-		return copy;
+		return this.getUndoCopy();
 	}
 	compileForBedrock() {
 		let texture_set = {};

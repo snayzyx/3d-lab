@@ -684,7 +684,8 @@ export class BoneAnimator extends GeneralAnimator {
 new Property(BoneAnimator, 'boolean', 'rotation_global', {default: false});
 new Property(BoneAnimator, 'boolean', 'quaternion_interpolation', {default: () => Format.quaternion_interpolation});
 
-class ArmatureBoneAnimator extends BoneAnimator {
+/** 3D-Lab: what the animators of nodes other than groups have in common */
+class ElementAnimator extends BoneAnimator {
 	constructor(uuid, animation, name) {
 		super(uuid, animation);
 		this.uuid = uuid;
@@ -746,6 +747,8 @@ class ArmatureBoneAnimator extends BoneAnimator {
 		}
 		return this;
 	}
+}
+class ArmatureBoneAnimator extends ElementAnimator {
 	displayRotation(arr, multiplier = 1) {
 		var mesh = this.element.mesh
 		if (arr) {
@@ -794,68 +797,7 @@ class ArmatureBoneAnimator extends BoneAnimator {
 	}
 	ArmatureBone.animator = ArmatureBoneAnimator;
 
-export class NullObjectAnimator extends BoneAnimator {
-	constructor(uuid, animation, name) {
-		super(uuid, animation);
-		this.uuid = uuid;
-		this._name = name;
-
-		this.position = [];
-	}
-	get name() {
-		var element = this.getElement();
-		if (element) return element.name;
-		return this._name;
-	}
-	set name(name) {
-		this._name = name;
-	}
-	getElement() {
-		this.element = OutlinerNode.uuids[this.uuid];
-		return this.element
-	}
-	select(element_is_selected) {
-		if (!this.getElement()) {
-			unselectAllElements();
-			return this;
-		}
-		if (this.getElement().locked) return;
-
-		if (element_is_selected !== true && this.element) {
-			this.element.select();
-		}
-		GeneralAnimator.prototype.select.call(this);
-		
-		if (this[Toolbox.selected.animation_channel] && (Timeline.selected.length == 0 || Timeline.selected[0].animator != this)) {
-			var nearest;
-			this[Toolbox.selected.animation_channel].forEach(kf => {
-				if (Math.abs(kf.time - Timeline.time) < 0.002) {
-					nearest = kf;
-				}
-			})
-			if (nearest) {
-				nearest.select();
-			}
-		}
-
-		if (this.element && this.element.parent && this.element.parent !== 'root') {
-			this.element.parent.openUp();
-		}
-		return this;
-	}
-	doRender() {
-		this.getElement()
-		return (this.element && this.element && this.element.mesh);
-	}
-	displayPosition(arr, multiplier = 1) {
-		var bone = this.element.mesh
-		if (arr) {
-			bone.position.x += arr[0] * multiplier;
-			bone.position.y += arr[1] * multiplier;
-			bone.position.z += arr[2] * multiplier;
-		}
-		return this;
-	}
+export class NullObjectAnimator extends ElementAnimator {
 	/**
 	 * Resolves the IK chain driven by a null object
 	 * @returns {{target: OutlinerNode, bones: OutlinerNode[]} | undefined} bones are ordered from chain root to IK target

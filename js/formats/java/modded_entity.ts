@@ -523,7 +523,6 @@ const codec = new Codec('modded_entity', {
 		model = model.replace(R('texture_height'), Project.texture_height);
 
 		model = model.replace(R('fields'), () => {
-			let usesLayerDef = Templates.get('use_layer_definition')
 			let group_snippets = [];
 			for (var group of all_groups) {
 				if ((group instanceof Group === false) || !group.export) continue;

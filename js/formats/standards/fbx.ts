@@ -1,5 +1,6 @@
 import { Blockbench } from "../../api";
 import { Filesystem } from "../../file_system";
+import { writeTexturesBeside } from "./shared";
 import { Armature } from "../../outliner/types/armature";
 import { ArmatureBone } from "../../outliner/types/armature_bone";
 import { adjustFromAndToForInflateAndStretch } from "../../outliner/types/cube";
@@ -1379,19 +1380,7 @@ var codec = new Codec('fbx', {
 
 		Blockbench.writeFile(path, {content}, path => scope.afterSave(path));
 
-		Texture.all.forEach(tex => {
-			if (tex.error) return;
-			var name = tex.name;
-			if (name.substr(-4).toLowerCase() !== '.png') {
-				name += '.png';
-			}
-			var image_path = path.split(osfs);
-			image_path.splice(-1, 1, name);
-			Blockbench.writeFile(image_path.join(osfs), {
-				content: tex.source,
-				savetype: 'image'
-			})
-		})
+		writeTexturesBeside(path);
 	},
 	export_options: {
 		encoding: {type: 'select', label: 'codec.common.encoding', options: {ascii: 'ASCII', binary: 'Binary (Experimental)'}},
@@ -1461,11 +1450,6 @@ class BinaryWriter {
 		this.view.setUint8(this.cursor, value);
 		this.cursor += 1;
 	}
-	WriteUInt16(value) {
-		this.expand(2);
-		this.view.setUint16(this.cursor, value, this.little_endian);
-		this.cursor += 2;
-	}
 	WriteInt16(value) {
 		this.expand(2);
 		this.view.setInt16(this.cursor, value, this.little_endian);
@@ -1525,49 +1509,6 @@ class BinaryWriter {
 		let array = Uint8Array.from(data, c => c.charCodeAt(0));
 		this.WriteUInt32(array.length);
 		this.WriteBytes(array);
-	}
-	WritePoint(point) {
-		this.expand(8);
-		this.view.setInt32(this.cursor, point.x, this.little_endian);
-		this.cursor += 4;
-		this.view.setInt32(this.cursor, point.y, this.little_endian);
-		this.cursor += 4;
-	}
-	WriteVector2(vector) {
-		this.expand(8);
-		this.view.setFloat32(this.cursor, vector.x, this.little_endian);
-		this.cursor += 4;
-		this.view.setFloat32(this.cursor, vector.y, this.little_endian);
-		this.cursor += 4;
-	}
-	WriteVector3(vector) {
-		this.expand(12);
-		this.view.setFloat32(this.cursor, vector.x, this.little_endian);
-		this.cursor += 4;
-		this.view.setFloat32(this.cursor, vector.y, this.little_endian);
-		this.cursor += 4;
-		this.view.setFloat32(this.cursor, vector.z, this.little_endian);
-		this.cursor += 4;
-	}
-	WriteIntVector3(vector) {
-		this.expand(12);
-		this.view.setInt32(this.cursor, vector.x, this.little_endian);
-		this.cursor += 4;
-		this.view.setInt32(this.cursor, vector.y, this.little_endian);
-		this.cursor += 4;
-		this.view.setInt32(this.cursor, vector.z, this.little_endian);
-		this.cursor += 4;
-	}
-	WriteQuaternion(quat) {
-		this.expand(16);
-		this.view.setFloat32(this.cursor, quat.w, this.little_endian);
-		this.cursor += 4;
-		this.view.setFloat32(this.cursor, quat.x, this.little_endian);
-		this.cursor += 4;
-		this.view.setFloat32(this.cursor, quat.y, this.little_endian);
-		this.cursor += 4;
-		this.view.setFloat32(this.cursor, quat.z, this.little_endian);
-		this.cursor += 4;
 	}
 	WriteBytes(array) {
 		this.expand(array.byteLength);

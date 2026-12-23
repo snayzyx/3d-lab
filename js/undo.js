@@ -432,7 +432,6 @@ UndoSystem.save = class {
 	}
 	load(reference, mode) {
 		let is_session = mode === 'session';
-		let save = this;
 
 		if (this.mode && Modes.options[this.mode] && Modes.selected.id != this.mode && mode != 'session') {
 			Modes.options[this.mode].select();

@@ -1242,7 +1242,6 @@ BARS.defineActions(function() {
 		},
 		change: function(modify) {
 			Cube.selected.forEach(function(obj, i) {
-				let v_before = obj.stretch[0];
 				var v = modify(obj.stretch[0]);
 
 				if (settings.stretch_linked.value === true) {
@@ -1276,7 +1275,6 @@ BARS.defineActions(function() {
 		},
 		change: function(modify) {
 			Cube.selected.forEach(function(obj, i) {
-				let v_before = obj.stretch[1];
 				var v = modify(obj.stretch[1]);
 
 				if (settings.stretch_linked.value === true) {
@@ -1310,7 +1308,6 @@ BARS.defineActions(function() {
 		},
 		change: function(modify) {
 			Cube.selected.forEach(function(obj, i) {
-				let v_before = obj.stretch[2];
 				var v = modify(obj.stretch[2]);
 
 				if (settings.stretch_linked.value === true) {

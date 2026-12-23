@@ -6,18 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { launchApp, newProject, runTool, fakeClaude } from './harness.mjs';
+import { jar } from '../fixtures/minecraft_server.mjs';
 
 let lab, page, root, appdata, calls;
 const put = async (file, text = '') => { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, text); };
-/** A jar with one file, like the ends of a real one */
-function jar(name, text) {
-	const packed = zlib.deflateRawSync(text), head = Buffer.alloc(30), entry = Buffer.alloc(46), end = Buffer.alloc(22), id = Buffer.from(name);
-	head.writeUInt32LE(0x04034b50); head.writeUInt16LE(8, 8); head.writeUInt16LE(id.length, 26);
-	entry.writeUInt32LE(0x02014b50); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(packed.length, 20); entry.writeUInt16LE(id.length, 28);
-	const body = Buffer.concat([head, id, packed]), list = Buffer.concat([entry, id]);
-	end.writeUInt32LE(0x06054b50); end.writeUInt32LE(list.length, 12); end.writeUInt32LE(body.length, 16);
-	return Buffer.concat([body, list, end]);
-}
 const LIBS = [{ name: 'org.joml:joml:1.10' }, { name: 'org.lwjgl:lwjgl:3.4:natives-windows' }, { name: 'org.lwjgl:lwjgl:3.4:natives-windows-arm64' }, { name: 'ca.weblite:bridge:1.1', rules: [{ action: 'allow', os: { name: 'osx' } }] }, { name: 'net.fabricmc:fabric-loader:0.20' }];
 async function version(id, data, java, { libraries = LIBS, stable = true } = {}) {
 	const meta = path.join(appdata, 'ModrinthApp/meta');

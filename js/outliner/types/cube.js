@@ -875,7 +875,6 @@ export class Cube extends OutlinerElement {
 		var in_box = true;
 		arr.forEach((val, i) => {
 
-			var size = scope.size(i);
 			val += scope.from[i];
 
 			var val_before = val;
