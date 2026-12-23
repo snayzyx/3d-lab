@@ -1,5 +1,6 @@
 /** The Minecraft installations of this computer: where they are, and which version they run. */
 import { app, fs, PathModule } from '../../native_apis';
+import { readJson, readText } from '../files.ts';
 
 export interface Game {
 	name: string
@@ -15,22 +16,23 @@ export const PACK = '3D-Lab';
 /** First version of each number in options.txt */
 const DATA_VERSIONS: [number, string][] = [[3463, '1.20'], [3465, '1.20.1'], [3578, '1.20.2'], [3698, '1.20.3'], [3700, '1.20.4'], [3837, '1.20.5'], [3839, '1.20.6'], [3953, '1.21'], [3955, '1.21.1'], [4080, '1.21.2'], [4082, '1.21.3'], [4189, '1.21.4'], [4325, '1.21.5'], [4435, '1.21.6'], [4438, '1.21.7'], [4440, '1.21.8'], [4554, '1.21.9'], [4556, '1.21.10'], [4671, '1.21.11'], [4790, '26.1.2'], [5023, '26.3']];
 
-const read = (...file: string[]): string => {
-	try { return fs.readFileSync(PathModule.join(...file), 'utf8'); } catch { return ''; }
-};
+/** How a file begins. A log can be very long. */
+function readStart(file: string): string {
+	let open: number;
+	try { open = fs.openSync(file, 'r'); } catch { return ''; }
+	try { const start = Buffer.alloc(20000); return start.toString('utf8', 0, fs.readSync(open, start, 0, start.length, 0)); } catch { return ''; } finally { fs.closeSync(open); }
+}
 const list = (folder: string): string[] => {
 	try { return fs.readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory() || entry.isSymbolicLink()).map(entry => entry.name); } catch { return []; }
 };
 const exists = (...file: string[]) => fs.existsSync(PathModule.join(...file));
 
 function versionOf(folder: string, instance: string): string | null {
-	try {
-		const found = JSON.parse(read(instance, 'mmc-pack.json')).components.find((part: any) => part.uid == 'net.minecraft')?.version;
-		if (found) return found;
-	} catch {}
-	const [, logged] = read(folder, 'logs', 'latest.log').slice(0, 20000).match(/Loading Minecraft (\d+(?:\.\d+)+)/) ?? [];
+	const found = readJson(PathModule.join(instance, 'mmc-pack.json'))?.components?.find?.((part: any) => part?.uid == 'net.minecraft')?.version;
+	if (found) return found;
+	const [, logged] = readStart(PathModule.join(folder, 'logs', 'latest.log')).match(/Loading Minecraft (\d+(?:\.\d+)+)/) ?? [];
 	if (logged) return logged;
-	const data = Number(read(folder, 'options.txt').match(/^version:(\d+)/m)?.[1]);
+	const data = Number(readText(PathModule.join(folder, 'options.txt')).match(/^version:(\d+)/m)?.[1]);
 	return DATA_VERSIONS.filter(([first]) => first <= data).at(-1)?.[1] ?? null;
 }
 function lastPlayed(folder: string): number {
@@ -60,7 +62,7 @@ export const knows = ({ version }: Game, first: string) => !version || !!Version
 
 /** Adds the pack to the ones that are on. Everything else in the file stays as it is. Returns whether it is on. */
 export function enablePack({ folder }: Game): boolean {
-	const file = PathModule.join(folder, 'options.txt'), text = read(file), entry = `file/${PACK}`;
+	const file = PathModule.join(folder, 'options.txt'), text = readText(file), entry = `file/${PACK}`;
 	if (!text) return false;
 	const eol = text.includes('\r\n') ? '\r\n' : '\n', line = text.match(/^resourcePacks:(.*?)\r?$/m);
 	let packs: unknown = ['vanilla'];

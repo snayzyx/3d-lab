@@ -9,9 +9,9 @@ import { display_presets } from '../display_mode/display_mode';
 import { applyPictures, fixedDensity, Leftovers, projectDetail, showsPicture, type Picture, type PictureJob } from './atlas.ts';
 import { checkRetime, describeLost, findAnimation as search, rememberMovement, retime, returnMovement, trimAnimations } from './movement.ts';
 import { cleanName, toNodeName } from './names.ts';
-import { runInSandbox } from './studio/sandbox.ts';
+import { changesParts, runInSandbox } from './studio/sandbox.ts';
 import type { Steps } from './visits.ts';
-import { adopt, checkCube, checkGroupRotation, defaultParent, findNode, guard, isCube, isGroup, modelCenter, refresh, shortId, ToolError, withContent, type Node } from './nodes.ts';
+import { adopt, checkCube, checkGroupRotation, defaultParent, findNode, findRemovable, guard, isCube, isGroup, modelCenter, refresh, shortId, ToolError, withContent, type Node } from './nodes.ts';
 import { FACES, type FaceKey, type Target } from './types.ts';
 
 const MAX_SCRIPT = 200000;
@@ -161,12 +161,7 @@ function* runScript({ script, format, version, name }: BuildInput, target: Targe
 		checkCube(shape, `"${cube.name}"`);
 		return { ...cube, shape, parent: resolveParent(cube.parent) };
 	});
-	const removes = [...new Set<Node>(plan.removes.map(findNode))];
-	for (const node of removes) {
-		guard(target, 'delete', node);
-		const locked = withContent(node).find((part: any) => part.locked);
-		if (locked) throw new ToolError(`"${locked.name}" is locked by the user. Leave it as it is and tell them.`);
-	}
+	const removes = findRemovable(plan.removes, target);
 	const repaints = plan.repainted.map((job: any) => {
 		const cube = findNode(job.id) as Cube;
 		const faces = FACES.filter(face => job.faces[face]);
@@ -182,9 +177,7 @@ function* runScript({ script, format, version, name }: BuildInput, target: Targe
 		const before = findAnimation(animation.name);
 		if (before && Math.abs(before.length - animation.length) > 0.01) throw new ToolError(`"${before.name}" lasts ${before.length} s and also moves parts outside the selection. Keep that length.`);
 	}
-	if (!groups.length && !cubes.length && !removes.length && !repaints.length && !animations.length && !retimes.length && !Object.keys(plan.display).length && !plan.display_preset) {
-		throw new ToolError('The script built nothing. Call box, group, repaint, anim…');
-	}
+	if (!changesParts(plan)) throw new ToolError('The script built nothing. Call box, group, repaint, anim…');
 
 	const result = AiEdit.mutate(() => {
 		const leftovers = removes.length ? new Leftovers(removes.flatMap(withContent).filter(isCube)) : null;
@@ -229,7 +222,7 @@ function* runScript({ script, format, version, name }: BuildInput, target: Targe
 		retimes.forEach(retime);
 		const notes = animations.flatMap((animation: any) => addAnimation(animation, made, !!target));
 		notes.push(...describeLost(lost.filter(entry => !animations.some((a: any) => findAnimation(a.name)?.uuid == entry.animation))), ...plan.notes);
-		applyDisplay(plan, cubes);
+		applyDisplay(plan);
 		adopt(target, all);
 		return {
 			boxes: cubes.length, total: Cube.all.length,
@@ -288,7 +281,7 @@ function addAnimation({ name, length, loop, tracks, keep }: any, made: Map<strin
 }
 
 /** Where a hand holds an upright tool, and how big it looks in each place */
-function toolDisplay(cubes: any[]) {
+function toolDisplay() {
 	const all = [...Cube.all] as Cube[];
 	const low = [0, 1, 2].map(i => Math.min(...all.map(c => c.from[i]))), high = [0, 1, 2].map(i => Math.max(...all.map(c => c.to[i])));
 	const tall = high[1] - low[1], wide = Math.max(high[0] - low[0], high[2] - low[2]);
@@ -307,10 +300,10 @@ function toolDisplay(cubes: any[]) {
 	};
 }
 
-function applyDisplay(plan: any, cubes: any[]) {
+function applyDisplay(plan: any) {
 	const slots: Record<string, any> = {};
 	if (plan.display_preset) {
-		const preset = plan.display_preset == 'tool' ? toolDisplay(cubes) : display_presets.find((p: any) => p.id == plan.display_preset)?.areas;
+		const preset = plan.display_preset == 'tool' ? toolDisplay() : display_presets.find((p: any) => p.id == plan.display_preset)?.areas;
 		if (!preset) throw new ToolError(`There is no display preset "${plan.display_preset}". Use 'tool', 'block', 'item' or 'handheld'.`);
 		Object.assign(slots, preset);
 	}

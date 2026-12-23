@@ -1,5 +1,5 @@
 /** Says in plain French what a tool call does. */
-import { findNode } from './tools.ts';
+import { findNode } from './nodes.ts';
 
 export interface ActionText {
 	doing: string

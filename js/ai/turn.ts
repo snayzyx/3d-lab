@@ -13,8 +13,10 @@ import { getInfo, isInterface, linkTo, openInterface, SHEETS, type Link } from '
 import { FLAT_PROMPT } from './interface/prompt.ts';
 import { outcomeOf, selectNodes, stepOf, toggleStep, type Outcome } from './outcome.ts';
 import { REDO, SYSTEM_PROMPT } from './prompt.ts';
-import { ToolError } from './nodes.ts';
-import { getProject, parentOf, runTool, TOOLS } from './tools.ts';
+import { parentOf, ToolError } from './nodes.ts';
+import { imageBlock } from './look.ts';
+import { store, stored } from './files.ts';
+import { getProject, runTool, TOOLS } from './tools.ts';
 import { forgetScript } from './build.ts';
 import { resetSandbox, warmUp } from './studio/sandbox.ts';
 import { isVisiting, setupVisits, visit } from './visits.ts';
@@ -44,12 +46,8 @@ const SETTINGS_KEY = 'lab_chat_settings';
 const OLD_MODELS: Record<string, string> = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' };
 
 function readSettings(): { model: string, effort: string } {
-	try {
-		const { model, effort } = JSON.parse(localStorage.getItem(SETTINGS_KEY));
-		return { model: OLD_MODELS[model] ?? String(model ?? ''), effort: String(effort ?? '') };
-	} catch {
-		return { model: '', effort: '' };
-	}
+	const { model, effort } = stored(SETTINGS_KEY, { model: '', effort: '' });
+	return { model: OLD_MODELS[model] ?? String(model ?? ''), effort: String(effort ?? '') };
 }
 
 /** What the chat shows of one project */
@@ -77,7 +75,7 @@ export const state = Vue.observable({
 });
 
 export function saveSettings() {
-	localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+	store(SETTINGS_KEY, state.settings);
 }
 
 const refusal = (text: string): ToolResult => ({ isError: true, content: [{ type: 'text', text }] });
@@ -381,9 +379,9 @@ function compose(request: Request, target: Target | null, first: boolean): objec
 	const text = [request.redo ? REDO : '', request.text].filter(Boolean).join('\n\n');
 	return [
 		{ type: 'text', text: `<project>\n${project}\n</project>` },
-		...(item ? [{ type: 'text', text: 'The item:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: item.split(',')[1] } }] : []),
-		...(target?.pixels ? [{ type: 'text', text: 'The area, with a pink line around it, and what is next to it on the texture:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: pictureOfArea(target.pixels) } }] : []),
-		...(request.images ?? []).map(({ data, mimeType }) => ({ type: 'image', source: { type: 'base64', media_type: mimeType, data } })),
+		...(item ? [{ type: 'text', text: 'The item:' }, imageBlock(item.split(',')[1])] : []),
+		...(target?.pixels ? [{ type: 'text', text: 'The area, with a pink line around it, and what is next to it on the texture:' }, imageBlock(pictureOfArea(target.pixels))] : []),
+		...(request.images ?? []).map(({ data, mimeType }) => imageBlock(data, mimeType)),
 		{ type: 'text', text: text || 'See the picture.' },
 		...(request.brief ? [{ type: 'text', text: `Your notes from the project the user was in before: ${request.brief}` }] : []),
 	];

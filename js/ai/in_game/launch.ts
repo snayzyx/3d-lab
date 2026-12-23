@@ -1,5 +1,6 @@
 /** Starts Minecraft by itself in a folder of 3D-Lab, straight into the test world. The launchers and their profiles are not touched. */
 import { app, child_process, fs, PathModule } from '../../native_apis';
+import { readText, writeFile } from '../files.ts';
 import { findGames, PACK, places, type Game } from './games.ts';
 import type { Runtime } from './runtimes.ts';
 import { isPlaying, WORLD } from './world.ts';
@@ -14,15 +15,13 @@ export function writeOptions(folder: string, { data }: Runtime) {
 	if (fs.existsSync(file)) return;
 	const kept = new Map<string, string>([['lang', 'fr_fr']]);
 	for (const game of findGames()) {
-		let text = '';
-		try { text = fs.readFileSync(join(game.folder, 'options.txt'), 'utf8'); } catch {}
+		const text = readText(join(game.folder, 'options.txt'));
 		if (!text) continue;
 		for (const line of text.split(/\r?\n/)) if (KEPT.test(line)) kept.set(line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1));
 		break;
 	}
 	const fixed = { version: data, onboardAccessibility: false, tutorialStep: 'none', skipMultiplayerWarning: true, joinedFirstServer: true, pauseOnLostFocus: false, narrator: 0, resourcePacks: JSON.stringify(['vanilla', `file/${PACK}`]) };
-	fs.mkdirSync(folder, { recursive: true });
-	fs.writeFileSync(file, [...Object.entries(fixed), ...kept].map(([key, value]) => `${key}:${value}`).join('\n') + '\n');
+	writeFile(file, [...Object.entries(fixed), ...kept].map(([key, value]) => `${key}:${value}`).join('\n') + '\n');
 }
 
 /** Alone in a world of one's own, the game asks for no account */
@@ -54,9 +53,7 @@ export function launch(runtime: Runtime, folder: string, modded: boolean, failed
 	running.set(folder, child);
 	const over = (bad: boolean) => {
 		if (running.get(folder) == child) running.delete(folder);
-		let text = '';
-		if (bad) try { text = fs.readFileSync(log, 'utf8').slice(-3000); } catch {}
-		if (bad) failed(text);
+		if (bad) failed(readText(log).slice(-3000));
 	};
 	child.on('error', () => over(true));
 	child.on('exit', code => over(!!code));

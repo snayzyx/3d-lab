@@ -1,5 +1,7 @@
 /** The versions of Minecraft that the launchers of this computer have downloaded, ready to start from there. Nothing is written in their folders. */
 import { app, fs, PathModule, zlib } from '../../native_apis';
+import { isForHere, pathOf } from '../../../electron/ai/libraries.js';
+import { readJson, readText } from '../files.ts';
 import { places } from './games.ts';
 
 export interface Runtime {
@@ -24,7 +26,6 @@ export const portableFolder = () => join(app.getPath('userData'), 'minecraft_por
 /** Where launchers keep what they downloaded, laid out like ours */
 export const launcherFolders = () => [join(places.appdata, 'ModrinthApp', 'meta'), join(places.appdata, '.minecraft'), join(places.appdata, 'PrismLauncher')];
 const list = (folder: string): string[] => { try { return fs.readdirSync(folder); } catch { return []; } };
-const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const exists = (file: string) => fs.existsSync(file);
 
 /** One file out of a jar, reading only its ends */
@@ -60,32 +61,22 @@ function findJavas(): Java[] {
 	for (const maker of ['Eclipse Adoptium', 'Java', 'Zulu', 'Microsoft']) inside(join(programs, maker));
 	return homes.flatMap(home => {
 		const file = join(home, 'bin', 'javaw.exe');
-		let release = '';
-		try { release = fs.readFileSync(join(home, 'release'), 'utf8'); } catch {}
-		const major = Number(release.match(/JAVA_VERSION="(\d+)/)?.[1]);
+		const major = Number(readText(join(home, 'release')).match(/JAVA_VERSION="(\d+)/)?.[1]);
 		return major && exists(file) ? [{ file, major }] : [];
 	});
 }
 
-/** Whether a part of the game is for this kind of computer */
-const isForHere = (library: any): boolean => {
-	let allowed = !library.rules;
-	for (const { action, os } of library.rules ?? []) if (!os || os.name == 'windows') allowed = action == 'allow';
-	return allowed && !/:natives-(?!windows$)/.test(library.name);
-};
 /** The game without its mod loader: these start it another way, or are for it alone */
 const LOADERS = /^(net\.fabricmc|net\.neoforged|net\.minecraftforge|cpw\.mods|org\.spongepowered|org\.quiltmc)/;
-function pathOf(name: string): string {
-	const [group, id, version, kind] = name.split(':');
-	return join(...group.split('.'), id, version, `${id}-${version}${kind ? '-' + kind : ''}.jar`);
-}
 function make(json: any, jar: string, root: { libraries: string, assets: string }, javas: Java[], more: any[] = []): Runtime | null {
-	const own = JSON.parse(fromJar(jar, 'version.json') ?? 'null'), index = json?.assetIndex?.id;
-	if (!own?.stable || !index || !exists(join(root.assets, 'indexes', `${index}.json`))) return null;
+	const index = json?.assetIndex?.id;
+	if (!index || !exists(join(root.assets, 'indexes', `${index}.json`))) return null;
+	const own = JSON.parse(fromJar(jar, 'version.json') ?? 'null');
+	if (!own?.stable) return null;
 	const least = own.java_version ?? json.javaVersion?.majorVersion ?? json.compatibleJavaMajors?.[0];
 	const [java] = javas.filter(({ major }) => major >= least).sort((a, b) => a.major - b.major);
 	if (!java) return null;
-	const files = (list: any[]) => [...new Set<string>(list.map(library => join(root.libraries, pathOf(library.name))))];
+	const files = (list: any[]) => [...new Set<string>(list.map(library => join(root.libraries, pathOf(library.name).place)))];
 	const libraries = files([...json.libraries, ...more].filter(library => isForHere(library) && !LOADERS.test(library.name)));
 	if (!libraries.length || !libraries.every(exists)) return null;
 	const switches = (json.arguments?.jvm ?? []).filter((value: any) => typeof value == 'string' && value.startsWith('-XX:'));

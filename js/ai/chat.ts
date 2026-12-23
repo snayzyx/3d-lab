@@ -6,12 +6,15 @@ import { boundsOf, nameOfPixels, readPixels } from './area.ts';
 import { labelOfKeys, readKeys, setupKeys, signKeys } from './keys.ts';
 import { setupBuild } from './build.ts';
 import { ipcRenderer } from '../native_apis';
+import { store, stored } from './files.ts';
+import { later } from './later.ts';
 import { Tour } from './home/tour.ts';
-import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
+import { setupInterfacePanel } from './interface/panel.ts';
 import { isInterface, setupInterfaceProject, SHEETS } from './interface/project.ts';
 import { startProject } from './kind.ts';
 import { askSaveStyle, manageStyles } from './styles/dialogs.ts';
 import { Styles } from './styles/library.ts';
+import { TITLE } from './in_game/portable.ts';
 import { canSend } from './in_game/send.ts';
 import { ask, tryInGame } from './in_game/ask.ts';
 import { canShow, play, show } from './outcome.ts';
@@ -50,15 +53,6 @@ const MIN_CENTER = 420;
 
 /** `sign` tells two areas or two sets of keys apart */
 interface Chip { uuid: string, name: string, face?: FaceKey, sign?: string }
-
-function stored<T extends object>(key: string, fallback: T): T {
-	try {
-		return { ...fallback, ...JSON.parse(localStorage.getItem(key)) };
-	} catch {
-		return fallback;
-	}
-}
-const store = (key: string, value: object) => localStorage.setItem(key, JSON.stringify(value));
 
 /** What was being written in each tab. The start screen has its own. */
 const drafts = new Map<string, { text: string, images: AttachedImage[] }>();
@@ -123,8 +117,22 @@ async function readImage(file: Blob): Promise<AttachedImage> {
 const duration = (seconds: number) => seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}`;
 const imagesIn = (data: DataTransfer | null) => Array.from(data?.files ?? []).filter(file => file.type.startsWith('image/'));
 
+/** Something Claude said. On its own, so that it is only worked out again when its text changes. */
+const Words = {
+	props: { text: String },
+	computed: {
+		html(): string {
+			return DOMPurify.sanitize(marked(this.text) as string, {
+				ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr'],
+				ALLOWED_ATTR: [],
+			});
+		},
+	},
+	template: '<div class="ai_claude" data-ai="claude" v-html="html"></div>',
+};
+
 const component = {
-	components: { 'ai-pick': Picker },
+	components: { 'ai-pick': Picker, 'ai-words': Words },
 	data: () => ({
 		state, layout,
 		text: '',
@@ -220,12 +228,6 @@ const component = {
 		setInterval(() => { if (this.state.now.busy) this.clock = Date.now(); }, 1000);
 	},
 	methods: {
-		render(text: string): string {
-			return DOMPurify.sanitize(marked(text) as string, {
-				ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr'],
-				ALLOWED_ATTR: [],
-			});
-		},
 		usageText: ({ usage: { written, read }, seconds }: { usage: Usage, seconds?: number }) => `${seconds ? duration(seconds) + ' · ' : ''}${written.toLocaleString('fr')} tokens écrits, ${read.toLocaleString('fr')} lus`,
 		usageDetail: ({ cached }: Usage) => `Et ${cached.toLocaleString('fr')} relus depuis la mémoire de Claude, qui comptent très peu`,
 		chipLabel: (chip: Chip) => chip.face ? `${chip.name} · face ${FACE_NAMES[chip.face]}` : chip.name,
@@ -257,10 +259,13 @@ const component = {
 		},
 		openDraft(tab: string) {
 			if (tab == this.tab) return;
-			drafts.set(this.tab, { text: this.text, images: this.images });
+			// A closed tab does not come back
+			if (!this.tab || ModelProject.all.some(project => project.uuid == this.tab)) {
+				drafts.set(this.tab, { text: this.text, images: this.images });
+				tab_styles.set(this.tab, this.style);
+			} else tab_styles.delete(this.tab);
 			const { text, images } = drafts.get(tab) ?? { text: '', images: [] };
 			drafts.delete(tab);
-			tab_styles.set(this.tab, this.style);
 			Object.assign(this, { tab, text, images, recalled: -1, style: tab_styles.get(tab) ?? '' });
 		},
 		readOutcome() {
@@ -468,7 +473,7 @@ const component = {
 							<div class="ai_thumbs" v-if="item.thumbs && item.thumbs.length"><img v-for="thumb in item.thumbs" :src="thumb" alt="Image jointe"></div>
 							<div v-if="item.text">{{ item.text }}</div>
 						</div>
-						<div v-else-if="item.role == 'claude'" class="ai_claude" data-ai="claude" v-html="render(item.text)"></div>
+						<ai-words v-else-if="item.role == 'claude'" :text="item.text"></ai-words>
 						<div v-else-if="item.role == 'action'" class="ai_action" data-ai="action"><i class="material-icons" aria-hidden="true">check</i><span>{{ item.text }}</span></div>
 						<div v-else-if="item.role == 'usage'" class="ai_usage" data-ai="usage" :title="usageDetail(item.usage)">{{ usageText(item) }}</div>
 						<div v-else class="ai_notice" data-ai="notice">
@@ -562,18 +567,18 @@ export function setupChat() {
 	const game = document.createElement('div');
 	game.id = 'lab_in_game_open';
 	game.className = 'tool';
-	game.title = 'Tester en jeu (clic droit : réglages)';
+	game.title = TITLE;
 	game.hidden = true;
 	game.innerHTML = '<i class="material-icons icon">sports_esports</i>';
 	game.addEventListener('click', () => tryInGame());
 	game.addEventListener('contextmenu', () => ask());
 	button.before(game);
 
-	const refresh = () => view.refresh();
-	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo update_texture_selection update_keyframe_selection finished_selection_change select_animation', () => setTimeout(refresh, 0));
+	const refresh = () => view.refresh(), soon = later(refresh);
+	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo update_texture_selection update_keyframe_selection finished_selection_change select_animation', soon);
 	Blockbench.on('canvas_select', data => {
 		view.onCanvasSelect(data);
-		setTimeout(refresh, 0);
+		soon();
 	});
 	window.addEventListener('resize', () => {
 		const before = Interface.chat_needs_room;

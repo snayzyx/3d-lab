@@ -21,4 +21,5 @@ export function toEuler(m) {
 	const list = Math.abs(m[6]) < 0.999999 ? [Math.atan2(m[7], m[8]), y, Math.atan2(m[3], m[0])] : [0, y, Math.atan2(-m[1], m[4])];
 	return list.map(a => tidy(a / RAD));
 }
+export const isPoint = v => Array.isArray(v) && v.length == 3 && v.every(Number.isFinite);
 export const tidy = n => Math.round(n * 1000) / 1000 || 0;

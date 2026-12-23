@@ -1,6 +1,6 @@
 /** The project behind the "Interface" tab: its pictures, what the game needs to know about them, and the item they go with. */
 import { renderIcon } from '../look.ts';
-import { cleanName } from '../names.ts';
+import { cleanName, titleOf } from '../names.ts';
 import { createSheets } from '../studio/flat.js';
 import { LAYOUTS, makeLayout } from './layouts.js';
 import { readLines } from './render.js';
@@ -137,20 +137,19 @@ export function checkInfo(info: any): Info {
 // Making one
 
 const nameOf = (project: any): string => project.name || project.geometry_name || '';
-const titleOf = (name: string) => { const words = name.replace(/[_-]+/g, ' ').trim(); return words && words[0].toUpperCase() + words.slice(1); };
 
 /** The colours that cover the most of the textures, for models painted by hand */
 export function mainColors(): string[] {
-	const counts = new Map<string, number>();
+	const counts = new Map<number, number>();
 	for (const texture of Texture.all) {
 		if (!texture.width || !texture.canvas?.width) continue;
 		const { data } = texture.ctx.getImageData(0, 0, texture.canvas.width, texture.canvas.height);
 		for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) {
-			const key = '#' + [0, 1, 2].map(k => Math.min(255, Math.round(data[i + k] / 16) * 16).toString(16).padStart(2, '0')).join('');
+			const key = Math.round(data[i] / 16) << 16 | Math.round(data[i + 1] / 16) << 8 | Math.round(data[i + 2] / 16);
 			counts.set(key, (counts.get(key) ?? 0) + 1);
 		}
 	}
-	return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([color]) => color);
+	return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([key]) => '#' + [key >> 16, key >> 8 & 255, key & 255].map(n => Math.min(255, n * 16).toString(16).padStart(2, '0')).join(''));
 }
 /** What an interface takes from the open project */
 export function linkTo(project: ModelProject): Link {

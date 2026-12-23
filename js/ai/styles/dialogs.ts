@@ -1,9 +1,9 @@
 /** Keeping a style, and looking after the ones that are there. */
+import { titleOf } from '../names.ts';
 import { Styles } from './library.ts';
 
-const titleOf = (name: string) => { const words = name.replace(/[_-]+/g, ' ').trim(); return words && words[0].toUpperCase() + words.slice(1); };
 
-export function askSaveStyle(then?: (id: string) => void) {
+export function askSaveStyle() {
 	if (!Styles.canSave()) return;
 	new Dialog({
 		id: 'lab_save_style',
@@ -19,7 +19,6 @@ export function askSaveStyle(then?: (id: string) => void) {
 			try {
 				const style = Styles.save(name);
 				Blockbench.showQuickMessage(`Style « ${style.name} » enregistré`, 2000);
-				then?.(style.id);
 			} catch (error) {
 				Blockbench.showMessageBox({ title: 'Style', message: String((error as Error).message), icon: 'error' } as any);
 			}

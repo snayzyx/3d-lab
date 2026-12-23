@@ -224,9 +224,6 @@
 	color: var(--color-subtle_text);
 	font-size: 14.5px;
 }
-.home_list .home_project {
-	padding: 6px 48px 6px 6px;
-}
 #start_screen .home_list button.home_project {
 	display: grid;
 	grid-template-columns: 52px 1fr auto;

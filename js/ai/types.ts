@@ -31,6 +31,8 @@ export interface ToolDef {
 	description: string
 	inputSchema: object
 }
+/** An object, as the schema of a tool describes it */
+export const objectSchema = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
 /** Tokens of one message */
 export interface Usage { written: number, read: number, cached: number }

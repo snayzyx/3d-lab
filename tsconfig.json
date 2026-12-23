@@ -18,7 +18,7 @@
     "allowJs": true,
     "allowUmdGlobalAccess": true,
     "allowImportingTsExtensions": true,
-    "rootDir": "js",
+    "rootDir": ".",
 
     "noEmit": true
   }

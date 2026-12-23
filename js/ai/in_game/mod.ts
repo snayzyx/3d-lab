@@ -1,8 +1,9 @@
 /** What the mod of 3D-Lab (folder `mod`) plays in the game: each bone as an item of its own, with where it is at every moment. */
 import { fs, PathModule } from '../../native_apis';
+import { writeFile, writeFiles } from '../files.ts';
 import { cornersOf, makeFixed, shownCubes } from './fixed.ts';
 import type { Runtime } from './runtimes.ts';
-import { SPACE, writeFiles } from './send.ts';
+import { SPACE } from './send.ts';
 
 const { join } = PathModule;
 /** From here on the game is not scrambled, and one mod fits all versions */
@@ -13,9 +14,7 @@ const stageOf = (folder: string) => join(folder, '3dlab', 'scene.json'), jarOf =
 /** Whether the open game was started with the mod */
 export const hasMod = (folder: string) => fs.existsSync(stageOf(folder));
 export function putMod(folder: string) {
-	const jar = fs.readFileSync(decodeURIComponent(new URL('assets/3d-lab-mod.jar', document.baseURI).pathname).replace(/^\/(?=\w:)/, ''));
-	fs.mkdirSync(join(folder, 'mods'), { recursive: true });
-	fs.writeFileSync(jarOf(folder), jar);
+	writeFile(jarOf(folder), fs.readFileSync(decodeURIComponent(new URL('assets/3d-lab-mod.jar', document.baseURI).pathname).replace(/^\/(?=\w:)/, '')));
 }
 export function leaveMod(folder: string) {
 	for (const file of [stageOf(folder), jarOf(folder)]) fs.rmSync(file, { force: true });
@@ -110,7 +109,6 @@ export function writeStage(folder: string, pack: string, { name, moving, still, 
 	}
 	// The mod looks for a new stamp, so the file has to appear all at once and after everything else
 	const file = stageOf(folder), stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-	fs.mkdirSync(PathModule.dirname(file), { recursive: true });
-	fs.writeFileSync(file + '.new', JSON.stringify({ stamp, name, at: (moving ?? still)?.at ?? [0, 0, 0], bounds: (moving ?? still)?.box, bones, animations, gui }));
+	writeFile(file + '.new', JSON.stringify({ stamp, name, at: (moving ?? still)?.at ?? [0, 0, 0], bounds: (moving ?? still)?.box, bones, animations, gui }));
 	fs.renameSync(file + '.new', file);
 }

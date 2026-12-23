@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchApp, newProject, fakeClaude, script } from './harness.mjs';
+import { launchApp, fakeClaude, script } from './harness.mjs';
 
 let lab, page;
 before(async () => { lab = await launchApp(fakeClaude()); page = lab.page; });

@@ -1,5 +1,5 @@
 /** Where the bones are during an animation: feet that stay planted, and what goes through the ground. */
-import { I, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, tidy } from './maths.js';
+import { I, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, isPoint, tidy } from './maths.js';
 
 const NONE = [0, 0, 0], ONE = [1, 1, 1];
 const length = v => Math.hypot(...v);
@@ -114,7 +114,6 @@ export function plant({ bone: { key, name: label }, index, move, options }, anim
 	if (length(sub(shin.origin, thigh.origin)) < 0.1 || length(sub(foot.origin, shin.origin)) < 0.1) throw new Error(`anim "${name}": plant("${label}") needs the pivots of "${thigh.name}", "${shin.name}" and "${label}" at the hip, the knee and the ankle.`);
 	const bend = options.bend ?? [0, 0, -1];
 	const path = [];
-	const isPoint = v => Array.isArray(v) && v.length == 3 && v.every(Number.isFinite);
 	const checked = v => { if (v === 0) return NONE; if (!isPoint(v)) throw new Error(`anim "${name}": plant("${label}") moves by [x, y, z] numbers, got ${JSON.stringify(v)}.`); return v; };
 	checked(bend);
 	const isPath = move && typeof move == 'object' && !Array.isArray(move);

@@ -69,7 +69,7 @@ function pixels(r: Rect): Rect {
 	return { x, y, w: Math.max(1, Math.ceil(r.x + r.w - 1e-6) - x), h: Math.max(1, Math.ceil(r.y + r.h - 1e-6) - y) };
 }
 
-function toHex(data: Uint8ClampedArray, i: number): string {
+export function toHex(data: Uint8ClampedArray, i: number): string {
 	const hex = [data[i], data[i + 1], data[i + 2], data[i + 3]].map(n => n.toString(16).padStart(2, '0')).join('');
 	return '#' + (hex.endsWith('ff') ? hex.slice(0, 6) : hex);
 }
@@ -273,7 +273,7 @@ export function setPixels(tex: Texture, pixels: { x: number, y: number, color: U
 	UVEditor.vue.updateTexture();
 }
 
-function toCanvas(data: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
+export function toCanvas(data: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
 	const canvas = document.createElement('canvas');
 	canvas.width = w; canvas.height = h;
 	canvas.getContext('2d').putImageData(new ImageData(data as any, w, h), 0, 0);
@@ -325,7 +325,7 @@ function placeBlocks(tex: Texture, blocks: Block[], freed: Rect[], skip: (cube: 
 	const { data } = tex.ctx.getImageData(0, 0, width, height);
 	for (let i = 0; i < kept.length; i++) kept[i] = data[i * 4 + 3] ? 1 : 0;
 	eachUnused(freed, shown, (x, y, w) => kept.fill(0, y * width + x, y * width + x + w));
-	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (!shown.isFree(x, y, 1, 1)) kept[y * width + x] = 1;
+	shown.addTo(kept);
 
 	let taken = 0;
 	for (const n of kept) taken += n;
@@ -336,7 +336,7 @@ function placeBlocks(tex: Texture, blocks: Block[], freed: Rect[], skip: (cube: 
 	const order = blocks.slice().sort((a, b) => b.h - a.h || b.w - a.w);
 	const makeGrid = () => {
 		const grid = new PixelGrid(tex.canvas.width, tex.canvas.height);
-		for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (kept[y * width + x]) grid.mark(x, y, 1, 1);
+		grid.put(kept, width);
 		for (const block of order) if (block.x !== undefined) grid.mark(block.x, block.y, block.w, block.h);
 		return grid;
 	};

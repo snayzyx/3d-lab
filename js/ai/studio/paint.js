@@ -17,7 +17,7 @@ export function readColor(color) {
 	return [0, 2, 4, 6].map(i => i < hex.length ? parseInt(hex.slice(i, i + 2), 16) : 255);
 }
 
-const toLinear = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+export const toLinear = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 const fromLinear = c => clamp(Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255), 0, 255);
 
 function toOklch([r, g, b]) {
@@ -208,10 +208,10 @@ function cells(x, y, size, seed) {
 		const d = Math.hypot(dx, dy);
 		if (d < best) { next = best; best = d; id = at(gx, gy, seed + 2); off = [dx, dy]; } else if (d < next) next = d;
 	}
-	return { edge: next - best, id, dx: off[0], dy: off[1], near: best };
+	return { edge: next - best, id, dx: off[0], dy: off[1] };
 }
 
-function flameAt(p, r, x, y, w, h) {
+function flameAt(p, x, y, w, h) {
 	// Two layers of noise that rise with the animation. They move by one whole period, so that the last frame leads to the first
 	const rows = 4, move = p.frame * rows;
 	const n = soft(x / 3.4, y / 4.6 * 1 + move, p.seed, rows) * 0.62 + soft(x / 1.7, y / 2.3 + move * 2, p.seed + 3, rows * 2) * 0.38;
@@ -524,7 +524,7 @@ export const KINDS = {
 	},
 
 	flame(p, r) {
-		p.each((x, y) => fire(r, flameAt(p, r, x, y, p.w, p.h)));
+		p.each((x, y) => fire(r, flameAt(p, x, y, p.w, p.h)));
 		// Loose sparks above
 		for (let i = 0; i < p.w * p.h / 110; i++) {
 			const x = Math.floor(at(i, 1, p.seed) * p.w), y = Math.floor((at(i, 2, p.seed) - p.frame + 1) % 1 * p.h * 0.8);

@@ -2,6 +2,7 @@
 import { getFaceKeyFromIndex } from '../util/util';
 import { edgesOf, readPixels } from './area.ts';
 import { facesShowing } from './atlas.ts';
+import { later } from './later.ts';
 
 /** Shorter than this on the screen is a click */
 const A_CLICK = 4;
@@ -158,12 +159,6 @@ export function setupAim() {
 	(BarItems.selection_tool as any).onCanvasClick = onCanvasClick;
 	Canvas.scene.add(outline);
 	Canvas.gizmos.push(outline);
-	let waiting = false;
-	const later = () => {
-		if (waiting) return;
-		waiting = true;
-		setTimeout(() => { waiting = false; refresh(); }, 0);
-	};
-	Blockbench.on('update_texture_selection select_mode select_project unselect_project select_texture finished_edit undo redo load_undo_save finished_selection_change' as any, later);
+	Blockbench.on('update_texture_selection select_mode select_project unselect_project select_texture finished_edit undo redo load_undo_save finished_selection_change' as any, later(refresh));
 }
 export const Aim = { outline };

@@ -1,6 +1,7 @@
 /** Some keys of an animation, selected on the timeline: the only ones a message may change. */
 import { AiEdit } from './ai_edit.ts';
 import { ToolError } from './nodes.ts';
+import { changesParts } from './studio/sandbox.ts';
 import type { Keys, Target } from './types.ts';
 
 /** More keys than this are not all written out */
@@ -112,7 +113,7 @@ export function describeKeys(keys: Keys): string[] {
 const REKEY = 'The user selected keys of an animation: only rekey((keys, track) => [...]) may change something.';
 /** Puts the keys of the script in place of the selected ones */
 export function applyRekey(target: Target, plan: any) {
-	if (plan.groups.length || plan.cubes.length || plan.removes.length || plan.repainted.length || plan.animations.length || plan.retimes.length || Object.keys(plan.display).length || plan.display_preset || !Array.isArray(plan.rekeyed)) throw new ToolError(REKEY);
+	if (changesParts(plan) || !Array.isArray(plan.rekeyed)) throw new ToolError(REKEY);
 	const { animation, tracks } = read(target.keys), jobs = tracks.map((track, n) => {
 		const place = `${track.group} ${track.channel}`, goal = target.keys.tracks[track.i], there = find(target.keys, goal), used = new Set<string>();
 		const number = (value: any, what: string) => {

@@ -3,11 +3,11 @@ import { itemPicture } from './draw.ts';
 import { makeLayout, placeOf } from './layouts.js';
 import { askPack } from './pack.ts';
 import { addPlain, centerWindow, FORMAT, findSheet, getInfo, isInterface, readSheets, setInfo, SHEETS, type Info, type SheetName } from './project.ts';
+import { later } from '../later.ts';
 import { isVisiting } from '../visits.ts';
 import { borders, enlarge, guiBounds, PADDING, renderGui, renderTooltip } from './render.js';
 
 let view: any = null;
-let waiting = false;
 /** After an undo or a file, pictures arrive later than the event */
 const followed = new WeakSet<HTMLImageElement>();
 function followLoading(texture: Texture) {
@@ -16,11 +16,7 @@ function followLoading(texture: Texture) {
 	texture.img.addEventListener('load', refreshPreview);
 }
 /** Draws at most once per frame, and only what is open */
-export function refreshPreview() {
-	if (waiting) return;
-	waiting = true;
-	requestAnimationFrame(() => { waiting = false; view?.draw(); drawGuides(); });
-}
+export const refreshPreview = later(() => { view?.draw(); drawGuides(); }, requestAnimationFrame);
 
 const GUIDES_KEY = 'lab_interface_guides';
 let guides_shown = localStorage.getItem(GUIDES_KEY) != 'false';

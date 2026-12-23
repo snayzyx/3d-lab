@@ -1,9 +1,10 @@
 /** Looks the user keeps, taken from models they like. One file each, beside the settings of the app. */
 import { Vue } from '../../lib/libs';
 import { app, fs, PathModule } from '../../native_apis';
+import { readJson, writeFile } from '../files.ts';
 import { projectDetail } from '../atlas.ts';
 import { isInterface, mainColors } from '../interface/project.ts';
-import { renderViews } from '../look.ts';
+import { imageBlock, renderViews } from '../look.ts';
 import { cleanName } from '../names.ts';
 
 export interface Style {
@@ -30,7 +31,7 @@ const isPicture = (value: unknown): value is string => typeof value == 'string' 
 
 function read(file: string): Style | null {
 	try {
-		const { id, name, picture, texture, materials, colors, detail, measures } = JSON.parse(fs.readFileSync(PathModule.join(folder(), file), 'utf8'));
+		const { id, name, picture, texture, materials, colors, detail, measures } = readJson(PathModule.join(folder(), file));
 		if (file != `${id}.json` || !cleanName(name) || !isPicture(picture)) return null;
 		return {
 			id, name: cleanName(name), picture, ...(isPicture(texture) ? { texture } : {}),
@@ -41,8 +42,7 @@ function read(file: string): Style | null {
 	} catch { return null; }
 }
 function write(style: Style) {
-	fs.mkdirSync(folder(), { recursive: true });
-	fs.writeFileSync(fileOf(style.id), JSON.stringify(style));
+	writeFile(fileOf(style.id), JSON.stringify(style));
 }
 const byName = (list: Style[]) => list.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 
@@ -119,6 +119,8 @@ export function setStyle(project: ModelProject, style: Style | null) {
 }
 /** What Claude can use by name: what the project has, and what its style brings */
 export const materialsAtHand = (): Record<string, any> => ({ ...active.get(Project as ModelProject)?.materials, ...Project.lab_materials });
+/** Those, as short as possible */
+export const describeMaterials = (): string => Object.entries(materialsAtHand()).map(([name, m]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
 /** The materials of the style that a script painted with. They now belong to the project. */
 export function borrowed(names: string[]): Record<string, any> {
 	const own = Project.lab_materials ?? {}, { materials = {} } = active.get(Project as ModelProject) ?? {} as Partial<Style>;
@@ -130,7 +132,7 @@ export const wantedDetail = (): number | null => active.get(Project as ModelProj
 export function describeStyle(style: Style | null, told: string | null): object[] {
 	if (!style) return told ? [{ type: 'text', text: 'The style given earlier no longer applies.' }] : [];
 	if (style.id == told) return [];
-	const picture = (url: string) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: url.split(',')[1] } });
+	const picture = (url: string) => imageBlock(url.split(',')[1]);
 	return [
 		{ type: 'text', text: [
 			`<style name="${style.name.replace(/"/g, "'")}">`,

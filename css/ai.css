@@ -69,7 +69,7 @@ body.ai-open #ai_chat_open > .icon {
 	height: 14px;
 	border: 2px solid var(--color-accent);
 	border-right-color: transparent;
-	animation: ai_tab_working 0.9s linear infinite;
+	animation: ai_spin 0.9s linear infinite;
 }
 .project_tab.ai_done::before {
 	left: 20px;
@@ -78,9 +78,6 @@ body.ai-open #ai_chat_open > .icon {
 	height: 9px;
 	background: #4fd18b;
 	border: 1px solid var(--color-frame);
-}
-@keyframes ai_tab_working {
-	to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
 	.project_tab.ai_working::before { animation-duration: 6s; }

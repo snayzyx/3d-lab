@@ -18,6 +18,14 @@ export class PixelGrid {
 			this.used.fill(1, row * this.width + x1, row * this.width + x2);
 		}
 	}
+	/** Marks what is not 0 in a picture of cells, from the top left */
+	put(cells: Uint8Array, width: number) {
+		for (let row = 0; row * width < cells.length; row++) this.used.set(cells.subarray(row * width, (row + 1) * width), row * this.width);
+	}
+	/** The other way round, for a picture of the same size */
+	addTo(cells: Uint8Array) {
+		for (let i = 0; i < cells.length; i++) cells[i] |= this.used[i];
+	}
 	isFree(x: number, y: number, w: number, h: number): boolean {
 		return this.blockedAt(x, y, w, h) == -1;
 	}

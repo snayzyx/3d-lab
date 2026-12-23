@@ -79,6 +79,17 @@ export function guard(target: Target | null, action: ScopeAction, node: Node | n
 	if (refusal) throw new ToolError(node ? `"${node.name}": ${refusal}` : refusal);
 }
 
+/** The parts that go with these ids, each once, if they may be deleted */
+export function findRemovable(ids: string[], target: Target | null): Node[] {
+	const nodes = [...new Set<Node>(ids.map(findNode))];
+	for (const node of nodes) {
+		guard(target, 'delete', node);
+		const locked = withContent(node).find((part: any) => part.locked);
+		if (locked) throw new ToolError(`"${locked.name}" is locked by the user. Leave it as it is and tell them.`);
+	}
+	return nodes;
+}
+
 export function readParent(value: string, what: string): Group | null {
 	if (value == 'root') return null;
 	const parent = findNode(value);

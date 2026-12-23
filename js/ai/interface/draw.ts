@@ -1,10 +1,12 @@
 /** The tools Claude gets in an "Interface" tab. */
 import { AiEdit } from '../ai_edit.ts';
+import { toCanvas } from '../atlas.ts';
+import { toBase64 } from '../files.ts';
 import { withScript } from '../build.ts';
 import { ToolError } from '../nodes.ts';
 import { runInSandbox } from '../studio/sandbox.ts';
-import { borrowed, materialsAtHand } from '../styles/library.ts';
-import type { Area, Target, ToolDef, ToolResult } from '../types.ts';
+import { borrowed, describeMaterials, materialsAtHand } from '../styles/library.ts';
+import { objectSchema as object, type Area, type Target, type ToolDef, type ToolResult } from '../types.ts';
 import { touchedSince, type Steps } from '../visits.ts';
 import { makeLayout, placeOf } from './layouts.js';
 import { checkInfo, findSheet, getInfo, moveLayers, nameAfterContent, readSheets, setInfo, SHEETS, writeSheets, type Sheet, type SheetName } from './project.ts';
@@ -14,7 +16,6 @@ const MAX_TRIES = 3;
 const MAX_SIDE = 1024;
 const BACKDROP = [82, 92, 106, 255];
 
-const object = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 export const FLAT_TOOLS: ToolDef[] = [
 	{ name: 'get_project', description: 'What this tab holds, as it is now. Each user message already comes with this.', inputSchema: object({}) },
 	{
@@ -63,7 +64,7 @@ function describe(target: Target | null): string {
 			else from = [x, y];
 		}
 	} else lines.push('GUI: none yet.');
-	const materials = Object.entries(materialsAtHand()).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
+	const materials = describeMaterials();
 	if (materials) lines.push(`Materials ready to use: ${materials}`);
 	if (target?.area) lines.push(`The user selected an area of the ${target.area.sheet}, you may only change this: ${target.area.boxes.slice(0, 12).map(([x, y, w, h]) => `x ${x - from[0]} to ${x - from[0] + w - 1}, y ${y - from[1]} to ${y - from[1] + h - 1}`).join('; ')}`);
 	return lines.join('\n');
@@ -141,12 +142,7 @@ function* runScript({ script }: { script?: string }, target: Target | null): Ste
 }
 const same = (a: Sheet, b?: Sheet) => !!b && a.w == b.w && a.h == b.h && a.data.every((n, i) => n == b.data[i]);
 
-export function toPng(p: Sheet): string {
-	const canvas = document.createElement('canvas');
-	canvas.width = p.w; canvas.height = p.h;
-	canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.data), p.w, p.h), 0, 0);
-	return canvas.toDataURL('image/png').split(',')[1];
-}
+export const toPng = ({ data, w, h }: Sheet): string => toBase64(toCanvas(data, w, h));
 const onBackdrop = (parts: { p: Sheet, x: number, y: number }[], w: number, h: number): Sheet => {
 	const out = picture(w, h);
 	for (let i = 0; i < out.data.length; i += 4) out.data.set(BACKDROP, i);

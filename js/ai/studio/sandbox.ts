@@ -26,6 +26,9 @@ parent.postMessage('open', '*');
 
 export class ScriptError extends Error {}
 
+/** Whether what a build script answers touches anything besides chosen pixels or keys */
+export const changesParts = (plan: any): boolean => [plan.groups, plan.cubes, plan.removes, plan.repainted, plan.animations, plan.retimes, Object.keys(plan.display)].some(list => list.length) || !!plan.display_preset;
+
 type Waiting = Map<number, (answer: any) => void>;
 interface Room { frame: HTMLIFrameElement, waiting: Waiting, port: MessagePort | null, ready: Promise<boolean>, close(): void }
 /** One for each project: what the script of one agent defines does not reach the others */

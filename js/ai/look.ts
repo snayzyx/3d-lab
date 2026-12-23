@@ -1,4 +1,9 @@
 /** Pictures of the model for Claude, taken without disturbing what the user sees. */
+import { toBase64 } from './files.ts';
+
+/** A picture in a message to Claude */
+export const imageBlock = (data: string, media_type = 'image/png') => ({ type: 'image', source: { type: 'base64', media_type, data } });
+
 export const VIEWS = {
 	iso: { label: 'from the front right, above', direction: [-0.8, 0.6, -1] },
 	iso_back: { label: 'from the back left, above', direction: [0.8, 0.6, 1] },
@@ -62,7 +67,7 @@ export function renderViews(angles: (ViewAngle | { direction: number[], up: numb
 				camera.right = camera.top = half;
 				camera.updateProjectionMatrix();
 				renderer.render(Canvas.scene, camera);
-				images.push(canvas.toDataURL('image/png').split(',')[1]);
+				images.push(toBase64(canvas));
 			}
 		} finally {
 			Canvas.scene.background = background;

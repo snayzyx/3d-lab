@@ -1,5 +1,6 @@
 /** The world "3D-Lab": flat, creative, always noon. Whoever enters gets the thing to try in their hand and in front of them. */
 import { fs, PathModule } from '../../native_apis';
+import { inFolder, readText, writeFile } from '../files.ts';
 import { byte, float, int, Ints, long, toNbt } from './nbt.ts';
 import type { Runtime } from './runtimes.ts';
 
@@ -7,11 +8,7 @@ export const WORLD = '3D-Lab';
 const FLOOR = -60;
 const has = (runtime: Runtime, version: string) => !!VersionUtil.compare(runtime.version, '>=', version);
 
-function save(root: string, file: string, content: string | Buffer) {
-	const place = PathModule.join(root, ...file.split('/'));
-	fs.mkdirSync(PathModule.dirname(place), { recursive: true });
-	fs.writeFileSync(place, content);
-}
+const save = (root: string, file: string, content: string | Buffer) => writeFile(inFolder(root, file), content);
 
 function makeLevel(root: string, runtime: Runtime) {
 	const { data, version } = runtime, stamp = int(data);
@@ -61,7 +58,7 @@ function writePack(root: string, runtime: Runtime, { hand, front, hint }: Scene,
 	};
 	const [folder, tags] = has(runtime, '1.21') ? ['function', 'tags/function'] : ['functions', 'tags/functions'];
 	const seen = JSON.stringify([hand, front, hint]), file = PathModule.join(pack, 'scene.json');
-	if (!again && fs.existsSync(file) && fs.readFileSync(file, 'utf8') == seen) return false;
+	if (!again && readText(file) == seen) return false;
 	save(pack, 'scene.json', seen);
 	for (const name in functions) save(pack, `data/3dlab/${folder}/${name}.mcfunction`, functions[name]);
 	save(pack, `data/minecraft/${tags}/tick.json`, JSON.stringify({ values: ['3dlab:tick'] }));

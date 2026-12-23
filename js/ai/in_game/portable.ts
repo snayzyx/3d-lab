@@ -4,7 +4,7 @@ import { launcherFolders } from './runtimes.ts';
 
 /** Same as VERSION in electron/ai/minecraft.js */
 export const PORTABLE = '26.3';
-const TITLE = 'Tester en jeu (clic droit : réglages)', TOAST = 'lab_minecraft_fetch', MB = 1e6;
+export const TITLE = 'Tester en jeu (clic droit : réglages)', TOAST = 'lab_minecraft_fetch', MB = 1e6;
 interface Result { ok: boolean, stopped?: boolean, error?: string }
 
 let going = false, said = '';

@@ -1,5 +1,6 @@
 /** Writes the pictures as a resource pack for Minecraft Java 1.21.2 and later. */
 import { fs, PathModule } from '../../native_apis';
+import { inFolder, store, stored, toJson, toPngFile, writeFiles } from '../files.ts';
 import { borders, guiBounds } from './render.js';
 import { makeLayout, placeOf, TITLED } from './layouts.js';
 import { findSheet, getInfo, isInterface, readSheets } from './project.ts';
@@ -17,9 +18,8 @@ const plainBorder = (border: number | number[]) => {
 	const [left, top, right, bottom] = borders(border);
 	return left == top && top == right && right == bottom ? left : { left, top, right, bottom };
 };
-const png = (texture: { canvas: HTMLCanvasElement }) => Buffer.from(texture.canvas.toDataURL('image/png').split(',')[1], 'base64');
 
-export function commandFor({ space, name, item }: PackOptions): string {
+function commandFor({ space, name, item }: PackOptions): string {
 	const id = item.includes(':') ? item : 'minecraft:' + item;
 	return `/give @s ${id}[minecraft:tooltip_style="${space}:${name}"]`;
 }
@@ -55,7 +55,7 @@ export function guiTitleFor(options: PackOptions): { holder: string, text: strin
 	const parts = titleParts(options).map(part => `{${Object.entries(part).map(([key, value]) => `${key}:${quote(value)}`).join(',')}}`);
 	return { holder, text: `[${parts.join(',')}]` };
 }
-export function guiCommandFor(options: PackOptions): string | null {
+function guiCommandFor(options: PackOptions): string | null {
 	const title = guiTitleFor(options);
 	return title && `/give @s ${title.holder}[custom_name=${title.text}]${title.holder == 'chest' ? ' 2' : ''}`;
 }
@@ -73,22 +73,21 @@ function checkPictures(): string | null {
 /** Which files a pack with these names would write, relative to its folder */
 function plan({ space, name }: PackOptions): [string, () => string | Buffer][] {
 	const { tooltip, gui } = getInfo(), files: [string, () => string | Buffer][] = [], textures = `assets/${space}/textures/gui`, there = readSheets();
-	const json = (value: object) => JSON.stringify(value, null, '\t') + '\n';
 	if (hasTooltip()) for (const part of ['background', 'frame'] as const) {
 		const texture = findSheet(part);
 		const file = `${textures}/sprites/tooltip/${name}_${part}.png`, { border, stretch } = tooltip[part];
-		files.push([file, () => png(texture)], [file + '.mcmeta', () => json({ gui: { scaling: { type: 'nine_slice', width: texture.canvas.width, height: texture.canvas.height, border: plainBorder(border), ...(stretch ? { stretch_inner: true } : {}) } } })]);
+		files.push([file, () => toPngFile(texture.canvas)], [file + '.mcmeta', () => toJson({ gui: { scaling: { type: 'nine_slice', width: texture.canvas.width, height: texture.canvas.height, border: plainBorder(border), ...(stretch ? { stretch_inner: true } : {}) } } })]);
 	}
 	const texture = gui && there.gui && findSheet('gui');
 	if (texture) {
 		const { size: [width, height], slots, title } = makeLayout(gui.layout, gui), { x, y, shown } = placeOf(gui);
 		const pick = (player: boolean) => slots.filter(slot => (slot.role == 'player') == player).map(({ x, y, size, role }) => ({ x, y, ...(player ? {} : { role }), ...(size == 18 ? {} : { size }) }));
 		const window = cutWindow();
-		if (window) files.push([`assets/${space}/textures/font/${name}.png`, () => png(window)], [`assets/${space}/font/${name}.json`, () => json({ providers: [
+		if (window) files.push([`assets/${space}/textures/font/${name}.png`, () => toPngFile(window.canvas)], [`assets/${space}/font/${name}.json`, () => toJson({ providers: [
 			{ type: 'space', advances: { [TO_EDGE]: -8 - window.x, [BACK]: 7 + window.x - window.width } },
 			{ type: 'bitmap', file: `${space}:font/${name}.png`, ascent: 13 + window.y, height: window.canvas.height, chars: [WINDOW] },
 		] })]);
-		files.push([`${textures}/container/${name}.png`, () => png(texture)], [`assets/${space}/gui_layouts/${name}.json`, () => json({ texture: `${space}:textures/gui/container/${name}.png`, width, height, window: { x, y }, shown, texture_size: [texture.canvas.width, texture.canvas.height], title: { x: title[0], y: title[1] }, ...(window ? { title_component: titleParts({ space, name, item: '' }) } : {}), slots: pick(false), player: pick(true) })]);
+		files.push([`${textures}/container/${name}.png`, () => toPngFile(texture.canvas)], [`assets/${space}/gui_layouts/${name}.json`, () => toJson({ texture: `${space}:textures/gui/container/${name}.png`, width, height, window: { x, y }, shown, texture_size: [texture.canvas.width, texture.canvas.height], title: { x: title[0], y: title[1] }, ...(window ? { title_component: titleParts({ space, name, item: '' }) } : {}), slots: pick(false), player: pick(true) })]);
 	}
 	return files;
 }
@@ -107,17 +106,13 @@ export function writePack(folder: string, options: PackOptions): PackResult {
 	const files = plan(options);
 	if (!files.length) throw new Error("Il n'y a encore rien à exporter.");
 	const description = `${options.name} (3D-Lab)`;
-	if (!fs.existsSync(PathModule.join(folder, 'pack.mcmeta'))) files.unshift(['pack.mcmeta', () => JSON.stringify({ pack: {
+	if (!fs.existsSync(PathModule.join(folder, 'pack.mcmeta'))) files.unshift(['pack.mcmeta', () => toJson({ pack: {
 		description, pack_format: FIRST_FORMAT, supported_formats: { min_inclusive: FIRST_FORMAT, max_inclusive: LAST_FORMAT }, min_format: FIRST_FORMAT, max_format: LAST_FORMAT,
-	} }, null, '\t') + '\n']);
-	for (const [file, content] of files) {
-		const place = PathModule.join(folder, ...file.split('/'));
-		fs.mkdirSync(PathModule.dirname(place), { recursive: true });
-		fs.writeFileSync(place, content());
-	}
+	} })]);
+	writeFiles(folder, files.map(([file, content]) => [file, content()]));
 	return { files: files.map(([file]) => file), command: hasTooltip() ? commandFor(options) : null, gui_command: guiCommandFor(options) };
 }
-const existing = (folder: string, options: PackOptions) => plan(options).map(([file]) => file).filter(file => fs.existsSync(PathModule.join(folder, ...file.split('/'))));
+const existing = (folder: string, options: PackOptions) => plan(options).map(([file]) => file).filter(file => fs.existsSync(inFolder(folder, file)));
 
 export const plainName = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const TOOLS: [RegExp, string][] = [[/pioche|pickaxe/, 'diamond_pickaxe'], [/epee|sword|lame|katana/, 'diamond_sword'], [/hache|axe/, 'diamond_axe'], [/pelle|shovel/, 'diamond_shovel'], [/houe|hoe|faux/, 'diamond_hoe'], [/arc|bow/, 'bow'], [/baton|staff|sceptre|wand/, 'stick']];
@@ -128,8 +123,7 @@ const KEY = 'lab_interface_pack';
 export function askPack() {
 	if (!isInterface()) return;
 	const { item } = getInfo(), base = plainName(item?.name ?? '') || 'mon_objet';
-	let last: any = {};
-	try { last = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch {}
+	const last = stored(KEY, {} as { folder?: string, space?: string });
 	const fail = (text: string) => { Blockbench.showMessageBox({ title: 'Export', message: text, icon: 'error' } as any); };
 	new Dialog({
 		id: 'lab_interface_pack',
@@ -148,7 +142,7 @@ export function askPack() {
 			const write = () => {
 				let result: PackResult;
 				try { result = writePack(folder, options); } catch (error) { return fail(String((error as Error).message)); }
-				localStorage.setItem(KEY, JSON.stringify({ folder, space: options.space }));
+				store(KEY, { folder, space: options.space });
 				showResult(folder, result);
 			};
 			const there = existing(folder, options);

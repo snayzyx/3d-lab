@@ -4,7 +4,7 @@
  */
 import { paintMaterial, Pixels, ramp, hash } from './paint.js';
 import { createMaterials, HELPERS } from './materials.js';
-import { I, FLIP, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, tidy } from './maths.js';
+import { I, FLIP, mul, apply, flipped, add, sub, dot, cross, det, fromEuler, toEuler, isPoint, tidy } from './maths.js';
 import { plant, checkGround, calm } from './pose.js';
 
 const FACES = ['north', 'south', 'east', 'west', 'up', 'down'];
@@ -18,14 +18,13 @@ const MAX_BOXES = 3000, MAX_KEYS = 40000, MAX_SIDE = 512;
 const QUARTERS = [0, 90, 180, 270].flatMap(x => [0, 90, 180, 270].flatMap(y => [0, 90, 180, 270].map(z => fromEuler([x, y, z]).map(Math.round))))
 	.filter((m, i, all) => all.findIndex(other => other.join() == m.join()) == i);
 
-const isPoint = v => Array.isArray(v) && v.length == 3 && v.every(n => typeof n == 'number' && Number.isFinite(n));
 function point(v, what) {
 	if (!isPoint(v)) throw new Error(`${what} must be [x, y, z] numbers, got ${JSON.stringify(v)}.`);
 	return v;
 }
 
 /**
- * @param {{center?: number, bones?: boolean, nodes?: object[], materials?: object, canAnimateTextures?: boolean, animations?: string[]}} context
+ * @param {{center?: number, bones?: boolean, nodes?: object[], materials?: object, canAnimateTextures?: boolean}} context
  */
 export function createScene(context = {}) {
 	const center = [context.center ?? 0, 0, context.center ?? 0];
@@ -665,7 +664,7 @@ const isUnder = (node, id, byId) => { for (let at = node.parent; at; at = byId.g
 
 export function paintExisting(node, material, faces, density) {
 	const cube = { id: node.id, name: node.name, from: node.from, to: node.to, material: faces ? null : material, quarter: I, mirrored: false, faces: {} };
-	countPixels(cube, node.density ?? density);
+	countPixels(cube, density);
 	const size = node.to.map((n, i) => n - node.from[i]);
 	for (const face of FACES) {
 		const visible = size[RIGHT[face][0] ? 0 : 2] > 1e-4 && size[DOWN[face][1] ? 1 : 2] > 1e-4 && !node.off?.includes(face);

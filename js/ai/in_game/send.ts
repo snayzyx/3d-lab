@@ -1,6 +1,7 @@
 /** Writes the open item, block or interface into the pack "3D-Lab" of a game, and says how to get it there. */
 import { fs, PathModule } from '../../native_apis';
-import { checkNames, commandFor, writePack } from '../interface/pack.ts';
+import { readJson, toJson, toPngFile, writeFile, writeFiles } from '../files.ts';
+import { checkNames, writePack } from '../interface/pack.ts';
 import { isInterface } from '../interface/project.ts';
 import { FREE_TURNS, makeFixed, shownCubes, type Fixed } from './fixed.ts';
 import { enablePack, knows, PACK, type Game } from './games.ts';
@@ -32,16 +33,6 @@ export interface Sent {
 	textures: Record<string, string>
 }
 
-export function writeFiles(root: string, files: [string, string | Buffer][]) {
-	for (const [file, content] of files) {
-		const place = PathModule.join(root, ...file.split('/'));
-		fs.mkdirSync(PathModule.dirname(place), { recursive: true });
-		fs.writeFileSync(place, content);
-	}
-}
-const toJson = (value: object) => JSON.stringify(value, null, '\t') + '\n';
-const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
-
 /** The model with its pictures, under names of our own */
 function modelFiles(name: string, fixed?: Fixed): [string, string | Buffer][] {
 	const model = fixed?.model ?? (Codecs as any).java_block.compile({ raw: true, prevent_dialog: true, comment: false, groups: false });
@@ -51,7 +42,7 @@ function modelFiles(name: string, fixed?: Fixed): [string, string | Buffer][] {
 		const file = `assets/${SPACE}/textures/${path.split(':')[1]}.png`;
 		paths.set(texture, path);
 		model.textures[key] = typeof value == 'object' ? { ...value, sprite: path } : path;
-		files.push([file, Buffer.from(texture.canvas.toDataURL('image/png').split(',')[1], 'base64')]);
+		files.push([file, toPngFile(texture.canvas)]);
 		if (texture.frameCount > 1) files.push([file + '.mcmeta', toJson(texture.getMCMetaContent())]);
 	}
 	const [first] = paths.values();
@@ -69,8 +60,7 @@ function register(root: string, name: string): number {
 	if (known) return known;
 	const number = Math.max(0, ...overrides.map(entry => entry.predicate.custom_model_data)) + 1;
 	overrides.push({ predicate: { custom_model_data: number }, model });
-	fs.mkdirSync(PathModule.dirname(file), { recursive: true });
-	fs.writeFileSync(file, toJson({ parent: 'minecraft:item/generated', textures: { layer0: `minecraft:item/${CARRIER}` }, overrides }));
+	writeFile(file, toJson({ parent: 'minecraft:item/generated', textures: { layer0: `minecraft:item/${CARRIER}` }, overrides }));
 	return number;
 }
 

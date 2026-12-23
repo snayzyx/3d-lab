@@ -5,7 +5,7 @@
 import { borders, readLines } from '../interface/render.js';
 import { centerIn, makeLayout, placeOf, TITLED } from '../interface/layouts.js';
 import { createMaterials, HELPERS } from './materials.js';
-import { Pixels, paintMaterial, ramp, readColor } from './paint.js';
+import { Pixels, paintMaterial, ramp, readColor, toLinear } from './paint.js';
 
 const SIDE = 100;
 /** How much two neighbours may differ before stretching shows: a gradient passes, an ornament does not */
@@ -208,7 +208,7 @@ function checkTooltip(sheets, before, info, notes) {
 		if (places.length) notes.push(`${NAMES[name]} is stretched between its borders, and something drawn there would smear (${places.join(', ')}). Keep ornaments in the corners, inside the border, or make the border bigger.`);
 	}
 	// Can the words be read on what lies behind them?
-	const p = now.background, sum = [0, 0, 0], light = ([r, g, b]) => [r, g, b].map(c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+	const p = now.background, sum = [0, 0, 0], light = ([r, g, b]) => [r, g, b].map(toLinear).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
 	let count = 0;
 	if (!p) return;
 	for (let y = p.h >> 2; y < p.h * 0.75; y++) for (let x = p.w >> 2; x < p.w * 0.75; x++) { const i = (y * p.w + x) * 4; if (p.data[i + 3] > 150) { for (let k = 0; k < 3; k++) sum[k] += p.data[i + k]; count++; } }

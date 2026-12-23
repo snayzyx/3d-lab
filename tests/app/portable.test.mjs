@@ -13,7 +13,7 @@ before(async () => {
 	await fs.writeFile(path.join(root, 'java.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');`);
 	lab = await launchApp(fakeClaude({ LAB_MINECRAFT_SOURCES: JSON.stringify(server.sources) })); page = lab.page;
 	await page.evaluate(places => { Object.assign(Lab.InGame.places, places); }, { appdata: path.join(root, 'roaming'), home: path.join(root, 'home'), local: path.join(root, 'local'), programs: path.join(root, 'programs'), java: [process.execPath, path.join(root, 'java.mjs')] });
-	await newProject(page, 'free'); const r = await runTool(page, 'build', { script: "group('g',[0,0,0],()=>box('b',mat('a','#c04040'),[0,0,0],[8,8,8]));anim('marche',1,k=>k.rot('g',{0:[0,0,0],.5:[90,0,0],1:[0,0,0]}))" }); assert.equal(r.error, false, r.text); await page.evaluate(() => { Project.name = 'robot'; Undo.index; Blockbench.dispatchEvent('finished_edit', {}); });
+	await newProject(page, 'free'); const r = await runTool(page, 'build', { script: "group('g',[0,0,0],()=>box('b',mat('a','#c04040'),[0,0,0],[8,8,8]));anim('marche',1,k=>k.rot('g',{0:[0,0,0],.5:[90,0,0],1:[0,0,0]}))" }); assert.equal(r.error, false, r.text); await page.evaluate(() => { Project.name = 'robot'; Blockbench.dispatchEvent('finished_edit', {}); });
 });
 after(async () => { await lab.close(); await server.close(); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); assert.deepEqual(lab.errors, []); });
 beforeEach(async () => { server.broken.clear(); await page.evaluate(() => { document.querySelectorAll('.toast_notification').forEach(t => t.remove()); while (Dialog.open) Dialog.open.close(); }); });

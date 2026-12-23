@@ -1,7 +1,9 @@
 /** Some pixels of a texture, selected with the paint tools: the only ones a message may change. */
 import { AiEdit } from './ai_edit.ts';
-import { facesShowing, setPixels } from './atlas.ts';
+import { facesShowing, setPixels, toHex } from './atlas.ts';
+import { toBase64 } from './files.ts';
 import { shortId, ToolError } from './nodes.ts';
+import { changesParts } from './studio/sandbox.ts';
 import type { Pixels, Target } from './types.ts';
 
 /** More pixels than this are seen on the picture only */
@@ -57,7 +59,7 @@ export function describeArea(pixels: Pixels): string[] {
 				const at = (j * w + i) * 4;
 				if (!has(x + i, y + j)) { row += '_'; continue; }
 				if (!data[at + 3]) { row += '.'; continue; }
-				const hex = '#' + [0, 1, 2, ...(data[at + 3] < 255 ? [3] : [])].map(k => data[at + k].toString(16).padStart(2, '0')).join('');
+				const hex = toHex(data, at);
 				if (!names.has(hex)) names.set(hex, letters[names.size] ?? '?');
 				row += names.get(hex);
 			}
@@ -80,7 +82,7 @@ export function pictureOfArea(pixels: Pixels): string {
 	ctx.fillStyle = '#ff2bd6';
 	const thick = Math.max(1, Math.round(scale / 6));
 	for (const [x0, y0, x1, y1] of edgesOf(pixels)) ctx.fillRect((x0 - left) * scale - (x0 == x1 ? thick / 2 : 0), (y0 - top) * scale - (y0 == y1 ? thick / 2 : 0), Math.max(thick, (x1 - x0) * scale), Math.max(thick, (y1 - y0) * scale));
-	return canvas.toDataURL('image/png').split(',')[1];
+	return toBase64(canvas);
 }
 
 /** The lines around the selected pixels, in pixels of the texture */
@@ -104,7 +106,7 @@ export function edgesOf(pixels: { boxes: number[][] }): number[][] {
 export function applyRetouch(target: Target, plan: any, before: { w: number, h: number, data: Uint8ClampedArray }) {
 	const made = plan.retouched;
 	if (!made || !(made.data instanceof Uint8ClampedArray) || made.data.length != before.data.length) throw new ToolError('The user selected an area of a texture: draw on it with retouch(p => {...}).');
-	if (plan.groups.length || plan.cubes.length || plan.removes.length || plan.repainted.length || plan.animations.length || plan.retimes.length || Object.keys(plan.display).length || plan.display_preset) throw new ToolError('The user selected an area of a texture: only retouch(p => {...}) may change something.');
+	if (changesParts(plan)) throw new ToolError('The user selected an area of a texture: only retouch(p => {...}) may change something.');
 	const { x, y, w, h, tex, data } = read(target.pixels), has = inside(target.pixels), drawn: { x: number, y: number, color: Uint8ClampedArray }[] = [];
 	let lost = 0;
 	for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {

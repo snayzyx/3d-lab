@@ -1,5 +1,5 @@
 /** The tools Claude gets, and the only code through which it touches the project. */
-import { materialsAtHand } from './styles/library.ts';
+import { describeMaterials } from './styles/library.ts';
 import { AiEdit } from './ai_edit.ts';
 import { describeArea } from './area.ts';
 import { describeKeys } from './keys.ts';
@@ -11,16 +11,15 @@ import { describeKinds, isUndecided } from './kind.ts';
 import { describeLost, readAnimation, rememberMovement } from './movement.ts';
 import { renderViews, VIEWS, type ViewAngle } from './look.ts';
 import { toNodeName } from './names.ts';
-import { adopt, checkCube, checkGroupRotation, findNode, guard, isCube, isGroup, modelCenter, parentUuid, readParent, readVec, refresh, round, shortId, ToolError, withContent, type CubeShape, type Node, type Vec } from './nodes.ts';
+import { adopt, checkCube, checkGroupRotation, findNode, findRemovable, guard, isCube, isGroup, modelCenter, parentUuid, readParent, readVec, refresh, round, shortId, ToolError, withContent, type CubeShape, type Node, type Vec } from './nodes.ts';
 import { follow, type Steps } from './visits.ts';
-import { FACES, type FaceKey, type Target, type ToolDef, type ToolResult } from './types.ts';
+import { FACES, objectSchema as object, type FaceKey, type Target, type ToolDef, type ToolResult } from './types.ts';
 
 const MAX_ITEMS = 400;
 const MAX_LISTED = 90;
 const AXES = ['x', 'y', 'z'] as const;
 
 const vec = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 };
-const object = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const list = (items: object) => ({ type: 'array', items, minItems: 1, maxItems: MAX_ITEMS });
 
 export const TOOLS: ToolDef[] = [
@@ -91,11 +90,6 @@ const describeLook = (cube: Cube): string => {
 	if (colors.every(c => c && c == colors[0])) return colors[0];
 	return colors.some(c => c) || cube.faces.north.getTexture() ? 'painted' : 'no texture';
 };
-
-/** Materials Claude can use again, as short as possible */
-function describeMaterials(): string {
-	return Object.entries(materialsAtHand()).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
-}
 
 function describeLimits(): string[] {
 	const lines = [];
@@ -189,8 +183,6 @@ function getElements({ ids, animation }: any): string {
 	}));
 }
 
-// Checking
-
 // Changing: each function checks everything first, then changes everything in one step
 
 function* update({ items }: any, target: Target | null): Steps<any> {
@@ -278,12 +270,7 @@ function* update({ items }: any, target: Target | null): Steps<any> {
 }
 
 function remove({ ids }: any, target: Target | null) {
-	const nodes = [...new Set<Node>(ids.map(findNode))];
-	for (const node of nodes) {
-		guard(target, 'delete', node);
-		const locked = withContent(node).find((part: any) => part.locked);
-		if (locked) throw new ToolError(`"${locked.name}" is locked by the user. Leave it as it is and tell them.`);
-	}
+	const nodes = findRemovable(ids, target);
 	return AiEdit.mutate(() => {
 		const leftovers = new Leftovers(nodes.flatMap(withContent).filter(isCube));
 		const lost = rememberMovement(nodes.flatMap(withContent));
@@ -431,8 +418,6 @@ function checkInput(tool: ToolDef, schema: any, value: any, at = '') {
 		if (typeof value != 'number' || !Number.isFinite(value)) throw new ToolError(`${what} must be a number.`);
 	}
 }
-
-export { findNode, parentOf } from './nodes.ts';
 
 /** `open` opens the project for each step. Without it, the open project is the one, and nothing else changes it. */
 export async function runTool(name: string, input: any, target: Target | null, open: <R>(work: () => R) => R | Promise<R> = work => work()): Promise<ToolResult> {

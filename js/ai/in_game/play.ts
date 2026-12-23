@@ -1,8 +1,10 @@
 /** Puts the open project into the test world and opens Minecraft there. */
 import { fs, PathModule } from '../../native_apis';
+import { toPngFile, writeFile } from '../files.ts';
 import { guiTitleFor } from '../interface/pack.ts';
-import { findSheet, getInfo, isInterface } from '../interface/project.ts';
+import { findSheet, getInfo, isInterface, readSheets } from '../interface/project.ts';
 import { placeOf } from '../interface/layouts.js';
+import { guiBounds } from '../interface/render.js';
 import { enablePack } from './games.ts';
 import { isOpen, launch, testGame, writeOptions } from './launch.ts';
 import { hasMod, knowsMod, leaveMod, putMod, writeStage } from './mod.ts';
@@ -26,15 +28,11 @@ function showWindow(options: SendOptions, root: string): { front: string[], hint
 	}
 	const taken = TAKEN_OVER[gui.layout];
 	if (!taken || gui.player === false) return { hint: '', front: [], warning: "Cette GUI a ses propres cases : le jeu ne peut l'ouvrir qu'avec un mod." };
-	const { x, y, w, h, shown } = placeOf(gui), canvas = document.createElement('canvas'), file = PathModule.join(root, 'assets', 'minecraft', 'textures', 'gui', 'container', `${taken[1]}.png`);
+	const { x, y, w, h } = placeOf(gui), whole = guiBounds(readSheets().gui, gui), canvas = document.createElement('canvas'), file = PathModule.join(root, 'assets', 'minecraft', 'textures', 'gui', 'container', `${taken[1]}.png`);
 	canvas.width = canvas.height = 256;
 	canvas.getContext('2d').drawImage(sheet.canvas, x, y, w, h, 0, 0, w, h);
-	fs.mkdirSync(PathModule.dirname(file), { recursive: true });
-	fs.writeFileSync(file, Buffer.from(canvas.toDataURL('image/png').split(',')[1], 'base64'));
-	const { data } = sheet.ctx.getImageData(0, 0, Math.min(sheet.width, shown[0]), Math.min(sheet.height, shown[1])), wide = Math.min(sheet.width, shown[0]);
-	let out = false;
-	for (let i = 3; i < data.length; i += 4) if (data[i]) { const px = (i >> 2) % wide - x, py = Math.floor((i >> 2) / wide) - y; if (px < 0 || py < 0 || px >= w || py >= h) { out = true; break; } }
-	return { hint, front: [stand, `setblock ${AT} ${taken[0]}`], warning: out ? "Pour ce type de fenêtre, ce qui dépasse ne s'affiche qu'avec un mod. Les coffres et l'entonnoir le montrent." : null };
+	writeFile(file, toPngFile(canvas));
+	return { hint, front: [stand, `setblock ${AT} ${taken[0]}`], warning: whole.w > w || whole.h > h ? "Pour ce type de fenêtre, ce qui dépasse ne s'affiche qu'avec un mod. Les coffres et l'entonnoir le montrent." : null };
 }
 
 export interface Played extends Sent {

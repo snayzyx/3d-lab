@@ -1,4 +1,6 @@
 /** The button "Tester en jeu". One click opens the test world. Only a project sent to a game of the user in the settings goes there again. */
+import { store, stored } from '../files.ts';
+import { titleOf } from '../names.ts';
 import { getInfo, isInterface } from '../interface/project.ts';
 import { guessItem, plainName } from '../interface/pack.ts';
 import { FREE_TURNS } from './fixed.ts';
@@ -16,20 +18,17 @@ const KEY = 'lab_test_game', OTHER = 'other', TEST = 'test:', MAX_KEPT = 200;
 interface Choice extends SendOptions { folder: string }
 interface Memory { folder?: string, enable?: boolean, projects: Record<string, Choice> }
 
-function recall(): Memory {
-	try { return { projects: {}, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { projects: {} }; }
-}
+const recall = () => stored<Memory>(KEY, { projects: {} });
 const keyOf = (project: any): string => project.save_path || project.export_path || project.uuid;
 function remember(choice: Choice) {
 	const memory = recall(), key = keyOf(Project);
 	delete memory.projects[key];
 	memory.projects[key] = choice;
 	const kept = Object.entries(memory.projects).slice(-MAX_KEPT);
-	localStorage.setItem(KEY, JSON.stringify({ folder: choice.folder, enable: choice.enable, projects: Object.fromEntries(kept) }));
+	store(KEY, { folder: choice.folder, enable: choice.enable, projects: Object.fromEntries(kept) });
 }
 
 const say = (message: string, icon = 'error') => { Blockbench.showMessageBox({ title: 'Tester en jeu', message, icon } as any); };
-const titleOf = (name: string) => { const words = name.replace(/[_-]+/g, ' ').trim(); return words && words[0].toUpperCase() + words.slice(1); };
 const describe = ({ name, version }: Game) => version && !name.includes(version) ? `${name} (${version})` : name;
 
 const nameOfThis = () => (isInterface() ? getInfo().item?.name : null) || (Project as any).name || '';

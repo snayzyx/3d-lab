@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isForHere, pathOf } from './libraries.js';
 
 /** The version the mod of 3D-Lab was tried with. The address of the game holds the hash of what it leads to. */
 export const VERSION = '26.3';
@@ -18,16 +19,6 @@ const TRIES = 3, AT_ONCE = 12;
 
 const sha1 = data => createHash('sha1').update(data).digest('hex');
 const isNeeded = name => !name.endsWith('.ogg') && (!name.startsWith('minecraft/lang/') || LANGUAGES.some(language => name == `minecraft/lang/${language}.json`));
-const isForHere = ({ name, rules }) => {
-	let allowed = !rules;
-	for (const { action, os } of rules ?? []) if (!os || os.name == 'windows') allowed = action == 'allow';
-	return allowed && !/:natives-(?!windows$)/.test(name);
-};
-/** Path of a library, and what it is without its version */
-function pathOf(name) {
-	const [group, id, version, kind] = name.split(':'), end = kind ? '-' + kind : '';
-	return { place: `${group.replaceAll('.', '/')}/${id}/${version}/${id}-${version}${end}.jar`, what: `${group}:${id}${end}` };
-}
 
 /**
  * Fetches what is missing, and resolves when the game can be started. Can be called again after a failure: it goes on from there.
@@ -41,8 +32,14 @@ export async function install({ folder, seeds = [], sources = OFFICIAL, fetch, r
 	const stop = new AbortController(), abort = () => stop.abort(signal.reason);
 	if (signal?.aborted) abort();
 	signal?.addEventListener('abort', abort);
-	let done = 0, total = 0, told = 0;
-	const tell = () => { told = Math.max(told, Math.min(done, total)); report(told, total); };
+	let done = 0, total = 0, told = 0, last = 0;
+	const tell = () => {
+		told = Math.max(told, Math.min(done, total));
+		// Data comes in thousands of small parts
+		if (told < total && Date.now() - last < 100) return;
+		last = Date.now();
+		report(told, total);
+	};
 
 	/** Reads an address in full. `heard` gets the size of each part. */
 	async function read(url, heard = () => {}) {
