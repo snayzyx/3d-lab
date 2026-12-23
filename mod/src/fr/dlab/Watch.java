@@ -2,31 +2,27 @@ package fr.dlab;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import org.slf4j.LoggerFactory;
 
-/** On the side of the player: the keys, and the file of the editor. */
+/** On the side of the player: the file of the editor, and the blows. */
 public final class Watch {
-	private static final List<String> KEYS = List.of("LALT", "LEFT", "RIGHT", "UP", "DOWN", "K", "R", "B", "N", "H", "J");
-	private static final Set<String> down = new HashSet<>();
+	/** In ticks: the game itself still closes its screens when the player arrives */
+	private static final int WELCOME = 10;
 	private static String stamp;
 	private static long seen;
 	private static int wait;
 	private static boolean loading;
+	/** How long the player has been in the world with nothing open, up to the welcome */
+	private static int alone;
 
 	public static void tick(Minecraft game) {
 		if (game.getSingleplayerServer() == null || game.player == null) return;
-		boolean playing = game.mouseHandler.isMouseGrabbed() || Mouse.open;
-		if (playing) Show.entered = true;
+		if (game.mouseHandler.isMouseGrabbed() || Mouse.open) Show.entered = true;
 		Panel.load(game);
-		for (String key : KEYS) {
-			if (!playing || !Versions.isDown(game, key)) down.remove(key);
-			else if (down.add(key) && Show.view != null) Panel.key(game, key);
-		}
 		Panel.tick();
+		// The test starts with the mouse free: the panel can be clicked at once
+		if (alone < WELCOME && Panel.isReady(game) && Versions.screen(game) == null && ++alone == WELCOME && Panel.open && Show.view.stage().bones.length > 0) Versions.show(game, new Mouse());
 		if (loading || ++wait < 10) return;
 		wait = 0;
 		Path file = game.gameDirectory.toPath().resolve("3dlab").resolve("scene.json");

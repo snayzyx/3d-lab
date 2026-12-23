@@ -13,6 +13,8 @@ import java.util.function.IntConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.slf4j.LoggerFactory;
@@ -22,7 +24,7 @@ public final class Panel {
 	/** From how far a player in survival can hit */
 	static final double REACH = 3;
 	private static final int WIDE = 158, EDGE = 6, ROW = 12;
-	private static final int BACK = 0xE0181C22, SUNK = 0xFF0F1216, RAISED = 0xFF2C333D, HOVER = 0xFF3B4552, TEXT = 0xFFE8ECF2, DIM = 0xFF97A3B2;
+	private static final int BACK = 0xE0181C22, SUNK = 0xFF0F1216, RAISED = 0xFF3A4350, HOVER = 0xFF5A6779, TEXT = 0xFFE8ECF2, DIM = 0xFF97A3B2;
 
 	static final class Hitbox {
 		float width, height, eyes;
@@ -104,11 +106,10 @@ public final class Panel {
 		return new Hitbox(Math.max(0.1f, Math.round(width * 20) / 20f), Math.max(0.1f, Math.round(height * 20) / 20f));
 	}
 
-	static void key(Minecraft game, String key) {
+	static void key(String key) {
 		View view = Show.view;
 		boolean moves = view.stage().animations.length > 0, parts = view.stage().bones.length > 0;
 		switch (key) {
-			case "LALT" -> { if (Mouse.open) Versions.show(game, null); else { if (!open) toggleOpen(); Versions.show(game, new Mouse()); } }
 			case "H" -> toggleOpen();
 			case "LEFT", "RIGHT" -> { if (moves) Show.playNext(key.equals("RIGHT") ? 1 : -1); }
 			case "UP", "DOWN" -> { int way = key.equals("UP") ? 1 : -1; if (view.paused()) Show.nudge(way); else Show.speed(way); }
@@ -121,6 +122,7 @@ public final class Panel {
 		}
 	}
 	private static void toggleOpen() { open = !open; changed = true; }
+	static void show() { if (!open) toggleOpen(); }
 	static void select(int bone) {
 		selected = bone;
 		for (int i = 0; i < tree.size(); i++) if (tree.get(i)[0] == bone && (i < scroll || i >= scroll + rows)) scroll = Math.max(0, i - rows / 2);
@@ -128,11 +130,20 @@ public final class Panel {
 	static void hurt() { hurtUntil = System.currentTimeMillis() + 300; }
 	static boolean isHurt() { return System.currentTimeMillis() < hurtUntil; }
 
+	/** Whether there is a model to work on */
+	static boolean isReady(Minecraft game) { return game.player != null && Show.view != null && known == Show.view.stage(); }
+	/** Above the bag, the chat or the tested GUI, but not above the settings of the game */
+	private static boolean goesAbove(Screen screen) { return screen instanceof PauseScreen || !screen.isPauseScreen(); }
+	/** Whether there is a cursor to click it with */
+	static boolean isUnderMouse(Minecraft game) {
+		Screen screen = Versions.screen(game);
+		return open && isReady(game) && !game.mouseHandler.isMouseGrabbed() && (screen == null ? !Versions.isBare(game) : goesAbove(screen));
+	}
+
 	// The mouse, in the measure of the game
-	static boolean covers(float across, float down) {
-		Minecraft game = Minecraft.getInstance();
-		float px = across * game.getWindow().getGuiScaledWidth() / zoom, py = down * game.getWindow().getGuiScaledHeight() / zoom;
-		return open && sheets.stream().anyMatch(sheet -> px >= sheet[0] && px < sheet[2] && py >= sheet[1] && py < sheet[3]);
+	static boolean covers(double x, double y) {
+		double px = x / zoom, py = y / zoom;
+		return sheets.stream().anyMatch(sheet -> px >= sheet[0] && px < sheet[2] && py >= sheet[1] && py < sheet[3]);
 	}
 	static boolean press(double x, double y, boolean shift) {
 		fine = shift;
@@ -153,12 +164,26 @@ public final class Panel {
 		return false;
 	}
 
-	/** From the game, over everything else on the screen; the mouse mode draws it itself */
+	/** While playing, over everything else on the screen */
 	public static void overlay(GuiGraphicsExtractor to) {
 		Minecraft game = Minecraft.getInstance();
-		if (!Mouse.open && !Versions.isBare(game)) draw(game, to, -1, -1);
+		Screen screen = Versions.screen(game);
+		if (Versions.isBare(game) || screen != null && goesAbove(screen)) return;
+		if (screen == null) atMouse(game, to); else draw(game, to, -1, -1);
 	}
-	static void draw(Minecraft game, GuiGraphicsExtractor on, double x, double y) {
+	/** Over an open screen, where it can be clicked too */
+	public static void above(Screen screen, GuiGraphicsExtractor to) {
+		if (!goesAbove(screen)) return;
+		to.nextStratum();
+		atMouse(Minecraft.getInstance(), to);
+	}
+	private static void atMouse(Minecraft game, GuiGraphicsExtractor to) {
+		boolean free = !game.mouseHandler.isMouseGrabbed();
+		double x = free ? game.mouseHandler.getScaledXPos(game.getWindow()) : -1, y = free ? game.mouseHandler.getScaledYPos(game.getWindow()) : -1;
+		if (free) slide(x);
+		draw(game, to, x, y);
+	}
+	private static void draw(Minecraft game, GuiGraphicsExtractor on, double x, double y) {
 		View view = Show.view;
 		if (!open || view == null || known != view.stage()) return;
 		// The same size on every screen, whatever the scale of the game: about 360 lines from top to bottom
@@ -187,8 +212,8 @@ public final class Panel {
 		boolean parts = stage.bones.length > 0;
 		sheet(x, EDGE + 32 + (stage.animations.length > 0 ? 42 : 0) + (parts ? 14 + 3 * ROW + (kept.hitbox ? 14 + 5 * ROW : 0) + 14 + 4 * ROW : ROW + (stage.gui != null ? ROW : 0)));
 		to.fill(x, y, x + 3, y + 8, Lines.PINK);
-		say(cut(stage.name, WIDE - 60), x + 7, y, TEXT);
-		right(Mouse.open ? "Alt : jeu" : "Alt : souris", x + WIDE - 2, y, Mouse.open ? Lines.GREEN : DIM);
+		say(cut(stage.name, WIDE - 80), x + 7, y, TEXT);
+		layMouse(game, x);
 		y += 14;
 		if (stage.animations.length > 0) layAnimation(view, x);
 		if (parts) {
@@ -204,6 +229,14 @@ public final class Panel {
 		}
 		say("H cacher", x, y + 3, DIM);
 		if (parts) right("J hitbox   B pivots", x + WIDE - 2, y + 3, DIM);
+	}
+	/** How to get the mouse, and how to give it back */
+	private static void layMouse(Minecraft game, int x) {
+		String label = Mouse.open ? "Alt : jouer" : "Alt : souris";
+		int w = font.width(label) + 8;
+		to.fill(x + WIDE - 2 - w, y - 2, x + WIDE - 2, y + 9, Mouse.open ? isOver(x + WIDE - 2 - w, y - 2, w, 11) ? HOVER : RAISED : Lines.BLUE);
+		middle(label, x + WIDE - 2 - w / 2, y, TEXT);
+		if (Mouse.open) zones.add(new Zone(x + WIDE - 2 - w, y - 2, w, 11, () -> Versions.show(game, null), null, null));
 	}
 
 	private static void layAnimation(View view, int x) {

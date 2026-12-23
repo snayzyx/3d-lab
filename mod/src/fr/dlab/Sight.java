@@ -53,7 +53,8 @@ final class Sight {
 	private static void aim(View view) {
 		bone = shape = -1;
 		distance = Float.POSITIVE_INFINITY;
-		if (Mouse.open && Panel.covers(Mouse.across, Mouse.down)) return;
+		var window = Minecraft.getInstance().getWindow();
+		if (Mouse.open && Panel.covers(Mouse.across * window.getGuiScaledWidth(), Mouse.down * window.getGuiScaledHeight())) return;
 		for (int i = 0; i < frames.length; i++) {
 			Frame frame = frames[i];
 			Stage.Shape[] shapes = view.stage().bones[i].shapes;

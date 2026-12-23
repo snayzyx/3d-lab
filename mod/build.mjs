@@ -1,6 +1,6 @@
 // Compiles the mod into assets/3d-lab-mod.jar: node mod/build.mjs. Needs a JDK 25 and the launchers' files of Minecraft 26.1 or newer with Fabric.
 // It is compiled against every such version found here, and all of them have to give the same classes: one jar fits all.
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import { execFileSync } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import { execFile } from 'node:child_process'; import { promisify } from 'node:util';
 const here = import.meta.dirname, meta = path.join(process.env.APPDATA, 'ModrinthApp', 'meta');
 const adoptium = 'C:/Program Files/Eclipse Adoptium', jdk = process.env.JDK ?? path.join(adoptium, fs.readdirSync(adoptium).find(name => /^jdk-25/.test(name)));
 const walk = folder => fs.readdirSync(folder, { withFileTypes: true, recursive: true }).filter(entry => entry.isFile()).map(entry => path.join(entry.parentPath, entry.name)).sort();
@@ -11,15 +11,16 @@ const versions = fs.readdirSync(path.join(meta, 'versions')).filter(id => /^(2[6
 });
 if (!versions.length) throw new Error('No Minecraft 26.1 or newer with Fabric in ' + meta);
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), '3d-lab-mod-'));
-let classes = null;
-for (const { id, jars } of versions) {
+const all = await Promise.all(versions.map(async ({ id, jars }) => {
 	const out = path.join(temp, id), args = path.join(temp, id + '.txt'), quote = text => `"${text.replaceAll('\\', '/')}"`;
 	fs.writeFileSync(args, ['--release', '21', '-Xlint:-options', '-nowarn', '-proc:none', '-encoding', 'UTF-8', '-d', quote(out), '-cp', quote(jars.join(path.delimiter)), ...walk(path.join(here, 'src')).map(quote)].join('\n'));
-	execFileSync(path.join(jdk, 'bin', 'javac.exe'), ['@' + args], { stdio: 'inherit' });
-	const made = new Map(walk(out).map(file => [path.relative(out, file).replaceAll('\\', '/'), fs.readFileSync(file)]));
-	if (classes) for (const [name, data] of made) if (!classes.get(name)?.equals(data)) throw new Error(`${name} is not the same for ${id}: look it up in Versions.java instead`);
-	classes = made;
-	console.log('ok', id);
+	await promisify(execFile)(path.join(jdk, 'bin', 'javac.exe'), ['@' + args]).catch(error => { throw new Error(`${id}\n${error.stdout}${error.stderr}`); });
+	return new Map(walk(out).map(file => [path.relative(out, file).replaceAll('\\', '/'), fs.readFileSync(file)]));
+}));
+const classes = all[0];
+for (const [i, made] of all.entries()) {
+	for (const name of new Set([...classes.keys(), ...made.keys()])) if (!classes.get(name)?.equals(made.get(name) ?? Buffer.alloc(0))) throw new Error(`${name} is not the same for ${versions[i].id}: look it up in Versions.java instead`);
+	console.log('ok', versions[i].id);
 }
 fs.rmSync(temp, { recursive: true });
 const files = [...walk(path.join(here, 'resources')).map(file => [path.basename(file), fs.readFileSync(file)]), ['LICENSE', fs.readFileSync(path.join(here, '..', 'LICENSE.MD'))], ...classes], bodies = [], entries = [];

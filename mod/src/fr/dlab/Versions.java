@@ -12,13 +12,23 @@ import net.minecraft.world.entity.EntityType;
 final class Versions {
 	private static final Method IS_DOWN = Arrays.stream(InputConstants.class.getMethods()).filter(method -> method.getName().equals("isKeyDown")).findFirst().orElseThrow();
 
+	/** The number of a key or of a button of the mouse: never written in the mod, the compiler would freeze the one of a single version */
+	static int input(String name) {
+		try { return InputConstants.class.getField(name).getInt(null); } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+	}
 	static boolean isDown(Minecraft game, String key) {
 		try {
-			int code = InputConstants.class.getField("KEY_" + key).getInt(null);
+			int code = input("KEY_" + key);
 			return (boolean) (IS_DOWN.getParameterCount() == 1 ? IS_DOWN.invoke(null, code) : IS_DOWN.invoke(null, game.getWindow(), code));
 		} catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
 	}
 
+	static Screen screen(Minecraft game) {
+		try {
+			try { return (Screen) game.getClass().getField("screen").get(game); }
+			catch (NoSuchFieldException moved) { return (Screen) game.gui.getClass().getMethod("screen").invoke(game.gui); }
+		} catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+	}
 	/** `null` gives the game back */
 	static void show(Minecraft game, Screen screen) {
 		try {

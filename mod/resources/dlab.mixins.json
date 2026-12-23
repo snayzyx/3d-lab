@@ -4,6 +4,6 @@
 	"package": "fr.dlab.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": ["DisplayAccess", "ItemDisplayAccess", "ServerMixin"],
-	"client": ["MinecraftMixin", "FrameMixin", "HudMixin", "GuiMixin"],
+	"client": ["MinecraftMixin", "FrameMixin", "HudMixin", "GuiMixin", "ScreenMixin", "MouseMixin", "KeyboardMixin"],
 	"injectors": { "defaultRequire": 1 }
 }
