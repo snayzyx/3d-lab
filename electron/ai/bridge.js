@@ -70,6 +70,9 @@ function fetchMinecraft(seeds) {
 	return { control, listeners, finished };
 }
 
+/** The variable lets the tests put a stand-in in Claude's place */
+const claudeCommand = () => process.env.LAB_CLAUDE_COMMAND ? JSON.parse(process.env.LAB_CLAUDE_COMMAND) : findClaude();
+
 export function setupBridge() {
 	ipcMain.handle('minecraft:fetch', (event, seeds) => {
 		download ??= fetchMinecraft(seeds);
@@ -95,8 +98,7 @@ export function setupBridge() {
 		fs.mkdirSync(work_dir, { recursive: true });
 		const calls = new Map();
 		const connection = new ClaudeCodeConnection({
-			// The variable lets the tests put a stand-in in Claude's place
-			command: process.env.LAB_CLAUDE_COMMAND ? JSON.parse(process.env.LAB_CLAUDE_COMMAND) : findClaude(),
+			command: claudeCommand(),
 			workDir: work_dir,
 			onCall: (name, input) => new Promise(resolve => {
 				if (sender.isDestroyed()) return resolve(refusal('The editor was closed.'));
@@ -116,6 +118,7 @@ export function setupBridge() {
 		await connection.start({ tools, systemPrompt, resume, model: model || defaults.model, effort: effort || defaults.effort });
 	});
 	ipcMain.handle('ai:defaults', () => readDefaults());
+	ipcMain.handle('ai:installed', () => !!claudeCommand());
 	/** Returns why the message was not sent, or null. */
 	ipcMain.handle('ai:send', (event, { agent, content }) => {
 		const link = links.get(agent);

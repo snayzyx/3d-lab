@@ -921,7 +921,7 @@ onVueSetup(() => {
 			setProjectTitle(ModelProject.all.length ? tl('projects.new_tab') : null);
 			updateInterface();
 			Vue.nextTick(() => {
-				Interface.Resizers.start_screen_width.update();
+				Interface.Resizers.start_screen_width?.update(); // 3D-Lab: the page takes the whole width
 			});
 		},
 		openSettings() {}

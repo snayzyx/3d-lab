@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 
 /** Launches the built editor with a throwaway profile. */
-export async function launchApp({ env = {}, root = ROOT, userData, real_game = false } = {}) {
+export async function launchApp({ env = {}, root = ROOT, userData, real_game = false, intro = false } = {}) {
 	const own_profile = !userData;
 	userData ??= await mkdtemp(path.join(os.tmpdir(), '3d-lab-test-'));
 	const app = await _electron.launch({
@@ -32,6 +32,8 @@ export async function launchApp({ env = {}, root = ROOT, userData, real_game = f
 		await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
 		throw new Error('The editor did not start: ' + failure);
 	}
+	// The presentation would cover everything
+	if (!intro) await page.evaluate(() => window.Lab?.Tour?.close());
 	// Minecraft only opens when a test means it
 	if (!real_game) await page.evaluate(java => { Lab.InGame.places.java = java; }, [process.execPath, '-e', '0', '--']);
 	return {

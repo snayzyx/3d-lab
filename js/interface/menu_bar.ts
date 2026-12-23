@@ -600,17 +600,9 @@ export const MenuBar = {
 			new MenuSeparator('search'),
 			{name: 'menu.help.search_action', description: BarItems.action_control.description, keybind: BarItems.action_control.keybind, id: 'search_action', icon: 'search', click: ActionControl.select},
 			new MenuSeparator('links'),
-			{name: 'menu.help.quickstart', id: 'quickstart', icon: 'fas.fa-directions', click: () => {
-				Blockbench.openLink('https://blockbench.net/quickstart/');
-			}},
-			{name: 'menu.help.discord', id: 'discord', icon: 'fab.fa-discord', condition: () => (!settings.classroom_mode.value), click: () => {
-				Blockbench.openLink('http://discord.blockbench.net');
-			}},
+			'lab_tour', // 3D-Lab: in place of the quickstart, Discord and bug reports of Blockbench, which are not about this app
 			{name: 'menu.help.wiki', id: 'wiki', icon: 'menu_book', click: () => {
 				Blockbench.openLink('https://blockbench.net/wiki/');
-			}},
-			{name: 'menu.help.report_issue', id: 'report_issue', icon: 'bug_report', click: () => {
-				Blockbench.openLink('https://github.com/JannisX11/blockbench/issues');
 			}},
 			new MenuSeparator('backups'),
 			'view_backups',

@@ -26,6 +26,12 @@ test('the settings offer it, and say that it has to be fetched', async () => {
 	await button().click({ button: 'right' }); await page.locator('dialog#lab_in_game').waitFor();
 	assert.deepEqual(await page.evaluate(() => [Dialog.open.getFormResult().game, Dialog.open.form.form_config.game.options['test:26.3']]), ['test:26.3', 'Monde de test, 26.3 (à télécharger, 250 Mo)']); await page.evaluate(() => Dialog.open.cancel());
 });
+test('nothing is fetched before the user says they own the game and accept its terms, once', async () => {
+	const ask = page.locator('dialog', { hasText: 'acheté Minecraft' }); await button().click(); await ask.waitFor(); assert.match(await ask.innerText(), /Mojang/); assert.match(await ask.innerText(), /250 Mo/);
+	await page.evaluate(() => { window.opened = []; Blockbench.openLink = link => { opened.push(link); }; }); await ask.getByRole('button', { name: 'Lire les conditions' }).click(); assert.deepEqual(await page.evaluate(() => opened), ['https://www.minecraft.net/eula']); assert.ok(await ask.isVisible(), 'the question stays');
+	await ask.getByRole('button', { name: 'Annuler' }).click(); await page.waitForTimeout(150); assert.deepEqual([server.asked.length, await page.evaluate(() => Lab.InGame.isBusy())], [0, false]);
+	server.broken.set('/client.jar', 'hang'); await button().click(); await ask.getByRole('button', { name: /accepte/ }).click(); await toast('Minecraft se télécharge'); await page.evaluate(() => Lab.InGame.stop()); await page.waitForFunction(() => !Lab.InGame.isBusy());
+});
 test('while it comes, the button shows how far it is, and it can be stopped', async () => {
 	server.broken.set('/client.jar', 'hang'); await button().click(); await toast('Minecraft se télécharge : \\d+ %'); await page.waitForFunction(() => /\d+ %/.test(document.getElementById('lab_in_game_open').title));
 	const asked = server.asked.filter(u => u == '/game.json').length; await button().click(); await toast('se télécharge'); assert.equal(server.asked.filter(u => u == '/game.json').length, asked, 'one at a time'); assert.equal(await page.locator('.toast_notification').count(), 1);

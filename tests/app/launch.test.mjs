@@ -35,7 +35,7 @@ before(async () => {
 	await put(path.join(root, 'java.mjs'), `import fs from 'node:fs'; const mode = fs.readFileSync(${JSON.stringify(path.join(root, 'mode'))}, 'utf8'); fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }) + '\\n'); if (mode == 'crash') { console.log('Pilote graphique trop ancien'); process.exit(1); } if (mode == 'open') { const wait = setInterval(() => { if (fs.readFileSync(${JSON.stringify(path.join(root, 'mode'))}, 'utf8') != 'open') { clearInterval(wait); } }, 30); }`);
 	await mode('close');
 	lab = await launchApp(fakeClaude()); page = lab.page;
-	await page.evaluate(places => { Object.assign(Lab.InGame.places, places); }, { appdata, home: path.join(root, 'home'), local: path.join(root, 'local'), programs: path.join(root, 'programs'), java: [process.execPath, path.join(root, 'java.mjs')] });
+	await page.evaluate(places => { localStorage.setItem('lab_minecraft_agreed', '1'); Object.assign(Lab.InGame.places, places); }, { appdata, home: path.join(root, 'home'), local: path.join(root, 'local'), programs: path.join(root, 'programs'), java: [process.execPath, path.join(root, 'java.mjs')] });
 });
 after(async () => { await mode('close'); assert.deepEqual(lab.errors, []); await lab.close(); await new Promise(r => setTimeout(r, 200)); await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 const mode = value => fs.writeFile(path.join(root, 'mode'), value);

@@ -48,7 +48,7 @@ function openTest(place: string | undefined, runtimes: Runtime[], choice: Omit<C
 	if (found) return go(found);
 	if (other && isOpen(testGame(other).folder)) return go(other);
 	const project = Project;
-	fetchGame(({ ok, stopped }) => {
+	whenAgreed(() => fetchGame(({ ok, stopped }) => {
 		if (stopped) return;
 		const here = Project == project && canSend(), made = ok && findTest(TEST + PORTABLE, findRuntimes());
 		if (made) {
@@ -58,7 +58,26 @@ function openTest(place: string | undefined, runtimes: Runtime[], choice: Omit<C
 			Blockbench.showToastNotification({ text: `Le Minecraft de 3D-Lab n'a pas pu être téléchargé. Celui de ton launcher s'ouvre à la place, sans les animations.`, icon: 'cloud_off', expire: 12000 });
 			go(other);
 		} else Blockbench.showMessageBox({ title: 'Tester en jeu', message: "Minecraft n'a pas pu être téléchargé. Vérifie ta connexion internet et la place sur le disque. Ce qui est déjà arrivé est gardé.", icon: 'cloud_off', buttons: ['Réessayer', 'Réglages…', 'dialog.close'], confirm: 0, cancel: 2 } as any, (button: any) => { setTimeout(() => { if (button == 0) tryInGame(); else if (button == 1) ask(); }, 0); });
-	});
+	}));
+}
+const AGREED = 'lab_minecraft_agreed', TERMS = 'https://www.minecraft.net/eula';
+/** Minecraft is only for those who own it: asked once, before the first download */
+function whenAgreed(then: () => void) {
+	if (localStorage.getItem(AGREED)) return then();
+	new Dialog({
+		id: 'lab_minecraft_terms',
+		title: 'Télécharger Minecraft',
+		width: 540,
+		form: {
+			about: { type: 'info', text: `Pour ouvrir ton projet en jeu, 3D-Lab télécharge Minecraft ${PORTABLE} depuis les serveurs de Mojang : environ 250 Mo, une seule fois.` },
+			own: { type: 'info', text: "C'est réservé aux personnes qui ont acheté Minecraft: Java Edition et qui acceptent ses conditions d'utilisation." },
+		},
+		buttons: ["Je l'ai et j'accepte, télécharger", 'Lire les conditions', 'dialog.cancel'], confirmIndex: 0, cancelIndex: 2,
+		onButton(button: number) {
+			if (button == 1) { Blockbench.openLink(TERMS); return false; }
+			if (button == 0) { localStorage.setItem(AGREED, '1'); setTimeout(then, 0); }
+		},
+	} as any).show();
 }
 
 /** Opens the test world, or brings it up to date */
@@ -107,7 +126,7 @@ export function ask() {
 			name: { label: 'Nom', type: 'text', value: base },
 			item: { label: 'Objet du jeu', type: 'text', value: guess, description: "L'objet qui prend cette apparence" },
 			enable: { label: 'Activer le pack', type: 'checkbox', value: last?.enable ?? memory.enable ?? true, description: 'Ajoute « 3D-Lab » aux packs actifs de ce Minecraft (options.txt)', condition: isOwn },
-			test: { type: 'info', text: "3D-Lab ouvre Minecraft tout seul, dans un monde à part, avec ce que tu testes en main et devant toi. Tes mondes et tes profils ne changent pas. Tu n'as pas besoin d'avoir Minecraft : 3D-Lab télécharge le sien la première fois.", condition: (form: any) => !isOwn(form) },
+			test: { type: 'info', text: "3D-Lab ouvre Minecraft tout seul, dans un monde à part, avec ce que tu testes en main et devant toi. Tes mondes et tes profils ne changent pas. Rien à installer : 3D-Lab télécharge son propre Minecraft la première fois.", condition: (form: any) => !isOwn(form) },
 			about: { type: 'info', text: `Tout va dans un pack à part, nommé 3D-Lab. Tes autres packs ne changent pas.${isInterface() || Format.id == 'java_block' ? '' : ` Ce modèle demande la ${FREE_TURNS} ou plus récent.`}`, condition: isOwn },
 		},
 		buttons: ['Tester', 'dialog.cancel'],

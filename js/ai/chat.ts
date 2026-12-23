@@ -6,6 +6,7 @@ import { boundsOf, nameOfPixels, readPixels } from './area.ts';
 import { labelOfKeys, readKeys, setupKeys, signKeys } from './keys.ts';
 import { setupBuild } from './build.ts';
 import { ipcRenderer } from '../native_apis';
+import { Tour } from './home/tour.ts';
 import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
 import { isInterface, setupInterfaceProject, SHEETS } from './interface/project.ts';
 import { startProject } from './kind.ts';
@@ -548,6 +549,7 @@ export function setupChat() {
 	document.body.append(mount);
 	view = new Vue({ ...component, el: mount } as any);
 
+	Tour.openFirstTime();
 	ipcRenderer.invoke('ai:defaults').then((found: any) => Object.assign(defaults, { model: found.model ?? '', effort: found.effort ?? '' }));
 
 	const button = document.createElement('div');

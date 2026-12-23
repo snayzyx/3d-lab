@@ -3,6 +3,7 @@ import { AiEdit } from './ai_edit.ts';
 import { Aim } from './aim.ts';
 import { Chat } from './chat.ts';
 import { Conversations } from './conversations.ts';
+import { Tour } from './home/tour.ts';
 import { ask, tryInGame } from './in_game/ask.ts';
 import { play } from './in_game/play.ts';
 import { isFetching, stopFetching } from './in_game/portable.ts';
@@ -18,7 +19,7 @@ import { Styles } from './styles/library.ts';
 import { TOOLS, runTool } from './tools.ts';
 import { Turn } from './turn.ts';
 
-Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Aim, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask, findRuntimes, play, isBusy: isFetching, stop: stopFetching } } });
+Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Aim, Tour, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask, findRuntimes, play, isBusy: isFetching, stop: stopFetching } } });
 
 BARS.defineActions(() => {
 	const create = new Action('lab_new_interface', {
@@ -33,6 +34,7 @@ BARS.defineActions(() => {
 		name: 'Écrire à Claude', description: 'Place le curseur dans le chat', icon: 'forum', category: 'tools',
 		keybind: new Keybind({ key: 'k', ctrl: true }), click: () => Chat.focus(),
 	});
+	new Action('lab_tour', { name: 'Présentation de 3D-Lab', description: "Montre en six étapes ce que l'application sait faire", icon: 'explore', category: 'tools', click: () => Tour.open() });
 	const try_it = new Action('lab_in_game', {
 		name: 'Tester en jeu', description: "Ouvre Minecraft dans un monde de test, avec ce projet en main et devant toi", icon: 'sports_esports', category: 'file',
 		condition: () => !!Project, click: tryInGame,
