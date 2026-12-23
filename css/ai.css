@@ -35,6 +35,9 @@ body.ai-open #ai_chat {
 	background-color: var(--color-accent);
 	opacity: 0.4;
 }
+#lab_in_game_open[hidden] {
+	display: none;
+}
 body.ai-open #ai_chat_open > .icon {
 	color: var(--color-accent);
 }

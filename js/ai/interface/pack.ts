@@ -116,8 +116,10 @@ export function writePack(folder: string, options: PackOptions): PackResult {
 }
 const existing = (folder: string, options: PackOptions) => plan(options).map(([file]) => file).filter(file => fs.existsSync(PathModule.join(folder, ...file.split('/'))));
 
-const plainName = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+export const plainName = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const TOOLS: [RegExp, string][] = [[/pioche|pickaxe/, 'diamond_pickaxe'], [/epee|sword|lame|katana/, 'diamond_sword'], [/hache|axe/, 'diamond_axe'], [/pelle|shovel/, 'diamond_shovel'], [/houe|hoe|faux/, 'diamond_hoe'], [/arc|bow/, 'bow'], [/baton|staff|sceptre|wand/, 'stick']];
+/** The item of the game that fits a name best */
+export const guessItem = (name: string) => TOOLS.find(([word]) => word.test(name))?.[1] ?? 'stick';
 const KEY = 'lab_interface_pack';
 
 export function askPack() {
@@ -134,7 +136,7 @@ export function askPack() {
 			folder: { label: 'Dossier du pack', type: 'folder', value: last.folder ?? '' },
 			space: { label: 'Espace de noms', type: 'text', value: last.space ?? 'mon_pack' },
 			name: { label: 'Nom', type: 'text', value: base },
-			...(hasTooltip() ? { item: { label: 'Objet du jeu', type: 'text', value: TOOLS.find(([word]) => word.test(base))?.[1] ?? 'stick' } } : {}),
+			...(hasTooltip() ? { item: { label: 'Objet du jeu', type: 'text', value: guessItem(base) } } : {}),
 			about: { type: 'info', text: 'Un dossier vide devient un pack complet. Dans un pack qui existe déjà, les images sont ajoutées. Minecraft Java 1.21.2 ou plus récent.' },
 		},
 		onConfirm({ folder, space, name, item = 'stick' }: any) {

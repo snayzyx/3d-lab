@@ -6,6 +6,8 @@ import { ipcRenderer } from '../native_apis';
 import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
 import { isInterface, setupInterfaceProject, SHEETS } from './interface/project.ts';
 import { startProject } from './kind.ts';
+import { canSend } from './in_game/send.ts';
+import { tryInGame } from './in_game/ask.ts';
 import { canShow, play, show } from './outcome.ts';
 import { Picker, type Choice } from './picker.ts';
 import { saveSettings, setupTurns, state, Turn, type AttachedImage, type Request } from './turn.ts';
@@ -133,6 +135,7 @@ const component = {
 		/** The last message can be undone or done again */
 		step: null as 'undo' | 'redo' | null,
 		can_see: false,
+		can_try: false,
 		clock: 0,
 		scrolled_up: false,
 		/** Which earlier message the up arrow has brought back, counted from the last */
@@ -220,6 +223,8 @@ const component = {
 			this.takeBack();
 			this.mode = Project ? (Modes.selected as Mode)?.id ?? '' : '';
 			this.has_model = !!Project && Outliner.elements.length > 0;
+			this.can_try = canSend();
+			document.getElementById('lab_in_game_open').hidden = !this.can_try;
 			this.readOutcome();
 			this.project_open = !!Project;
 			this.flat = isInterface();
@@ -241,6 +246,7 @@ const component = {
 		},
 		see() { show(this.state.now.outcome); },
 		play,
+		tryInGame,
 		toggleStep: () => Turn.toggleStep(),
 		/** Messages that never left go back to the text box, before what is there */
 		takeBack() {
@@ -439,9 +445,10 @@ const component = {
 						</div>
 					</template>
 					<div class="ai_status" data-ai="status" v-if="state.now.busy"><span class="ai_spinner"></span><span>{{ state.now.stopping ? 'Arrêt' : state.now.activity || 'Claude réfléchit' }}…</span><span class="ai_time" aria-hidden="true">{{ elapsed }}</span></div>
-					<div class="ai_after" v-else-if="state.now.outcome && (can_see || step || state.now.outcome.animations.length)">
+					<div class="ai_after" v-else-if="state.now.outcome && (can_see || step || can_try || state.now.outcome.animations.length)">
 						<button type="button" data-ai="see" v-if="can_see" title="Sélectionner ce que Claude a changé" @click="see"><i class="material-icons" aria-hidden="true">center_focus_weak</i>Voir</button>
 						<template v-if="step != 'redo'"><button type="button" data-ai="play" v-for="animation in state.now.outcome.animations.slice(0, 4)" :key="animation.uuid" title="Jouer cette animation" @click="play(animation.uuid)"><i class="material-icons" aria-hidden="true">play_arrow</i><span>{{ animation.name }}</span></button></template>
+						<button type="button" data-ai="try" v-if="can_try && step != 'redo'" title="Mettre dans Minecraft et obtenir la commande" @click="tryInGame"><i class="material-icons" aria-hidden="true">sports_esports</i>Tester en jeu</button>
 						<button type="button" data-ai="undo" v-if="step == 'undo'" title="Annuler tout ce que ce message a changé" @click="toggleStep"><i class="material-icons" aria-hidden="true">undo</i>Annuler</button>
 						<button type="button" data-ai="redo-change" v-if="step == 'redo'" title="Remettre ce que ce message a changé" @click="toggleStep"><i class="material-icons" aria-hidden="true">redo</i>Rétablir</button>
 					</div>
@@ -516,6 +523,14 @@ export function setupChat() {
 	button.innerHTML = '<i class="material-icons icon">forum</i>';
 	button.addEventListener('click', Chat.toggle);
 	document.getElementById('settings_profiles_header_menu').before(button);
+	const game = document.createElement('div');
+	game.id = 'lab_in_game_open';
+	game.className = 'tool';
+	game.title = 'Tester en jeu';
+	game.hidden = true;
+	game.innerHTML = '<i class="material-icons icon">sports_esports</i>';
+	game.addEventListener('click', () => tryInGame());
+	button.before(game);
 
 	const refresh = () => view.refresh();
 	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo update_texture_selection', () => setTimeout(refresh, 0));
