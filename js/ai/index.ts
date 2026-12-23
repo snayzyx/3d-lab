@@ -1,5 +1,6 @@
 /** 3D-Lab: everything that connects the editor to Claude starts here. */
 import { AiEdit } from './ai_edit.ts';
+import { Aim } from './aim.ts';
 import { Chat } from './chat.ts';
 import { Conversations } from './conversations.ts';
 import { ask, tryInGame } from './in_game/ask.ts';
@@ -16,7 +17,7 @@ import { Styles } from './styles/library.ts';
 import { TOOLS, runTool } from './tools.ts';
 import { Turn } from './turn.ts';
 
-Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask, findRuntimes, play } } });
+Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Aim, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask, findRuntimes, play } } });
 
 BARS.defineActions(() => {
 	const create = new Action('lab_new_interface', {

@@ -374,8 +374,18 @@ export function createScene(context = {}) {
 		plan.density = context.fixedDensity ?? n;
 	}
 
+	/** Only when the user selected some pixels: the picture of that area, to paint over */
+	function retouch(fn) {
+		if (typeof fn != 'function') throw new Error('retouch(p => {...})');
+		if (!context.pixels) throw new Error('retouch() is for an area of a texture that the user selected, and there is none.');
+		const { w, h, data } = plan.retouched ?? context.pixels, p = new Pixels(w, h, { materials });
+		p.data.set(data);
+		fn(p);
+		plan.retouched = { w, h, data: p.data };
+	}
+
 	const api = {
-		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, retime, display,
+		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, retime, display, retouch,
 		...HELPERS,
 	};
 	return { api, plan, materials, used, finish: () => { auras.forEach(draw => draw()); return finish(plan, materials, context); } };

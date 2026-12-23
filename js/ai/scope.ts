@@ -22,7 +22,7 @@ export function checkScope(target: Target | null, parentOf: (uuid: string) => st
 	if (covered(uuid)) return null;
 
 	if (action == 'create') {
-		if (!whole.length) return FACES_ONLY;
+		if (!whole.length) return Object.keys(target.faces).length ? FACES_ONLY : OUTSIDE;
 		return (target.beside ?? whole.map(parentOf)).includes(uuid) ? null : OUTSIDE;
 	}
 	const faces = uuid && target.faces[uuid];

@@ -1,6 +1,7 @@
 /** Applies what a build script asks for: checks everything first, then changes the project in one step. */
 import { borrowed, materialsAtHand, wantedDetail } from './styles/library.ts';
 import { AiEdit } from './ai_edit.ts';
+import { applyRetouch, pixelsFor } from './area.ts';
 import { chooseKind } from './kind.ts';
 // @ts-ignore not typed upstream
 import { display_presets } from '../display_mode/display_mode';
@@ -123,14 +124,17 @@ export function* withScript(tool: string, input: BuildInput, run: (job: BuildInp
 function* runScript({ script, format, version, name }: BuildInput, target: Target | null): Steps<any> {
 	chooseKind(format, version, script);
 	const room = Project.uuid;
-	let plan: any;
+	let plan: any, pixels: ReturnType<typeof pixelsFor>;
 	for (let tries = 0, seen = null; !seen || (AiEdit.doneSince(seen) && tries < MAX_TRIES); tries++) {
 		// Again when the user changed the model while the script ran: it measured what is no longer there
 		seen = AiEdit.mark();
-		const input = { script, context: { ...context(), nodes: describeNodes(), materials: JSON.parse(JSON.stringify(materialsAtHand())) } };
+		// From the first try: what the user paints meanwhile is not for the script to cover
+		pixels ??= pixelsFor(target);
+		const input = { script, context: { ...context(), pixels, nodes: describeNodes(), materials: JSON.parse(JSON.stringify(materialsAtHand())) } };
 		plan = yield () => runInSandbox(room, 'run', input).catch(error => { throw new ToolError(error.message); });
 	}
 	if (!AiEdit.active) throw new ToolError('This request is over.');
+	if (pixels) return applyRetouch(target, plan, pixels);
 
 	// The worker is not trusted: names and numbers are checked like any other input
 	const keys = new Map<string, any>(plan.groups.map((group: any) => [group.key, group]));

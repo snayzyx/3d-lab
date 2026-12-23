@@ -4,6 +4,7 @@ import { currentwindow, ipcRenderer } from '../native_apis';
 import { describeStyle, setStyle, Styles } from './styles/library.ts';
 import { describeAction, describeBuild, describeDrawing } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
+import { findTexture, nameOfPixels, pictureOfArea } from './area.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
 import { describeKind, isUndecided, startProject } from './kind.ts';
 import { describeInterface, FLAT_TOOLS } from './interface/draw.ts';
@@ -281,7 +282,7 @@ class Agent {
 						...(request.images?.length ? { thumbs: request.images.map(image => image.thumb).filter(Boolean) } : {}),
 					});
 				}
-				gone = target && !target.nodes.length && !target.area;
+				gone = target && !target.nodes.length && !target.area && !(target.pixels && findTexture(target.pixels.texture));
 				return gone ? null : [...describeStyle(style, conversation.session_id ? this.told : null), ...compose(request, target, !conversation.session_id)];
 			});
 			Conversations.save(project);
@@ -380,6 +381,7 @@ function compose(request: Request, target: Target | null, first: boolean): objec
 	return [
 		{ type: 'text', text: `<project>\n${project}\n</project>` },
 		...(item ? [{ type: 'text', text: 'The item:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: item.split(',')[1] } }] : []),
+		...(target?.pixels ? [{ type: 'text', text: 'The area, with a pink line around it, and what is next to it on the texture:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: pictureOfArea(target.pixels) } }] : []),
 		...(request.images ?? []).map(({ data, mimeType }) => ({ type: 'image', source: { type: 'base64', media_type: mimeType, data } })),
 		{ type: 'text', text: text || 'See the picture.' },
 		...(request.brief ? [{ type: 'text', text: `Your notes from the project the user was in before: ${request.brief}` }] : []),
@@ -402,6 +404,7 @@ function noticeFor(event: AiEvent, changed: boolean, one_step: boolean, moving: 
 
 function targetNames(target: Target | null): string[] {
 	if (target?.area) return [`Zone ${SHEETS[target.area.sheet].of}`];
+	if (target?.pixels) return [nameOfPixels(target.pixels)];
 	return target?.nodes.map(uuid => OutlinerNode.uuids[uuid]?.name).filter(Boolean) ?? [];
 }
 

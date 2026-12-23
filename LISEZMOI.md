@@ -13,6 +13,7 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Retoucher ce qu'il a fait** : tout reste modifiable à la main, et il ne revient pas sur tes retouches. Des cubes identiques partagent la même zone de texture : si tu peins une patte, les pattes jumelles changent aussi.
 - **Modifier une partie** : sélectionne-la (clic dans la vue 3D ou dans la liste), puis écris ta demande. Claude ne peut toucher qu'à cette partie.
 - **Une seule face** : active « Cibler la face », puis clique sur la face. Claude peut seulement la repeindre.
+- **Un bout de texture** : en mode Dessin, prends l'outil de sélection (M) et trace un rectangle directement sur le modèle, ou sur la texture. Claude ne change que ces pixels (« ajoute une fissure ici »). Le contour rose montre toutes les faces qui partagent cette zone. Maj ajoute, Ctrl enlève, un simple clic relâche.
 - **Refaire** : demande une autre version de la sélection.
 - **Image de référence** : colle-la ou dépose-la dans le chat.
 - **Plusieurs demandes en même temps** : chaque onglet a son Claude, et quatre peuvent travailler à la fois. Un cercle tourne sur l'onglet pendant le travail, une pastille verte dit que c'est fini.
@@ -25,7 +26,7 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code. L'effort moyen suffit pour presque tout et consomme nettement moins ; garde l'effort élevé pour les grosses créatures.
 - **Tokens** : le chat affiche le temps et les tokens de chaque message. Laisse le curseur dessus pour le détail.
 
-- **Style d'un modèle** : **Outils > Enregistrer le style** garde ses matières et son allure sous un nom. Choisis-le ensuite dans la liste sous le message, ou écris « dans le style de … », pour que les modèles suivants aillent avec.
+- **Style d'un modèle** : **Outils > Enregistrer comme style…** garde ses matières et son allure sous un nom. Choisis-le ensuite dans la liste sous le message, ou écris « dans le style de … », pour que les modèles suivants aillent avec.
 
 ### Tester en jeu
 

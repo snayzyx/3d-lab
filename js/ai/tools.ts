@@ -1,6 +1,7 @@
 /** The tools Claude gets, and the only code through which it touches the project. */
 import { materialsAtHand } from './styles/library.ts';
 import { AiEdit } from './ai_edit.ts';
+import { describeArea } from './area.ts';
 import { applyPictures, copyFaces, Leftovers, plainColor, projectDetail } from './atlas.ts';
 import { build, readMaterial, repaintFor, writeMaterial } from './build.ts';
 import { FLAT_HANDLERS, FLAT_TOOLS } from './interface/draw.ts';
@@ -119,7 +120,8 @@ export function getProject(target: Target | null): string {
 		`${units} The centre is x=${modelCenter()}, z=${modelCenter()}.`,
 		...describeLimits(),
 	];
-	if (target) {
+	if (target?.pixels) lines.push(...describeArea(target.pixels));
+	else if (target) {
 		lines.push('', 'The user selected (you may only change these):');
 		for (const uuid of target.nodes) {
 			const node = OutlinerNode.uuids[uuid] as Node;

@@ -252,6 +252,27 @@ function paintingLayer(tex: Texture): CanvasRenderingContext2D {
 	return layer.ctx;
 }
 
+/** The faces that show some of these pixels, and how the picture lies on them */
+export function facesShowing(tex: Texture, boxes: number[][]): { cube: Cube, face: FaceKey, note: string }[] {
+	return (Cube.all as Cube[]).flatMap(cube => FACES.flatMap(face => {
+		const rect = faceRect(cube, face, tex);
+		if (!rect || !boxes.some(([x, y, w, h]) => x < rect.x + rect.w - 1e-6 && y < rect.y + rect.h - 1e-6 && x + w > rect.x + 1e-6 && y + h > rect.y + 1e-6)) return [];
+		const { uv, rotation } = cube.faces[face], [flat, upside] = cube.box_uv ? [cube.mirror_uv, false] : [uv[0] > uv[2], uv[1] > uv[3]];
+		const notes = [flat && 'mirrored left to right', upside && 'upside down', rotation && `turned ${rotation} degrees`].filter(Boolean);
+		return [{ cube, face, note: notes.length ? ` (${notes.join(', ')})` : '' }];
+	}));
+}
+/** Changes single pixels. A see-through one is so in every layer. */
+export function setPixels(tex: Texture, pixels: { x: number, y: number, color: Uint8ClampedArray }[]) {
+	const ctx = paintingLayer(tex), layers = tex.layers_enabled ? tex.layers.filter(layer => (layer as any).ctx && (layer as any).ctx != ctx) as any[] : [];
+	for (const { x, y, color } of pixels) {
+		if (color[3] < 255) for (const layer of layers) layer.ctx.clearRect(x - layer.offset[0], y - layer.offset[1], 1, 1);
+		ctx.putImageData(new ImageData(new Uint8ClampedArray(color), 1, 1), x, y);
+	}
+	tex.updateChangesAfterEdit();
+	UVEditor.vue.updateTexture();
+}
+
 function toCanvas(data: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
 	const canvas = document.createElement('canvas');
 	canvas.width = w; canvas.height = h;

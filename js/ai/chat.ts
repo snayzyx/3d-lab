@@ -1,6 +1,8 @@
 /** The chat column: what the user sees of Claude. */
 import { DOMPurify, marked, Vue } from '../lib/libs';
 import { Interface, resizeWindow } from '../interface/interface';
+import { setupAim } from './aim.ts';
+import { boundsOf, nameOfPixels, readPixels } from './area.ts';
 import { setupBuild } from './build.ts';
 import { ipcRenderer } from '../native_apis';
 import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
@@ -84,10 +86,10 @@ function readArea(): Area | null {
 /** What the user has selected in the editor. A selected group stands for its content. */
 function readSelection(): Chip[] {
 	if (!Project) return [];
-	const area = isInterface() && readArea();
-	if (area) {
-		const [x0, y0, x1, y1] = [0, 1, 2, 3].map(i => i < 2 ? Math.min(...area.boxes.map(box => box[i])) : Math.max(...area.boxes.map(box => box[i - 2] + box[i])));
-		return [{ uuid: AREA, name: `Zone ${SHEETS[area.sheet].of}, ${x1 - x0} × ${y1 - y0}` }];
+	const area = isInterface() && readArea(), pixels = isInterface() ? null : readPixels();
+	if (area || pixels) {
+		const { w, h } = boundsOf(area || pixels);
+		return [{ uuid: AREA, name: `${area ? `Zone ${SHEETS[area.sheet].of}` : nameOfPixels(pixels)}, ${w} × ${h}` }];
 	}
 	const groups = Group.multi_selected as Group[];
 	const inside = (node: any): boolean => node.parent instanceof Group && (groups.includes(node.parent) || inside(node.parent));
@@ -226,7 +228,7 @@ const component = {
 		target(): Target | null {
 			if (!this.chips.length) return null;
 			const target: Target = { nodes: [], faces: {} };
-			if (this.chips[0].uuid == AREA) return { ...target, area: readArea() };
+			if (this.chips[0].uuid == AREA) return isInterface() ? { ...target, area: readArea() } : { ...target, pixels: readPixels() };
 			for (const { uuid, face } of this.chips as Chip[]) {
 				if (!target.nodes.includes(uuid)) target.nodes.push(uuid);
 				if (face) (target.faces[uuid] ??= []).push(face);
@@ -533,6 +535,7 @@ export const Chat = {
 };
 
 export function setupChat() {
+	setupAim();
 	setupBuild();
 	setupInterfaceProject();
 	setupInterfacePanel();

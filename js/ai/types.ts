@@ -9,7 +9,10 @@ export interface Target {
 	beside?: (string | null)[]
 	/** In an interface: the only pixels of one picture that may change */
 	area?: Area
+	/** In a model: the only pixels of a texture that may change */
+	pixels?: Pixels
 }
+export interface Pixels { texture: string, boxes: [number, number, number, number][] }
 export interface Area { sheet: 'background' | 'frame' | 'gui', boxes: [number, number, number, number][] }
 
 export type ToolContent =
