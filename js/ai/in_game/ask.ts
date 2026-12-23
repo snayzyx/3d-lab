@@ -1,4 +1,4 @@
-/** The button "Tester en jeu". One click opens the test world, or brings the game the user chose in the settings up to date. */
+/** The button "Tester en jeu". One click opens the test world. Only a project sent to a game of the user in the settings goes there again. */
 import { getInfo, isInterface } from '../interface/project.ts';
 import { guessItem, plainName } from '../interface/pack.ts';
 import { FREE_TURNS } from './fixed.ts';
@@ -7,7 +7,8 @@ import { play } from './play.ts';
 import { findRuntimes, type Runtime } from './runtimes.ts';
 import { canSend, isTaken, send, type SendOptions, type Sent } from './send.ts';
 
-const KEY = 'lab_in_game', OTHER = 'other', TEST = 'test:', MAX_KEPT = 200;
+// Not `lab_in_game`: what was chosen there dates from before the button could open the game
+const KEY = 'lab_test_game', OTHER = 'other', TEST = 'test:', MAX_KEPT = 200;
 /** `folder`: that of a game of the user, or `test:` and a version */
 interface Choice extends SendOptions { folder: string }
 interface Memory { folder?: string, enable?: boolean, projects: Record<string, Choice> }
@@ -30,6 +31,8 @@ const describe = ({ name, version }: Game) => version && !name.includes(version)
 
 const nameOfThis = () => (isInterface() ? getInfo().item?.name : null) || (Project as any).name || '';
 const proposal = () => { const named = nameOfThis(), name = plainName(named) || 'mon_objet'; return { name, item: guessItem(name), label: titleOf(named) || undefined }; };
+/** What to begin with in a project that was never tested: a game of the user only when there is no test world to open */
+const placeFor = (last: Choice | undefined, { folder }: Memory, runtimes: Runtime[]) => last?.folder ?? (runtimes.length && !folder?.startsWith(TEST) ? undefined : folder);
 const findTest = (place: string | undefined, runtimes: Runtime[]) => place?.startsWith(TEST) ? runtimes.find(({ version }) => TEST + version == place) ?? runtimes[0] : undefined;
 
 /** Opens the test world, or brings it up to date */
@@ -46,15 +49,15 @@ function runTest(runtime: Runtime, choice: Choice) {
 /** One click, without questions unless the user plays the tests in a game of their own */
 export function tryInGame() {
 	if (!canSend()) return say("Il n'y a encore rien à tester dans ce projet.", 'info');
-	const memory = recall(), last = memory.projects[keyOf(Project)], place = last?.folder ?? memory.folder;
+	const memory = recall(), last = memory.projects[keyOf(Project)], runtimes = findRuntimes(), place = placeFor(last, memory, runtimes);
 	if (!place || place.startsWith(TEST)) {
-		const runtimes = findRuntimes(), runtime = findTest(place, runtimes) ?? runtimes[0];
+		const runtime = findTest(place, runtimes) ?? runtimes[0];
 		if (runtime) return runTest(runtime, { ...(last ?? proposal()), folder: place ?? TEST + runtime.version });
 	}
 	if (!last || !isGame(last.folder)) return ask();
 	const game = findGames().find(({ folder }) => folder == last.folder) ?? gameAt(last.folder);
 	run(game, last, sent => {
-		Blockbench.showToastNotification({ text: `Mis à jour dans « ${describe(game)} ». Dans le jeu : F3 + T`, icon: 'sports_esports', expire: 6000, click() { showResult(game, sent); return true; } });
+		Blockbench.showToastNotification({ text: `Mis à jour dans « ${describe(game)} ». Dans le jeu : F3 + T. Pour revenir au monde de test : clic droit sur la manette`, icon: 'sports_esports', expire: 9000, click() { showResult(game, sent); return true; } });
 		if (sent.warning) say(sent.warning, 'warning');
 	});
 }
@@ -69,7 +72,7 @@ function run(game: Game, choice: Choice, then: (sent: Sent) => void) {
 export function ask() {
 	if (!canSend()) return tryInGame();
 	const games = findGames(), runtimes = findRuntimes(), memory = recall(), last = memory.projects[keyOf(Project)], { name: base, item: guess, label } = { ...proposal(), ...last };
-	const wanted = last?.folder ?? memory.folder, tests = runtimes.map(({ version }) => TEST + version), isOwn = (form: any) => !form.game.startsWith(TEST);
+	const wanted = placeFor(last, memory, runtimes), tests = runtimes.map(({ version }) => TEST + version), isOwn = (form: any) => !form.game.startsWith(TEST);
 	new Dialog({
 		id: 'lab_in_game',
 		title: 'Tester en jeu',

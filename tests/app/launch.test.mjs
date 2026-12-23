@@ -67,10 +67,17 @@ test('one click opens the game in its world, with the item in hand', async () =>
 	assert.match(await show('hand'), /^item replace entity @s hotbar\.0 with diamond_sword\[item_model="3dlab:epee_de_glace"/); assert.match(await show('front'), /summon item_display 0\.5 .*Tags:\["3dlab"\].*3dlab:epee_de_glace/);
 	assert.equal(await fs.readFile(path.join(appdata, 'ModrinthApp/profiles/Perso/options.txt'), 'utf8'), 'version:5023\nlang:fr_be\nkey_key.forward:key.keyboard.z\nfullscreen:true\nresourcePacks:["vanilla"]\n', 'the user\'s own game is not touched');
 });
+test('a game chosen when the button could not open one yet does not keep the test world from opening', async () => {
+	const own = path.join(appdata, 'ModrinthApp/profiles/Perso'), count = (await started()).length;
+	await page.evaluate(own => { const choice = { folder: own, name: 'golem', item: 'stick', enable: true }; localStorage.setItem('lab_in_game', JSON.stringify({ folder: own, enable: true, projects: { [Project.uuid]: choice, [Project.save_path || Project.export_path || Project.uuid]: choice } })); localStorage.removeItem('lab_test_game'); }, own);
+	await mode('close'); await new Promise(r => setTimeout(r, 200)); await mode('open'); await button(page).click(); await until(async () => (await started()).length == count + 1, 'not started');
+	assert.equal(path.resolve((await started()).at(-1).cwd), path.resolve(home())); assert.equal(await page.evaluate(() => !!Dialog.open), false); await assert.rejects(fs.access(path.join(own, 'resourcepacks/3D-Lab')));
+});
 test('while it is open, a click brings it up to date', async () => {
+	const count = (await started()).length;
 	const before = await show('tick'); await page.evaluate(() => { Cube.all[0].name = 'autre'; }); await button(page).click(); await toast('F3 \\+ T'); assert.equal(await show('tick'), before);
 	await sword('Hache'); await button(page).click(); await toast('/reload'); assert.notEqual(await show('tick'), before); assert.match(await show('hand'), /diamond_axe/);
-	assert.equal((await started()).length, 1); await mode('close'); await new Promise(r => setTimeout(r, 200));
+	assert.equal((await started()).length, count); await mode('close'); await new Promise(r => setTimeout(r, 200));
 });
 test('a game that does not start says why', async () => {
 	await mode('crash'); await button(page).click();
@@ -101,8 +108,9 @@ test('the settings lead to the user\'s own game, and that is kept', async () => 
 	const count = (await started()).length, own = path.join(appdata, 'ModrinthApp/profiles/Perso');
 	await page.evaluate(own => { Dialog.open.setFormValues({ game: own }); Dialog.open.confirm(); }, own); await page.locator('dialog#lab_in_game_done').waitFor(); await page.evaluate(() => Dialog.open.close());
 	await fs.access(path.join(own, 'resourcepacks/3D-Lab/pack.mcmeta')); await button(page).click(); await toast('Mis à jour dans « Perso'); assert.equal((await started()).length, count);
-	await sword('Lance'); await button(page).click(); await page.locator('dialog#lab_in_game').waitFor(); assert.equal(await page.evaluate(() => Dialog.open.getFormResult().game), own, 'the next project starts from the last choice'); 
-	await page.evaluate(() => { Dialog.open.setFormValues({ game: 'test:1.21.11' }); Dialog.open.confirm(); }); await closed(count + 1); assert.match((await started()).at(-1).cwd, /1\.21\.11$/);
+	await sword('Lance'); await button(page).click(); await closed(count + 1); assert.equal(path.resolve((await started()).at(-1).cwd), path.resolve(home()), 'the choice is for that project only');
+	await page.evaluate(() => Lab.InGame.ask()); await dialog.waitFor(); assert.equal(await page.evaluate(() => Dialog.open.getFormResult().game), 'test:26.3');
+	await page.evaluate(() => { Dialog.open.setFormValues({ game: 'test:1.21.11' }); Dialog.open.confirm(); }); await closed(count + 2); assert.match((await started()).at(-1).cwd, /1\.21\.11$/);
 	const level = zlib.gunzipSync(await fs.readFile(path.join(home('1.21.11'), 'saves/3D-Lab/level.dat'))); assert.ok(level.includes('WorldGenSettings'));
 });
 
@@ -142,7 +150,7 @@ test('the open game brings itself up to date', async () => {
 	const { stamp } = await scene(), before = await lines('tick', '26.6'); await page.evaluate(() => { Texture.all[0].name = 'autre'; }); await play({ name: 'geant' });
 	assert.notEqual((await scene()).stamp, stamp); assert.equal(await lines('tick', '26.6'), before, 'the player stays where they are');
 	await page.evaluate(() => Lab.Interfaces.open({ type: 'gui', layout: 'chest_3' }, null)); await play({ name: 'coffre' }); const { bones, gui } = await scene(); assert.deepEqual([bones, gui], [[], [0, -59, 3]]); assert.match(await lines('show', '26.6'), /toute seule/);
-	await page.evaluate(() => localStorage.removeItem('lab_in_game')); await sword('Marteau'); await button(page).click(); await toast('tout seul');
+	await page.evaluate(() => localStorage.removeItem('lab_test_game')); await sword('Marteau'); await button(page).click(); await toast('tout seul');
 	const count = (await started()).length; await page.evaluate(() => Lab.InGame.play(Lab.InGame.findRuntimes().find(r => r.version == '1.21.11'), { name: 'essai', item: 'stick' }, () => {})); await closed(count + 1); await mode('close'); await new Promise(r => setTimeout(r, 200));
 });
 test('without Fabric it still opens, and says so when there is something to animate', async () => {

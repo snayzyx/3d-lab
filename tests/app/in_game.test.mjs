@@ -146,7 +146,7 @@ test('the button is only there where it works, and under what Claude made', asyn
 	await page.locator('dialog#lab_in_game').waitFor(); await page.evaluate(() => Dialog.open.cancel());
 });
 test('without any game found, a folder can be given', async () => {
-	await sword(); await page.evaluate(() => { localStorage.removeItem('lab_in_game'); Object.assign(Lab.InGame.places, { appdata: 'Z:/rien', home: 'Z:/rien' }); Lab.InGame.ask(); });
+	await sword(); await page.evaluate(() => { localStorage.removeItem('lab_test_game'); Object.assign(Lab.InGame.places, { appdata: 'Z:/rien', home: 'Z:/rien' }); Lab.InGame.ask(); });
 	await page.locator('dialog#lab_in_game').waitFor();
 	assert.equal(await page.evaluate(() => Dialog.open.getFormResult().game), 'other');
 	const free = await profile(path.join(root, 'ailleurs'), { options: 'version:5023\n' });
