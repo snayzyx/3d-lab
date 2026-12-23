@@ -1,10 +1,11 @@
 // 3D-Lab: links the windows to Claude. One connection per agent, a few of them at work at the same time.
-import { app, ipcMain, powerSaveBlocker } from 'electron';
+import { app, ipcMain, net, powerSaveBlocker } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ClaudeCodeConnection, findClaude, readDefaults } from './claude_code.js';
 import { ConversationStore } from './conversations.js';
+import { install, OFFICIAL } from './minecraft.js';
 
 const MAX_BUSY = 4;
 /** Connections kept open for the next message. Each is a running program. */
@@ -52,7 +53,31 @@ function watch(contents) {
 	});
 }
 
+/** The one download of Minecraft that goes on, for all windows */
+let download = null;
+function fetchMinecraft(seeds) {
+	const control = new AbortController(), awake = powerSaveBlocker.start('prevent-app-suspension'), listeners = new Set();
+	const { LAB_MINECRAFT_SOURCES: other } = process.env;
+	const report = (done, total) => { for (const listener of listeners) if (!listener.isDestroyed()) listener.send('minecraft:progress', { done, total }); };
+	const work = other == 'off' ? Promise.reject(new Error('off')) : install({
+		folder: path.join(app.getPath('userData'), 'minecraft_portable'), seeds, signal: control.signal, report,
+		sources: other ? JSON.parse(other) : OFFICIAL, ...(other ? { pause: 20 } : {}), fetch: (url, options) => net.fetch(url, options),
+	});
+	const finished = work.then(() => ({ ok: true }), error => {
+		if (!control.signal.aborted && other != 'off') console.error('[3D-Lab]', error);
+		return { ok: false, stopped: control.signal.aborted, error: error.message };
+	}).finally(() => { powerSaveBlocker.stop(awake); download = null; });
+	return { control, listeners, finished };
+}
+
 export function setupBridge() {
+	ipcMain.handle('minecraft:fetch', (event, seeds) => {
+		download ??= fetchMinecraft(seeds);
+		download.listeners.add(event.sender);
+		return download.finished;
+	});
+	ipcMain.on('minecraft:stop', () => download?.control.abort());
+
 	const work_dir = path.join(app.getPath('userData'), 'ai_session');
 	const store = new ConversationStore(path.join(app.getPath('userData'), 'ai_conversations'));
 

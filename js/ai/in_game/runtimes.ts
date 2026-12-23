@@ -1,5 +1,5 @@
 /** The versions of Minecraft that the launchers of this computer have downloaded, ready to start from there. Nothing is written in their folders. */
-import { fs, PathModule, zlib } from '../../native_apis';
+import { app, fs, PathModule, zlib } from '../../native_apis';
 import { places } from './games.ts';
 
 export interface Runtime {
@@ -19,6 +19,10 @@ export interface Runtime {
 interface Java { file: string, major: number }
 
 const { join } = PathModule;
+/** The Minecraft that 3D-Lab fetched for itself (electron/ai/minecraft.js) */
+export const portableFolder = () => join(app.getPath('userData'), 'minecraft_portable');
+/** Where launchers keep what they downloaded, laid out like ours */
+export const launcherFolders = () => [join(places.appdata, 'ModrinthApp', 'meta'), join(places.appdata, '.minecraft'), join(places.appdata, 'PrismLauncher')];
 const list = (folder: string): string[] => { try { return fs.readdirSync(folder); } catch { return []; } };
 const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const exists = (file: string) => fs.existsSync(file);
@@ -47,6 +51,7 @@ function fromJar(jar: string, wanted: string): string | null {
 function findJavas(): Java[] {
 	const { appdata, local, programs } = places, homes: string[] = [];
 	const inside = (folder: string) => { for (const name of list(folder)) homes.push(join(folder, name)); };
+	inside(join(portableFolder(), 'java_versions'));
 	inside(join(appdata, 'ModrinthApp', 'meta', 'java_versions'));
 	inside(join(appdata, 'PrismLauncher', 'java'));
 	for (const runtime of [join(appdata, '.minecraft', 'runtime'), join(`${programs} (x86)`, 'Minecraft Launcher', 'runtime'), join(local, 'Packages', 'Microsoft.4297127D64EC6_8wekyb3d8bbwe', 'LocalCache', 'Local', 'runtime')]) {
@@ -92,7 +97,7 @@ function make(json: any, jar: string, root: { libraries: string, assets: string 
 export function findRuntimes(): Runtime[] {
 	const { appdata } = places, javas = findJavas(), found = new Map<string, Runtime>();
 	const add = (runtime: Runtime | null) => { if (runtime && (!found.has(runtime.version) || runtime.fabric)) found.set(runtime.version, runtime); };
-	for (const folder of [join(appdata, 'ModrinthApp', 'meta'), join(appdata, '.minecraft')]) {
+	for (const folder of [join(appdata, 'ModrinthApp', 'meta'), join(appdata, '.minecraft'), portableFolder()]) {
 		const root = { libraries: join(folder, 'libraries'), assets: join(folder, 'assets') };
 		for (const id of list(join(folder, 'versions'))) add(make(readJson(join(folder, 'versions', id, `${id}.json`)), join(folder, 'versions', id, `${id}.jar`), root, javas));
 	}

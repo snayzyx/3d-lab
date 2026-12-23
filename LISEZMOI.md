@@ -33,9 +33,11 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 
 Clique sur la manette au-dessus du chat. 3D-Lab ouvre Minecraft tout seul dans un monde de test, avec ton modèle en main et devant toi, ou ta GUI ouverte. Tes mondes et tes profils ne sont pas touchés. Clique encore après un changement : le jeu se met à jour tout seul.
 
-Il faut avoir déjà lancé la version voulue une fois depuis ton launcher (Modrinth, officiel, Prism). La plus récente est prise par défaut. Clic droit sur la manette pour en changer, ou pour envoyer le modèle dans ton propre profil.
+Pas besoin d'avoir Minecraft sur le PC. Si aucune version avec Fabric (26.1 ou plus récente) n'est là, 3D-Lab télécharge la sienne au premier clic : la 26.3, avec Java et Fabric, depuis les serveurs de Mojang et de Fabric. Cela fait environ 250 Mo, une seule fois, et tu peux continuer à travailler pendant ce temps. Ce Minecraft n'a pas de son. Il est dans `%APPDATA%\3D-Lab\minecraft_portable` ; si tu supprimes ce dossier, il sera téléchargé à nouveau. Le jeu reste soumis aux [conditions de Minecraft](https://www.minecraft.net/eula).
 
-Avec Minecraft 26.1 ou plus récent et Fabric, 3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et donne ces touches :
+Si un launcher (Modrinth, officiel, Prism) a déjà une version qui convient, 3D-Lab s'en sert sans rien télécharger. Clic droit sur la manette pour changer de version, ou pour envoyer ce modèle dans ton propre profil.
+
+3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et donne ces touches :
 
 | Touche | Effet |
 | --- | --- |

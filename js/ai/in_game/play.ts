@@ -61,7 +61,7 @@ export function play(runtime: Runtime, options: SendOptions, failed: (log: strin
 	const scene: Scene = {
 		hand,
 		front: [...(sent.place && !(modded && sent.fixed) ? [stand(sent)] : []), ...(window?.front ?? [])],
-		hint: [modded && window?.front.length ? 'Ta GUI s\'ouvre toute seule. Pour la rouvrir : clic droit sur le bloc devant toi.' : window?.hint, hand && isInterface() && 'Ouvre ton inventaire (E) et passe la souris sur l\'objet pour voir le tooltip.'].filter(Boolean).join(' ') || `Ton modèle est dans ta main et devant toi.${!modded && isMoving() ? ' Pour voir les animations, il faut Minecraft 26.1 ou plus récent, installé avec Fabric dans ton launcher.' : ''}`,
+		hint: [modded && window?.front.length ? 'Ta GUI s\'ouvre toute seule. Pour la rouvrir : clic droit sur le bloc devant toi.' : window?.hint, hand && isInterface() && 'Ouvre ton inventaire (E) et passe la souris sur l\'objet pour voir le tooltip.'].filter(Boolean).join(' ') || `Ton modèle est dans ta main et devant toi.${!modded && isMoving() ? ' Cette version ne montre pas les animations. Pour les voir : clic droit sur la manette dans 3D-Lab, puis choisis la 26.3 (avec Fabric).' : ''}`,
 	};
 	if (!scene.hand && !scene.front.length) throw new Error(window?.warning ?? "Il n'y a rien à montrer.");
 	const changed = writeWorld(game.folder, runtime, scene, !open);

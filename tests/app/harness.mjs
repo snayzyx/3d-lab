@@ -14,7 +14,8 @@ export async function launchApp({ env = {}, root = ROOT, userData, real_game = f
 	const app = await _electron.launch({
 		executablePath: require('electron'),
 		args: [root, '--userData', userData],
-		env: { ...process.env, ...env },
+		// No test fetches the real Minecraft
+		env: { ...process.env, LAB_MINECRAFT_SOURCES: 'off', ...env },
 	});
 	const page = await app.firstWindow();
 	page.setDefaultTimeout(8000);

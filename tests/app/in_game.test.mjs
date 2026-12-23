@@ -121,9 +121,10 @@ test('the button: choose once, then one click updates', async () => {
 	await fs.utimes(path.join(games.new, 'options.txt'), new Date(), new Date(Date.now() + 60000));
 	await sword(); await page.evaluate(() => { Project.name = 'Pioche de Saphir'; });
 	const button = page.locator('#lab_in_game_open');
-	await button.waitFor(); await button.click();
+	await button.waitFor(); await button.click({ button: 'right' });
 	const dialog = page.locator('dialog#lab_in_game'); await dialog.waitFor();
-	assert.deepEqual(await page.evaluate(() => { const f = Dialog.open.getFormResult(); return [f.game, f.name, f.item, f.enable]; }), [games.new, 'pioche_de_saphir', 'diamond_pickaxe', true]);
+	assert.equal(await page.evaluate(() => Dialog.open.getFormResult().game), 'test:26.3');
+	assert.deepEqual(await page.evaluate(game => { Dialog.open.setFormValues({ game }); const f = Dialog.open.getFormResult(); return [f.game, f.name, f.item, f.enable]; }, games.new), [games.new, 'pioche_de_saphir', 'diamond_pickaxe', true]);
 	assert.match(await dialog.innerText(), /Fabric 26\.3/);
 	await page.evaluate(() => Dialog.open.confirm());
 	const result = page.locator('dialog#lab_in_game_done'); await result.waitFor();
@@ -143,12 +144,12 @@ test('the button is only there where it works, and under what Claude made', asyn
 	await newProject(page, 'java_block', '26.3');
 	await page.locator('#ai_chat [data-ai=input]').fill(script({ tool: 'build', input: { script: "box('a',mat('m','#888'),[8,0,8],[4,4,4])" } })); await page.locator('#ai_chat [data-ai=input]').press('Enter');
 	await page.locator('#ai_chat [data-ai=try]').click();
-	await page.locator('dialog#lab_in_game').waitFor(); await page.evaluate(() => Dialog.open.cancel());
+	await page.locator('dialog', { hasText: "n'a pas pu être téléchargé" }).waitFor(); await page.evaluate(() => Dialog.open.close());
 });
 test('without any game found, a folder can be given', async () => {
 	await sword(); await page.evaluate(() => { localStorage.removeItem('lab_test_game'); Object.assign(Lab.InGame.places, { appdata: 'Z:/rien', home: 'Z:/rien' }); Lab.InGame.ask(); });
 	await page.locator('dialog#lab_in_game').waitFor();
-	assert.equal(await page.evaluate(() => Dialog.open.getFormResult().game), 'other');
+	await page.evaluate(() => Dialog.open.setFormValues({ game: 'other' }));
 	const free = await profile(path.join(root, 'ailleurs'), { options: 'version:5023\n' });
 	await page.evaluate(folder => { Dialog.open.setFormValues({ folder }); Dialog.open.confirm(); }, free);
 	await page.locator('dialog#lab_in_game_done').waitFor(); await page.evaluate(() => Dialog.open.close());

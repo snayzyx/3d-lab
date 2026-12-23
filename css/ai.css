@@ -38,6 +38,10 @@ body.ai-open #ai_chat {
 #lab_in_game_open[hidden] {
 	display: none;
 }
+/* How much of Minecraft has arrived */
+#lab_in_game_open.lab_fetching {
+	background: linear-gradient(var(--color-accent), var(--color-accent)) left bottom / var(--lab-fetched, 0%) 3px no-repeat;
+}
 body.ai-open #ai_chat_open > .icon {
 	color: var(--color-accent);
 }

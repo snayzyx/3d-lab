@@ -3,7 +3,10 @@ import { getInfo, isInterface } from '../interface/project.ts';
 import { guessItem, plainName } from '../interface/pack.ts';
 import { FREE_TURNS } from './fixed.ts';
 import { findGames, gameAt, isGame, type Game } from './games.ts';
+import { isOpen, testGame } from './launch.ts';
+import { knowsMod } from './mod.ts';
 import { play } from './play.ts';
+import { fetchGame, isFetching, PORTABLE, showFetching } from './portable.ts';
 import { findRuntimes, type Runtime } from './runtimes.ts';
 import { canSend, isTaken, send, type SendOptions, type Sent } from './send.ts';
 
@@ -31,9 +34,32 @@ const describe = ({ name, version }: Game) => version && !name.includes(version)
 
 const nameOfThis = () => (isInterface() ? getInfo().item?.name : null) || (Project as any).name || '';
 const proposal = () => { const named = nameOfThis(), name = plainName(named) || 'mon_objet'; return { name, item: guessItem(name), label: titleOf(named) || undefined }; };
-/** What to begin with in a project that was never tested: a game of the user only when there is no test world to open */
-const placeFor = (last: Choice | undefined, { folder }: Memory, runtimes: Runtime[]) => last?.folder ?? (runtimes.length && !folder?.startsWith(TEST) ? undefined : folder);
-const findTest = (place: string | undefined, runtimes: Runtime[]) => place?.startsWith(TEST) ? runtimes.find(({ version }) => TEST + version == place) ?? runtimes[0] : undefined;
+/** A game of the user is only for the project it was chosen for */
+const placeFor = (last: Choice | undefined, { folder }: Memory) => last?.folder ?? (folder?.startsWith(TEST) ? folder : undefined);
+/** The version to open, if it is all there: the one asked for, else the newest that shows animations */
+function findTest(place: string | undefined, runtimes: Runtime[]): Runtime | undefined {
+	const asked = runtimes.find(({ version }) => TEST + version == place);
+	return asked && (asked.version != PORTABLE || knowsMod(asked)) ? asked : place == TEST + PORTABLE ? undefined : runtimes.find(knowsMod);
+}
+/** Opens the test world. When no version at hand shows animations, 3D-Lab first fetches its own Minecraft. */
+function openTest(place: string | undefined, runtimes: Runtime[], choice: Omit<Choice, 'folder'>) {
+	const found = findTest(place, runtimes), other = runtimes.find(({ version }) => TEST + version == place) ?? runtimes[0];
+	const go = (runtime: Runtime) => runTest(runtime, { ...choice, folder: place ?? TEST + runtime.version });
+	if (found) return go(found);
+	if (other && isOpen(testGame(other).folder)) return go(other);
+	const project = Project;
+	fetchGame(({ ok, stopped }) => {
+		if (stopped) return;
+		const here = Project == project && canSend(), made = ok && findTest(TEST + PORTABLE, findRuntimes());
+		if (made) {
+			if (here) go(made);
+			else Blockbench.showToastNotification({ text: 'Minecraft est prêt. Clique sur la manette pour tester.', icon: 'sports_esports', expire: 12000 });
+		} else if (other && here) {
+			Blockbench.showToastNotification({ text: `Le Minecraft de 3D-Lab n'a pas pu être téléchargé. Celui de ton launcher s'ouvre à la place, sans les animations.`, icon: 'cloud_off', expire: 12000 });
+			go(other);
+		} else Blockbench.showMessageBox({ title: 'Tester en jeu', message: "Minecraft n'a pas pu être téléchargé. Vérifie ta connexion internet et la place sur le disque. Ce qui est déjà arrivé est gardé.", icon: 'cloud_off', buttons: ['Réessayer', 'Réglages…', 'dialog.close'], confirm: 0, cancel: 2 } as any, (button: any) => { setTimeout(() => { if (button == 0) tryInGame(); else if (button == 1) ask(); }, 0); });
+	});
+}
 
 /** Opens the test world, or brings it up to date */
 function runTest(runtime: Runtime, choice: Choice) {
@@ -49,12 +75,10 @@ function runTest(runtime: Runtime, choice: Choice) {
 /** One click, without questions unless the user plays the tests in a game of their own */
 export function tryInGame() {
 	if (!canSend()) return say("Il n'y a encore rien à tester dans ce projet.", 'info');
-	const memory = recall(), last = memory.projects[keyOf(Project)], runtimes = findRuntimes(), place = placeFor(last, memory, runtimes);
-	if (!place || place.startsWith(TEST)) {
-		const runtime = findTest(place, runtimes) ?? runtimes[0];
-		if (runtime) return runTest(runtime, { ...(last ?? proposal()), folder: place ?? TEST + runtime.version });
-	}
-	if (!last || !isGame(last.folder)) return ask();
+	if (isFetching()) return showFetching();
+	const memory = recall(), last = memory.projects[keyOf(Project)], place = placeFor(last, memory);
+	if (!place || place.startsWith(TEST)) return openTest(place, findRuntimes(), last ?? proposal());
+	if (!isGame(last.folder)) return ask();
 	const game = findGames().find(({ folder }) => folder == last.folder) ?? gameAt(last.folder);
 	run(game, last, sent => {
 		Blockbench.showToastNotification({ text: `Mis à jour dans « ${describe(game)} ». Dans le jeu : F3 + T. Pour revenir au monde de test : clic droit sur la manette`, icon: 'sports_esports', expire: 9000, click() { showResult(game, sent); return true; } });
@@ -72,25 +96,25 @@ function run(game: Game, choice: Choice, then: (sent: Sent) => void) {
 export function ask() {
 	if (!canSend()) return tryInGame();
 	const games = findGames(), runtimes = findRuntimes(), memory = recall(), last = memory.projects[keyOf(Project)], { name: base, item: guess, label } = { ...proposal(), ...last };
-	const wanted = placeFor(last, memory, runtimes), tests = runtimes.map(({ version }) => TEST + version), isOwn = (form: any) => !form.game.startsWith(TEST);
+	const wanted = placeFor(last, memory) ?? TEST + (findTest(undefined, runtimes)?.version ?? PORTABLE), isOwn = (form: any) => !form.game.startsWith(TEST);
 	new Dialog({
 		id: 'lab_in_game',
 		title: 'Tester en jeu',
 		width: 560,
 		form: {
-			game: { label: 'Minecraft', type: 'select', options: { ...Object.fromEntries(runtimes.map(({ version }) => [TEST + version, `Monde de test, ${version}`])), ...Object.fromEntries(games.map(game => [game.folder, describe(game)])), [OTHER]: 'Autre dossier…' }, value: [...tests, ...games.map(({ folder }) => folder)].includes(wanted) ? wanted : tests[0] ?? games[0]?.folder ?? OTHER },
-			folder: { label: 'Dossier du jeu', type: 'folder', value: wanted ?? '', description: 'Celui qui contient resourcepacks et options.txt', condition: (form: any) => form.game == OTHER },
+			game: { label: 'Minecraft', type: 'select', options: { ...(findTest(TEST + PORTABLE, runtimes) ? {} : { [TEST + PORTABLE]: `Monde de test, ${PORTABLE} (à télécharger, 250 Mo)` }), ...Object.fromEntries(runtimes.filter(runtime => runtime.version != PORTABLE || knowsMod(runtime)).map(({ version }) => [TEST + version, `Monde de test, ${version}`])), ...Object.fromEntries(games.map(game => [game.folder, describe(game)])), [OTHER]: 'Autre dossier…' }, value: wanted.startsWith(TEST) || games.some(({ folder }) => folder == wanted) ? wanted : OTHER },
+			folder: { label: 'Dossier du jeu', type: 'folder', value: wanted.startsWith(TEST) ? '' : wanted, description: 'Celui qui contient resourcepacks et options.txt', condition: (form: any) => form.game == OTHER },
 			name: { label: 'Nom', type: 'text', value: base },
 			item: { label: 'Objet du jeu', type: 'text', value: guess, description: "L'objet qui prend cette apparence" },
 			enable: { label: 'Activer le pack', type: 'checkbox', value: last?.enable ?? memory.enable ?? true, description: 'Ajoute « 3D-Lab » aux packs actifs de ce Minecraft (options.txt)', condition: isOwn },
-			test: { type: 'info', text: "3D-Lab ouvre Minecraft tout seul, dans un monde à part, avec ce que tu testes en main et devant toi. Tes mondes et tes profils ne changent pas.", condition: (form: any) => !isOwn(form) },
+			test: { type: 'info', text: "3D-Lab ouvre Minecraft tout seul, dans un monde à part, avec ce que tu testes en main et devant toi. Tes mondes et tes profils ne changent pas. Tu n'as pas besoin d'avoir Minecraft : 3D-Lab télécharge le sien la première fois.", condition: (form: any) => !isOwn(form) },
 			about: { type: 'info', text: `Tout va dans un pack à part, nommé 3D-Lab. Tes autres packs ne changent pas.${isInterface() || Format.id == 'java_block' ? '' : ` Ce modèle demande la ${FREE_TURNS} ou plus récent.`}`, condition: isOwn },
 		},
 		buttons: ['Tester', 'dialog.cancel'],
 		onConfirm({ game: chosen, folder, name, item, enable }: any) {
-			const place = chosen == OTHER ? folder : chosen, runtime = findTest(chosen, runtimes);
+			const place = chosen == OTHER ? folder : chosen;
 			const choice: Choice = { folder: place, name: name.trim(), item: item.trim().replace(/^minecraft:/, ''), enable: enable ?? true, label };
-			if (runtime) return void setTimeout(() => runTest(runtime, choice), 0);
+			if (chosen.startsWith(TEST)) return void setTimeout(() => isFetching() ? showFetching() : openTest(chosen, runtimes, choice), 0);
 			if (!place) { say('Choisis le dossier de ton Minecraft.'); return false; }
 			const game = games.find(entry => entry.folder == place) ?? gameAt(place);
 			const go = () => run(game, choice, sent => showResult(game, sent));
