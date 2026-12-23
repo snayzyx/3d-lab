@@ -3,6 +3,7 @@ import { AiEdit } from '../ai_edit.ts';
 import { withScript } from '../build.ts';
 import { ToolError } from '../nodes.ts';
 import { runInSandbox } from '../studio/sandbox.ts';
+import { borrowed, materialsAtHand } from '../styles/library.ts';
 import type { Area, Target, ToolDef, ToolResult } from '../types.ts';
 import { touchedSince, type Steps } from '../visits.ts';
 import { makeLayout } from './layouts.js';
@@ -54,8 +55,8 @@ function describe(target: Target | null): string {
 		if (beside) lines.push(`Beside the window, in the same picture of ${sheets.gui.w} x ${sheets.gui.h}, something is drawn at x ${beside[0]} to ${beside[2]}, y ${beside[1]} to ${beside[3]}. edit('sheet', p => ...) reaches it.`);
 		if (target?.area?.sheet == 'gui' && target.area.boxes.some(([x, y, w, h]) => x + w > size[0] || y + h > size[1])) lines.push("The selected area lies beside the window: draw there with edit('sheet', p => ...).");
 	} else lines.push('GUI: none yet.');
-	const materials = Object.entries((Project as any).lab_materials ?? {}).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
-	if (materials) lines.push(`Materials of the item, ready to use: ${materials}`);
+	const materials = Object.entries(materialsAtHand()).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
+	if (materials) lines.push(`Materials ready to use: ${materials}`);
 	if (target?.area) lines.push(`The user selected an area of the ${target.area.sheet}, you may only change this: ${target.area.boxes.slice(0, 12).map(([x, y, w, h]) => `x ${x} to ${x + w - 1}, y ${y} to ${y + h - 1}`).join('; ')}`);
 	return lines.join('\n');
 }
@@ -84,7 +85,7 @@ function* runScript({ script }: { script?: string }, target: Target | null): Ste
 	let plan: any, before: any;
 	for (let tries = 0; !before || shapeOf(before.sheets, before.info) != shapeOf(readSheets(), getInfo()); tries++) {
 		if (tries == MAX_TRIES) throw new ToolError('The user is changing the size or the kind of these pictures right now. Nothing was drawn. Call get_project and try again.');
-		before = { info: JSON.parse(JSON.stringify({ tooltip: getInfo().tooltip, gui: getInfo().gui })), sheets: readSheets(), materials: JSON.parse(JSON.stringify((Project as any).lab_materials ?? {})) };
+		before = { info: JSON.parse(JSON.stringify({ tooltip: getInfo().tooltip, gui: getInfo().gui })), sheets: readSheets(), materials: JSON.parse(JSON.stringify(materialsAtHand())) };
 		plan = yield () => runInSandbox(room, 'draw', { script, context: before }).catch(error => { throw new ToolError(error.message); });
 	}
 	if (!AiEdit.active) throw new ToolError('This request is over.');
@@ -114,7 +115,7 @@ function* runScript({ script }: { script?: string }, target: Target | null): Ste
 		writeSheets(sheets);
 		setInfo(info);
 		nameAfterContent();
-		(Project as any).lab_materials = { ...(Project as any).lab_materials, ...plan.materials };
+		(Project as any).lab_materials = { ...(Project as any).lab_materials, ...borrowed(plan.painted), ...plan.materials };
 		const [first] = Object.keys(sheets) as SheetName[];
 		// Not under the brush of the user
 		if (first && (!Texture.selected || ((chosen == 'gui') != (first == 'gui') && !touchedSince(AiEdit.since)))) findSheet(first == 'gui' ? 'gui' : 'frame')?.select();

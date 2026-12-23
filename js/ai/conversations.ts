@@ -9,6 +9,8 @@ export interface Item {
 	/** Names of what the user targeted */
 	targets?: string[]
 	redo?: boolean
+	/** Name of the style it was sent with */
+	style?: string
 	/** Small versions of the attached pictures, as data URLs */
 	thumbs?: string[]
 	usage?: Usage

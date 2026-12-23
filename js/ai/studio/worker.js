@@ -1,7 +1,7 @@
 /** Entry point of the script worker. It has no access to Node, files, the network or the editor: it only answers with data. */
 import { createScene, paintBoxes, paintExisting } from './scene.js';
 import { createSheets } from './flat.js';
-import { KINDS, Pixels } from './paint.js';
+import { KINDS, painted, Pixels } from './paint.js';
 
 const evaluate = globalThis.eval;
 const SOURCE = 'script.js';
@@ -43,13 +43,15 @@ const pack = (materials, names, own) => Object.fromEntries([...names].filter(nam
 const given = new Set(Object.getOwnPropertyNames(globalThis));
 /** Runs a script with the functions `make` gives, and collects what it asked for */
 const runner = make => ({ script, context }) => {
+	painted.clear();
 	const scene = make({ ...context, materials: revive(context.materials) });
 	Object.assign(globalThis, scene.api);
 	for (const name in scene.api) given.add(name);
 	evaluate(`${script}\n//# sourceURL=${SOURCE}`);
 	const plan = scene.finish();
+	const seen = [...painted];
 	const own = Object.getOwnPropertyNames(globalThis).filter(name => !given.has(name) && Object.getOwnPropertyDescriptor(globalThis, name).configurable);
-	return { ...plan, materials: pack(scene.materials, scene.used, own) };
+	return { ...plan, painted: seen, materials: pack(scene.materials, scene.used, own) };
 };
 /** Paints cubes that are already in the project, for a change of size */
 function repaint({ jobs, materials, density, context }) {

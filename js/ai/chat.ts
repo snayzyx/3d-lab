@@ -6,6 +6,8 @@ import { ipcRenderer } from '../native_apis';
 import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
 import { isInterface, setupInterfaceProject, SHEETS } from './interface/project.ts';
 import { startProject } from './kind.ts';
+import { askSaveStyle, manageStyles } from './styles/dialogs.ts';
+import { Styles } from './styles/library.ts';
 import { canSend } from './in_game/send.ts';
 import { tryInGame } from './in_game/ask.ts';
 import { canShow, play, show } from './outcome.ts';
@@ -55,6 +57,9 @@ const store = (key: string, value: object) => localStorage.setItem(key, JSON.str
 
 /** What was being written in each tab. The start screen has its own. */
 const drafts = new Map<string, { text: string, images: AttachedImage[] }>();
+
+/** The style chosen in each tab */
+const tab_styles = new Map<string, string>();
 
 const layout = stored('lab_chat_layout', { open: true, width: 340 });
 
@@ -136,6 +141,8 @@ const component = {
 		step: null as 'undo' | 'redo' | null,
 		can_see: false,
 		can_try: false,
+		style: '',
+		can_keep: false,
 		clock: 0,
 		scrolled_up: false,
 		/** Which earlier message the up arrow has brought back, counted from the last */
@@ -151,6 +158,15 @@ const component = {
 			const name = defaults.effort && nameOf(EFFORTS, defaults.effort);
 			return [{ id: '', name: 'Par défaut', short: name ? 'Effort ' + name.toLowerCase() : 'Effort par défaut', hint: name ? `Comme dans Claude Code : ${name.toLowerCase()}.` : 'Comme dans Claude Code.' },
 				...EFFORTS.map(choice => ({ ...choice, short: 'Effort ' + choice.name.toLowerCase() }))];
+		},
+		styles(): Choice[] {
+			const list = Styles.all();
+			return [
+				{ id: '', name: 'Aucun style', short: 'Style', hint: list.length ? '' : 'Un style reprend le look d\'un de tes modèles.' },
+				...list.map(({ id, name, picture }) => ({ id, name, picture })),
+				...(this.can_keep ? [{ id: '+save', name: 'Enregistrer ce modèle comme style…', icon: 'add' }] : []),
+				...(list.length ? [{ id: '+manage', name: 'Gérer mes styles…', icon: 'edit' }] : []),
+			];
 		},
 		chips(): Chip[] {
 			return this.selection.flatMap((part: Chip): Chip[] => {
@@ -224,6 +240,7 @@ const component = {
 			this.mode = Project ? (Modes.selected as Mode)?.id ?? '' : '';
 			this.has_model = !!Project && Outliner.elements.length > 0;
 			this.can_try = canSend();
+			this.can_keep = Styles.canSave();
 			document.getElementById('lab_in_game_open').hidden = !this.can_try;
 			this.readOutcome();
 			this.project_open = !!Project;
@@ -237,7 +254,8 @@ const component = {
 			drafts.set(this.tab, { text: this.text, images: this.images });
 			const { text, images } = drafts.get(tab) ?? { text: '', images: [] };
 			drafts.delete(tab);
-			Object.assign(this, { tab, text, images, recalled: -1 });
+			tab_styles.set(this.tab, this.style);
+			Object.assign(this, { tab, text, images, recalled: -1, style: tab_styles.get(tab) ?? '' });
 		},
 		readOutcome() {
 			const { outcome } = this.state.now;
@@ -297,15 +315,17 @@ const component = {
 		async submit(redo = false) {
 			if (redo ? this.state.now.busy || !this.chips.length : !this.can_send) return;
 			if (!Project) {
-				const { text, images } = this;
+				const { text, images, style } = this;
 				if (!startProject()) return;
 				this.text = '';
 				this.images = [];
 				this.refresh();
-				Object.assign(this, { text, images });
+				Object.assign(this, { text, images, style });
+				tab_styles.delete('');
 			}
+			this.style = Styles.namedIn(this.text)?.id ?? (Styles.get(this.style) ? this.style : '');
 			this.recalled = -1;
-			const request = { text: this.text.trim(), images: this.images, target: this.target(), redo };
+			const request = { text: this.text.trim(), images: this.images, target: this.target(), redo, style: this.style };
 			this.text = '';
 			this.images = [];
 			await Turn.send(request);
@@ -322,6 +342,11 @@ const component = {
 			this.$refs.input.focus();
 		},
 		saveSettings,
+		pickStyle(id: string) {
+			if (id == '+save') askSaveStyle();
+			else if (id == '+manage') manageStyles();
+			else this.style = id;
+		},
 		useIdea(idea: string) {
 			this.text = idea;
 			this.$refs.input.focus();
@@ -433,6 +458,7 @@ const component = {
 					<template v-for="(item, index) in items">
 						<div v-if="item.role == 'user'" class="ai_user" data-ai="user">
 							<div class="ai_about" v-if="item.redo || (item.targets && item.targets.length)"><b v-if="item.redo">Refaire</b> {{ (item.targets || []).join(', ') }}</div>
+							<div class="ai_about" v-if="item.style">Style : {{ item.style }}</div>
 							<div class="ai_thumbs" v-if="item.thumbs && item.thumbs.length"><img v-for="thumb in item.thumbs" :src="thumb" alt="Image jointe"></div>
 							<div v-if="item.text">{{ item.text }}</div>
 						</div>
@@ -482,6 +508,7 @@ const component = {
 					<div class="ai_choices">
 						<ai-pick quiet data-ai="model" label="Modèle de Claude" :choices="models" v-model="state.settings.model" @input="saveSettings"></ai-pick>
 						<ai-pick quiet data-ai="effort" label="Effort de Claude" :choices="efforts" v-model="state.settings.effort" @input="saveSettings"></ai-pick>
+						<ai-pick quiet data-ai="style" label="Style à suivre" :choices="styles" :value="style" @input="pickStyle"></ai-pick>
 					</div>
 				</footer>
 			</section>

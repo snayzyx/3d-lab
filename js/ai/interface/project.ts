@@ -138,7 +138,7 @@ const nameOf = (project: any): string => project.name || project.geometry_name |
 const titleOf = (name: string) => { const words = name.replace(/[_-]+/g, ' ').trim(); return words && words[0].toUpperCase() + words.slice(1); };
 
 /** The colours that cover the most of the textures, for models painted by hand */
-function mainColors(): string[] {
+export function mainColors(): string[] {
 	const counts = new Map<string, number>();
 	for (const texture of Texture.all) {
 		if (!texture.width || !texture.canvas?.width) continue;

@@ -583,6 +583,7 @@ export function paintMaterial(materials, name, w, h, info = {}) {
 	if (!m) throw new Error(`There is no material "${name}". Define it with mat().`);
 	const p = new Pixels(w, h, { ...info, materials, seed: hash(name, m.seed ?? 0, Math.round(w), Math.round(h)) % 100000 });
 	painting.push(name);
+	painted.add(name);
 	try {
 		if (painting.length > 8) throw new Error(`The material "${name}" uses itself.`);
 		if (m.rows) drawRows(p, m);
@@ -602,3 +603,5 @@ export function paintMaterial(materials, name, w, h, info = {}) {
 	return p;
 }
 const painting = [];
+/** Names of the materials painted since it was last cleared */
+export const painted = new Set();

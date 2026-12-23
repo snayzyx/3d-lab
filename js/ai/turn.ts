@@ -1,6 +1,7 @@
 /** Messages to Claude, from sending to the history entry they leave. Each project has its own agent; they work side by side. */
 import { Vue } from '../lib/libs';
 import { currentwindow, ipcRenderer } from '../native_apis';
+import { describeStyle, setStyle, Styles } from './styles/library.ts';
 import { describeAction, describeBuild, describeDrawing } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
@@ -28,6 +29,8 @@ export interface Request {
 	/** Null for the whole project */
 	target: Target | null
 	redo?: boolean
+	/** Id of the style to follow */
+	style?: string
 	/** What Claude noted for itself when it moved the request to a new project */
 	brief?: string
 }
@@ -90,6 +93,8 @@ class Agent {
 	/** The history entry of the last message, when it has just one */
 	entry: any = null;
 
+	/** The style this conversation has seen */
+	private told: string | null = null;
 	private looks = 0;
 	private new_paragraph = false;
 	private target: Target | null = null;
@@ -253,7 +258,9 @@ class Agent {
 		try {
 			conversation = view.conversation = await Conversations.load(project);
 			let gone = false;
+			const style = Styles.get(request.style);
 			const content = await this.open(() => {
+				setStyle(project, style);
 				AiEdit.end(); // left open by a failure
 				AiEdit.start(`Claude : ${request.redo ? 'refaire' : request.text.replace(/\s+/g, ' ').slice(0, 40) || 'image'}`);
 				this.seen = AiEdit.mark();
@@ -270,11 +277,12 @@ class Agent {
 						text: request.text,
 						...(target ? { targets: targetNames(target) } : {}),
 						...(request.redo ? { redo: true } : {}),
+						...(style ? { style: style.name } : {}),
 						...(request.images?.length ? { thumbs: request.images.map(image => image.thumb).filter(Boolean) } : {}),
 					});
 				}
 				gone = target && !target.nodes.length && !target.area;
-				return gone ? null : compose(request, target, !conversation.session_id);
+				return gone ? null : [...describeStyle(style, conversation.session_id ? this.told : null), ...compose(request, target, !conversation.session_id)];
 			});
 			Conversations.save(project);
 			if (gone) {
@@ -321,6 +329,7 @@ class Agent {
 			}
 			const ok = end?.type == 'done' && end.ok, stopped = end?.type == 'done' && end.stopped;
 			this.setBusy(false);
+			this.told = ok ? Styles.get(request.style)?.id ?? null : null;
 			if (!ok && !this.moving) view.returned.push(...view.waiting.splice(0));
 			if (!this.moving && !stopped && !view.waiting.length) this.announce(ok);
 		}
@@ -341,6 +350,7 @@ class Agent {
 		if (this.view.busy) return;
 		this.link = null;
 		this.entry = this.view.outcome = null;
+		this.told = null;
 		Conversations.clear(this.project);
 		await Promise.all([ipcRenderer.invoke('ai:close', this.id), Conversations.settled()]);
 	}

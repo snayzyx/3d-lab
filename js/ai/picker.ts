@@ -6,6 +6,10 @@ export interface Choice {
 	hint?: string
 	/** Shorter or fuller name for the button */
 	short?: string
+	/** Small picture beside the name */
+	picture?: string
+	/** Material icon, for an entry that does something */
+	icon?: string
 }
 
 const MARGIN = 8;
@@ -23,7 +27,7 @@ export const Picker = {
 			// Fixed, so that nothing around the button can cut the list off
 			const button = this.$refs.button.getBoundingClientRect(), chat = this.$el.closest('#ai_chat').getBoundingClientRect();
 			const above = button.top - MARGIN * 2, below = window.innerHeight - button.bottom - MARGIN * 2;
-			const width = Math.min(chat.width - MARGIN * 2, Math.max(button.width, this.choices.some((choice: Choice) => choice.hint) ? 280 : 0));
+			const width = Math.min(chat.width - MARGIN * 2, Math.max(button.width, this.choices.some((choice: Choice) => choice.hint || choice.picture) ? 280 : 0));
 			this.place = {
 				minWidth: width + 'px', maxWidth: chat.width - MARGIN * 2 + 'px',
 				...(button.left + width > chat.right - MARGIN ? { right: window.innerWidth - Math.max(button.right, chat.left + MARGIN + width) + 'px' } : { left: button.left + 'px' }),
@@ -74,7 +78,8 @@ export const Picker = {
 			<ul v-show="open" ref="list" :id="id" role="listbox" :aria-label="label" :style="place" @mousedown.prevent>
 				<li v-for="(choice, i) in choices" :key="choice.id" :id="id + '_' + i" role="option" :data-value="choice.id" :aria-selected="String(choice.id == value)"
 					:class="{active: i == active}" @mousemove="active = i" @click="choose(choice)">
-					<i class="material-icons" aria-hidden="true">{{ choice.id == value ? 'check' : '' }}</i>
+					<i class="material-icons" aria-hidden="true">{{ choice.id == value ? 'check' : choice.icon || '' }}</i>
+					<img v-if="choice.picture" :src="choice.picture" alt="">
 					<span>{{ choice.name }}<small v-if="choice.hint">{{ choice.hint }}</small></span>
 				</li>
 			</ul>

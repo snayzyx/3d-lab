@@ -8,10 +8,12 @@ import { send } from './in_game/send.ts';
 import { askPack, writePack } from './interface/pack.ts';
 import { askInterface, isInterface, linkTo, openInterface } from './interface/project.ts';
 import { resetSandbox } from './studio/sandbox.ts';
+import { askSaveStyle, manageStyles } from './styles/dialogs.ts';
+import { Styles } from './styles/library.ts';
 import { TOOLS, runTool } from './tools.ts';
 import { Turn } from './turn.ts';
 
-Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask } } });
+Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask } } });
 
 BARS.defineActions(() => {
 	const create = new Action('lab_new_interface', {
@@ -31,6 +33,13 @@ BARS.defineActions(() => {
 		condition: () => !!Project, click: tryInGame,
 	});
 	MenuBar.addAction(try_it, 'file.export.0');
+	const keep_style = new Action('lab_save_style', {
+		name: 'Enregistrer comme style…', description: 'Claude pourra faire d\'autres modèles assortis à celui-ci', icon: 'palette', category: 'tools',
+		condition: Styles.canSave, click: () => askSaveStyle(),
+	});
+	const styles = new Action('lab_styles', { name: 'Mes styles…', icon: 'style', category: 'tools', click: manageStyles });
+	MenuBar.addAction(styles, 'tools.0');
+	MenuBar.addAction(keep_style, 'tools.0');
 	MenuBar.addAction(create, 'tools.0');
 	MenuBar.addAction(pack, 'file.export.0');
 });

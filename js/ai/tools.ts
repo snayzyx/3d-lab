@@ -1,4 +1,5 @@
 /** The tools Claude gets, and the only code through which it touches the project. */
+import { materialsAtHand } from './styles/library.ts';
 import { AiEdit } from './ai_edit.ts';
 import { applyPictures, copyFaces, Leftovers, plainColor, projectDetail } from './atlas.ts';
 import { build, readMaterial, repaintFor, writeMaterial } from './build.ts';
@@ -91,7 +92,7 @@ const describeLook = (cube: Cube): string => {
 
 /** Materials Claude can use again, as short as possible */
 function describeMaterials(): string {
-	return Object.entries(Project.lab_materials ?? {}).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
+	return Object.entries(materialsAtHand()).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
 }
 
 function describeLimits(): string[] {
