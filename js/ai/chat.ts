@@ -3,6 +3,7 @@ import { DOMPurify, marked, Vue } from '../lib/libs';
 import { Interface, resizeWindow } from '../interface/interface';
 import { setupAim } from './aim.ts';
 import { boundsOf, nameOfPixels, readPixels } from './area.ts';
+import { labelOfKeys, readKeys, setupKeys, signKeys } from './keys.ts';
 import { setupBuild } from './build.ts';
 import { ipcRenderer } from '../native_apis';
 import { refreshPreview, setupInterfacePanel } from './interface/panel.ts';
@@ -46,7 +47,8 @@ const MAX_IMAGE_SIDE = 1568; // Claude shrinks anything bigger
 const MIN_WIDTH = 280;
 const MIN_CENTER = 420;
 
-interface Chip { uuid: string, name: string, face?: FaceKey }
+/** `sign` tells two areas or two sets of keys apart */
+interface Chip { uuid: string, name: string, face?: FaceKey, sign?: string }
 
 function stored<T extends object>(key: string, fallback: T): T {
 	try {
@@ -86,10 +88,11 @@ function readArea(): Area | null {
 /** What the user has selected in the editor. A selected group stands for its content. */
 function readSelection(): Chip[] {
 	if (!Project) return [];
-	const area = isInterface() && readArea(), pixels = isInterface() ? null : readPixels();
+	const area = isInterface() && readArea(), pixels = isInterface() ? null : readPixels(), keys = isInterface() ? null : readKeys();
+	if (keys) return [{ uuid: AREA, name: labelOfKeys(keys), sign: signKeys(keys) }];
 	if (area || pixels) {
 		const { w, h } = boundsOf(area || pixels);
-		return [{ uuid: AREA, name: `${area ? `Zone ${SHEETS[area.sheet].of}` : nameOfPixels(pixels)}, ${w} × ${h}` }];
+		return [{ uuid: AREA, name: `${area ? `Zone ${SHEETS[area.sheet].of}` : nameOfPixels(pixels)}, ${w} × ${h}`, sign: (area || pixels).boxes.join() }];
 	}
 	const groups = Group.multi_selected as Group[];
 	const inside = (node: any): boolean => node.parent instanceof Group && (groups.includes(node.parent) || inside(node.parent));
@@ -228,7 +231,7 @@ const component = {
 		target(): Target | null {
 			if (!this.chips.length) return null;
 			const target: Target = { nodes: [], faces: {} };
-			if (this.chips[0].uuid == AREA) return isInterface() ? { ...target, area: readArea() } : { ...target, pixels: readPixels() };
+			if (this.chips[0].uuid == AREA) return isInterface() ? { ...target, area: readArea() } : { ...target, ...(Modes.animate ? { keys: readKeys() } : { pixels: readPixels() }) };
 			for (const { uuid, face } of this.chips as Chip[]) {
 				if (!target.nodes.includes(uuid)) target.nodes.push(uuid);
 				if (face) (target.faces[uuid] ??= []).push(face);
@@ -236,7 +239,7 @@ const component = {
 			return target;
 		},
 		refresh() {
-			const before = this.selection.map((part: Chip) => part.uuid).join();
+			const sign = () => this.selection.map((part: Chip) => part.uuid + (part.sign ?? '')).join(), before = sign();
 			this.openDraft(Project ? Project.uuid : '');
 			this.takeBack();
 			this.mode = Project ? (Modes.selected as Mode)?.id ?? '' : '';
@@ -249,7 +252,7 @@ const component = {
 			this.flat = isInterface();
 			this.can_work = !Project || this.flat || !!(Format.edit_mode && !Format.image_editor);
 			this.selection = readSelection();
-			if (this.selection.map((part: Chip) => part.uuid).join() != before) this.ignored = [];
+			if (sign() != before) this.ignored = [];
 		},
 		openDraft(tab: string) {
 			if (tab == this.tab) return;
@@ -536,6 +539,7 @@ export const Chat = {
 
 export function setupChat() {
 	setupAim();
+	setupKeys();
 	setupBuild();
 	setupInterfaceProject();
 	setupInterfacePanel();
@@ -564,7 +568,7 @@ export function setupChat() {
 	button.before(game);
 
 	const refresh = () => view.refresh();
-	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo update_texture_selection', () => setTimeout(refresh, 0));
+	Blockbench.on('update_selection select_project setup_project new_project unselect_project select_no_project finished_edit undo redo update_texture_selection update_keyframe_selection finished_selection_change select_animation', () => setTimeout(refresh, 0));
 	Blockbench.on('canvas_select', data => {
 		view.onCanvasSelect(data);
 		setTimeout(refresh, 0);

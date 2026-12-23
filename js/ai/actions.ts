@@ -44,8 +44,9 @@ export function describeAction(name: string, input: any): ActionText {
 
 /** What a build did, from its answer */
 export function describeBuild(answer: string): string {
-	const { boxes = 0, groups = '', removed = 0, repainted = 0, animations = '', retouched = '' } = JSON.parse(answer);
+	const { boxes = 0, groups = '', removed = 0, repainted = 0, animations = '', retouched = '', rekeyed = '' } = JSON.parse(answer);
 	if (retouched) return 'Zone retouchée';
+	if (rekeyed) return 'Clés ajustées';
 	const names = enumerate(groups.split(', ').map((entry: string) => entry.replace(/ [0-9a-f]{8}$/, '')));
 	return [
 		boxes && `${plural(boxes, 'cube')} ${boxes > 1 ? 'créés' : 'créé'}${names ? ` : ${names}` : ''}`,

@@ -1,4 +1,4 @@
-/** Precise retouches: some pixels of a texture, aimed at on the model, or some keys of an animation. */
+/** Precise retouches: some pixels of a texture, aimed at on the model. */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, newProject, runTool, fakeClaude, script } from './harness.mjs';
@@ -87,4 +87,8 @@ test('the area shows on every face that has it, but not in the pictures of Claud
 	const shot = () => page.evaluate(async target => (await Lab.runTool('look', { views: ['front'] }, target)).content.find(c => c.type == 'image').data, { nodes: [], faces: {}, pixels: { texture, boxes: [[2, 3, 4, 2]] } });
 	const marked = await shot(); await page.evaluate(() => { Texture.all[0].selection.clear(); UVEditor.updateSelectionOutline(); }); await until(() => !Lab.Aim.outline.visible); assert.equal(await shot(), marked);
 	await mark([[2, 3, 4, 2]]); await until(() => Lab.Aim.outline.visible); await page.evaluate(() => Modes.options.edit.select()); await until(() => !Lab.Aim.outline.visible);
+});
+test('after the chip is gone, another area counts again', async () => {
+	await block(); await mark([[2, 3, 4, 2]]); await until(() => document.querySelector('[data-ai=chip]')); await page.locator('[data-ai=chip] button').click(); assert.deepEqual(await chips(), []);
+	await mark([[9, 9, 4, 2]]); await until(() => document.querySelector('[data-ai=chip]')); assert.deepEqual(await chips(), ['Zone de peau.png, 4 × 2']); await page.evaluate(() => Modes.options.edit.select());
 });

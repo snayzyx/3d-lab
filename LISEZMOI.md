@@ -14,6 +14,7 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Modifier une partie** : sélectionne-la (clic dans la vue 3D ou dans la liste), puis écris ta demande. Claude ne peut toucher qu'à cette partie.
 - **Une seule face** : active « Cibler la face », puis clique sur la face. Claude peut seulement la repeindre.
 - **Un bout de texture** : en mode Dessin, prends l'outil de sélection (M) et trace un rectangle directement sur le modèle, ou sur la texture. Claude ne change que ces pixels (« ajoute une fissure ici »). Le contour rose montre toutes les faces qui partagent cette zone. Maj ajoute, Ctrl enlève, un simple clic relâche.
+- **Quelques clés d'animation** : en mode Animer, sélectionne des clés sur la timeline (clic, Maj + clic ou rectangle), puis écris ta demande (« plus d'élan ici »). Claude ne change que ces clés-là : les autres et la durée ne bougent pas. Une clé que tu viens de poser ne compte pas tant que tu n'as pas cliqué dessus.
 - **Refaire** : demande une autre version de la sélection.
 - **Image de référence** : colle-la ou dépose-la dans le chat.
 - **Plusieurs demandes en même temps** : chaque onglet a son Claude, et quatre peuvent travailler à la fois. Un cercle tourne sur l'onglet pendant le travail, une pastille verte dit que c'est fini.

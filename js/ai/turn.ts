@@ -5,6 +5,7 @@ import { describeStyle, setStyle, Styles } from './styles/library.ts';
 import { describeAction, describeBuild, describeDrawing } from './actions.ts';
 import { AiEdit } from './ai_edit.ts';
 import { findTexture, nameOfPixels, pictureOfArea } from './area.ts';
+import { keysAreThere, nameOfKeys } from './keys.ts';
 import { Conversations, type Conversation, type Item } from './conversations.ts';
 import { describeKind, isUndecided, startProject } from './kind.ts';
 import { describeInterface, FLAT_TOOLS } from './interface/draw.ts';
@@ -282,7 +283,7 @@ class Agent {
 						...(request.images?.length ? { thumbs: request.images.map(image => image.thumb).filter(Boolean) } : {}),
 					});
 				}
-				gone = target && !target.nodes.length && !target.area && !(target.pixels && findTexture(target.pixels.texture));
+				gone = target && !target.nodes.length && !target.area && !(target.pixels && findTexture(target.pixels.texture)) && !(target.keys && keysAreThere(target.keys));
 				return gone ? null : [...describeStyle(style, conversation.session_id ? this.told : null), ...compose(request, target, !conversation.session_id)];
 			});
 			Conversations.save(project);
@@ -405,6 +406,7 @@ function noticeFor(event: AiEvent, changed: boolean, one_step: boolean, moving: 
 function targetNames(target: Target | null): string[] {
 	if (target?.area) return [`Zone ${SHEETS[target.area.sheet].of}`];
 	if (target?.pixels) return [nameOfPixels(target.pixels)];
+	if (target?.keys) return [nameOfKeys(target.keys)];
 	return target?.nodes.map(uuid => OutlinerNode.uuids[uuid]?.name).filter(Boolean) ?? [];
 }
 

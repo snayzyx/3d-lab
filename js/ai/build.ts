@@ -2,6 +2,7 @@
 import { borrowed, materialsAtHand, wantedDetail } from './styles/library.ts';
 import { AiEdit } from './ai_edit.ts';
 import { applyRetouch, pixelsFor } from './area.ts';
+import { applyRekey, keysFor } from './keys.ts';
 import { chooseKind } from './kind.ts';
 // @ts-ignore not typed upstream
 import { display_presets } from '../display_mode/display_mode';
@@ -130,11 +131,12 @@ function* runScript({ script, format, version, name }: BuildInput, target: Targe
 		seen = AiEdit.mark();
 		// From the first try: what the user paints meanwhile is not for the script to cover
 		pixels ??= pixelsFor(target);
-		const input = { script, context: { ...context(), pixels, nodes: describeNodes(), materials: JSON.parse(JSON.stringify(materialsAtHand())) } };
+		const input = { script, context: { ...context(), pixels, keys: keysFor(target), nodes: describeNodes(), materials: JSON.parse(JSON.stringify(materialsAtHand())) } };
 		plan = yield () => runInSandbox(room, 'run', input).catch(error => { throw new ToolError(error.message); });
 	}
 	if (!AiEdit.active) throw new ToolError('This request is over.');
 	if (pixels) return applyRetouch(target, plan, pixels);
+	if (target?.keys) return applyRekey(target, plan);
 
 	// The worker is not trusted: names and numbers are checked like any other input
 	const keys = new Map<string, any>(plan.groups.map((group: any) => [group.key, group]));

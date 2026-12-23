@@ -11,8 +11,12 @@ export interface Target {
 	area?: Area
 	/** In a model: the only pixels of a texture that may change */
 	pixels?: Pixels
+	/** In a model: the only keys of an animation that may change */
+	keys?: Keys
 }
 export interface Pixels { texture: string, boxes: [number, number, number, number][] }
+/** For each group and channel, the selected keys. `gap`: where they were, once a script left none. */
+export interface Keys { animation: string, tracks: { group: string, channel: string, ids: string[], gap?: [number, number] }[] }
 export interface Area { sheet: 'background' | 'frame' | 'gui', boxes: [number, number, number, number][] }
 
 export type ToolContent =

@@ -2,6 +2,7 @@
 import { materialsAtHand } from './styles/library.ts';
 import { AiEdit } from './ai_edit.ts';
 import { describeArea } from './area.ts';
+import { describeKeys } from './keys.ts';
 import { applyPictures, copyFaces, Leftovers, plainColor, projectDetail } from './atlas.ts';
 import { build, readMaterial, repaintFor, writeMaterial } from './build.ts';
 import { FLAT_HANDLERS, FLAT_TOOLS } from './interface/draw.ts';
@@ -121,6 +122,7 @@ export function getProject(target: Target | null): string {
 		...describeLimits(),
 	];
 	if (target?.pixels) lines.push(...describeArea(target.pixels));
+	else if (target?.keys) lines.push(...describeKeys(target.keys));
 	else if (target) {
 		lines.push('', 'The user selected (you may only change these):');
 		for (const uuid of target.nodes) {

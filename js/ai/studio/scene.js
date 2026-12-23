@@ -384,8 +384,15 @@ export function createScene(context = {}) {
 		plan.retouched = { w, h, data: p.data };
 	}
 
+	/** Only when the user selected some keys of an animation: other ones in their place */
+	function rekey(fn) {
+		if (typeof fn != 'function') throw new Error('rekey((keys, track) => [...])');
+		if (!context.keys) throw new Error('rekey() is for keys of an animation that the user selected, and there are none.');
+		plan.rekeyed = context.keys.tracks.map(({ keys, ...track }, i) => fn(structuredClone(plan.rekeyed?.[i] ?? keys), { ...track, i, seconds: context.keys.seconds }));
+	}
+
 	const api = {
-		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, retime, display, retouch,
+		detail, mat, pix, paint, box, plane, bar, chain, group, turn, ring, mirror, into, repaint, remove, aura, anim, retime, display, retouch, rekey,
 		...HELPERS,
 	};
 	return { api, plan, materials, used, finish: () => { auras.forEach(draw => draw()); return finish(plan, materials, context); } };
