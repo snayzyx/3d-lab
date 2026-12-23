@@ -1,10 +1,10 @@
-# 3D-Lab
-
-Un éditeur de modèles 3D pour Minecraft, avec Claude dans un chat à droite de la vue 3D. Il est basé sur [Blockbench](https://github.com/JannisX11/blockbench) 5.2.4 et reste sous licence GPL-3.0.
+# Mode d'emploi de 3D-Lab
 
 ## Utiliser
 
-Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
+Lance l'exécutable `3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
+
+Au premier lancement, une présentation en six étapes montre l'essentiel et règle le thème, les raccourcis et la langue. Pour la revoir : **Aide > Présentation de 3D-Lab**. L'accueil ouvre ensuite tes projets récents, trois exemples, ou un nouveau modèle à faire à la main.
 
 - **Créer** : écris ce que tu veux dans le chat. Pas besoin de choisir un type de projet : Claude prend celui qui convient (objet, créature, entité de mod…). Si tu demandes un tout autre modèle, il l'ouvre dans un nouvel onglet. Claude fait les cubes, les os, les textures et les animations dans la même réponse.
 - **Animer** : nomme les animations que tu veux (« idle, marche, attaque, mort ») et ce qui s'y passe. Les pieds restent posés au sol quand le corps bouge, et chaque clé reste modifiable à la main.
@@ -33,13 +33,13 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 
 Clique sur la manette au-dessus du chat. 3D-Lab ouvre Minecraft tout seul dans un monde de test, avec ton modèle en main et devant toi, ou ta GUI ouverte. Tes mondes et tes profils ne sont pas touchés. Clique encore après un changement : le jeu se met à jour tout seul.
 
-Pas besoin d'avoir Minecraft sur le PC. Si aucune version avec Fabric (26.1 ou plus récente) n'est là, 3D-Lab télécharge la sienne au premier clic : la 26.3, avec Java et Fabric, depuis les serveurs de Mojang et de Fabric. Cela fait environ 250 Mo, une seule fois, et tu peux continuer à travailler pendant ce temps. Ce Minecraft n'a pas de son. Il est dans `%APPDATA%\3D-Lab\minecraft_portable` ; si tu supprimes ce dossier, il sera téléchargé à nouveau. Le jeu reste soumis aux [conditions de Minecraft](https://www.minecraft.net/eula).
+Pas besoin d'avoir Minecraft sur le PC. Si aucune version avec Fabric (26.1 ou plus récente) n'est là, 3D-Lab demande ton accord, puis télécharge la sienne au premier clic : la 26.3, avec Java et Fabric, depuis les serveurs de Mojang et de Fabric. Cela fait environ 250 Mo, une seule fois, et tu peux continuer à travailler pendant ce temps. Ce Minecraft n'a pas de son. Il est dans `%APPDATA%\3D-Lab\minecraft_portable` ; si tu supprimes ce dossier, il sera téléchargé à nouveau. Le jeu reste soumis aux [conditions de Minecraft](https://www.minecraft.net/eula).
 
 Si un launcher (Modrinth, officiel, Prism) a déjà une version qui convient, 3D-Lab s'en sert sans rien télécharger. Clic droit sur la manette pour changer de version, ou pour envoyer ce modèle dans ton propre profil.
 
 #### Le panneau dans le jeu
 
-3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et garde un panneau à l'écran pour examiner le modèle. **Alt** libère la souris pour cliquer dessus, et tu peux toujours marcher ; glisse dans le vide pour regarder autour. Alt ou Échap rend la souris au jeu.
+3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et garde un panneau à l'écran pour examiner le modèle. Le test commence avec la souris libre : clique sur le panneau, marche avec les touches, glisse dans le vide pour regarder autour. **Alt** rend la souris au jeu, puis la libère à nouveau. Le panneau se clique aussi quand l'inventaire, le menu Échap ou ta GUI est ouvert.
 
 - **Animation** : change-la avec < et >, fais glisser la barre de temps, avance image par image, règle la vitesse.
 - **Afficher** : la hitbox, les cubes, les pivots reliés entre eux, la taille réelle du modèle à cet instant, ou une règle avec le sol et la taille d'un joueur.
@@ -81,6 +81,7 @@ Pendant que Claude travaille, 3D-Lab empêche la mise en veille automatique du P
 npm install
 npm run dev             # lance l'app et la recompile à chaque changement
 npm test                # tous les essais, sans appeler Claude
+npm run test:hidden     # les mêmes, sans aucune fenêtre à l'écran
 npm run build-windows   # refait l'exécutable dans dist-electron
 ```
 
@@ -100,23 +101,8 @@ node tests/live/criteria.mjs base essais
 node tests/live/criteria.mjs "make:bedrock:un petit robot" essais
 ```
 
-Le code propre à 3D-Lab est dans `js/ai`, `electron/ai`, `css/ai.css`, `mod` et `tests`. Les lignes changées dans les fichiers d'origine portent un commentaire `3D-Lab` :
+Le code propre à 3D-Lab est dans `js/ai`, `electron/ai`, `css/ai.css`, `css/home.css`, `mod` et `tests`. Les lignes changées dans les fichiers d'origine portent un commentaire `3D-Lab` :
 
 ```
 git grep -n "3D-Lab"
 ```
-
-## Prendre une nouvelle version de Blockbench
-
-```
-git fetch upstream --tags
-git merge v5.3.0        # le numéro voulu
-npm install
-npm test
-```
-
-En cas de conflit, garde les lignes marquées `3D-Lab`. Ne remets ni `electron-updater` ni `publish` dans `package.json` : la mise à jour automatique remplacerait 3D-Lab par Blockbench.
-
-## Distribuer
-
-3D-Lab est prévu pour ton usage personnel. Pour le donner à d'autres, il faudra publier le code sous la même licence et remplacer la connexion par une clé API : l'abonnement Claude ne couvre pas une app distribuée.
