@@ -1,4 +1,4 @@
-import {app, BrowserWindow, ipcMain, shell} from 'electron'
+import {app, BrowserWindow, ipcMain, session, shell} from 'electron'
 import path from 'path'
 import url from 'url'
 import { createRequire } from 'node:module'
@@ -57,6 +57,34 @@ if (LaunchSettings.get('hardware_acceleration') == false) {
 	app.disableHardwareAcceleration();
 }
 
+// 3D-Lab: a page in one of our windows can do everything on this computer. So they only ever show the app,
+// and links lead to the browser: never to a program, a file or a shared folder, which Windows would open as well.
+function openLink(link) {
+	if (/^(https?|mailto):/i.test(link) && URL.canParse(link)) shell.openExternal(link).catch(error => console.error('[3D-Lab]', error));
+}
+function stayInApp(contents, own) {
+	contents.setWindowOpenHandler(({ url }) => {
+		openLink(url);
+		return { action: 'deny' };
+	});
+	const stay = event => { if (event.isMainFrame !== false && event.url.split(/[?#]/)[0] != own) event.preventDefault(); };
+	contents.on('will-navigate', stay);
+	contents.on('will-redirect', stay);
+}
+
+/** Other computers the user opened a file from. Windows hands a hash of the password to any computer that is asked for a file. */
+const trusted_hosts = new Set();
+ipcMain.on('trust-host', (event, host) => {
+	trusted_hosts.add(String(host).toLowerCase());
+	event.returnValue = true;
+});
+function refuseOtherHosts() {
+	session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, ({ url }, answer) => {
+		const { host } = new URL(url);
+		answer({ cancel: !!host && !trusted_hosts.has(host.toLowerCase()) });
+	});
+}
+
 function createWindow(second_instance, options = {}) {
 	if (app.requestSingleInstanceLock && !app.requestSingleInstanceLock()) {
 		app.quit()
@@ -100,6 +128,7 @@ function createWindow(second_instance, options = {}) {
 		protocol: 'file:',
 		slashes: true
 	});
+	stayInApp(win.webContents, url.pathToFileURL(index_path).href); // 3D-Lab
 	win.loadURL(url_path).finally(() => {
 		win.show();
 	});
@@ -185,6 +214,7 @@ ipcMain.on('request-color-picker', async (event, arg) => {
 		})
 	}
 })
+ipcMain.on('open-link', (event, link) => openLink(String(link))); // 3D-Lab
 ipcMain.on('show-item-in-folder', async (event, path) => {
 	shell.showItemInFolder(path);
 })
@@ -194,6 +224,7 @@ ipcMain.on('open-in-default-app', async (event, path) => {
 
 app.on('ready', () => {
 	setupBridge(); // 3D-Lab
+	refuseOtherHosts();
 
 	createWindow();
 

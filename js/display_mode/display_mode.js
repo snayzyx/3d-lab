@@ -1,4 +1,4 @@
-import DisplayModePanel from "./DisplayModePanel.vue";
+import DisplayModePanel from "./display_mode_panel";
 import { THREE } from "../lib/libs";
 import { Mode } from "../modes";
 import { TransformerModule } from "../modeling/transform/transform_modules";

@@ -600,9 +600,8 @@ var codec = new Codec('project', {
 		this.dispatchEvent('parsed', {model})
 
 		if (model.editor_state) {
+			// 3D-Lab: not where it is saved. A file could name any place, and Ctrl + S would write there
 			let state = model.editor_state;
-			Merge.string(Project, state, 'save_path')
-			Merge.string(Project, state, 'export_path')
 			Merge.boolean(Project, state, 'saved')
 			Merge.number(Project, state, 'added_models')
 			Merge.string(Project, state, 'mode')

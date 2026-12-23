@@ -2,8 +2,7 @@ import { Filesystem } from "../file_system";
 import { Blockbench } from "../api";
 import { ipcRenderer } from "../native_apis";
 import { colorDistance } from "../util/util";
-import ColorPickerNormal from "./ColorPickerNormal.vue";
-import ColorPickerWheel from "./ColorPickerWheel.vue";
+import { ColorPickerNormal, ColorPickerWheel } from "./color_pickers";
 
 //
 StateMemory.init('color_palettes', 'array')

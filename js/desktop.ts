@@ -26,7 +26,7 @@ export function initializeDesktopApp() {
 	//Setup
 	$(document.body).on('click auxclick', 'a[href]', (event) => {
 		event.preventDefault();
-		shell.openExternal(event.currentTarget.href);
+		Blockbench.openLink(event.currentTarget.href);
 		return true;
 	});
 
@@ -76,6 +76,7 @@ export function loadOpenWithBlockbenchFile() {
 			path: model.editor_state?.save_path || ''
 		};
 		Codecs.project.load(model, fake_file);
+		Project.export_path = model.editor_state?.export_path || '';
 		if (model.detached_uuid) {
 			ipcRenderer.send('close-detached-project', model.detached_window_id, model.detached_uuid);
 		}

@@ -1,19 +1,68 @@
-<template>
-	<div class="wheel_color_picker" :style="{height: height + 'px', '--size': height + 'px', '--hue': hsv.h + 'deg'}" @pointerdown="pointerDown($event, 'hue')">
-		<div class="wheel_color_picker--ring" ref="reference">
-			<div class="wheel_color_picker--island" :class="{rotate_with_hue: rotate}" @pointerdown.stop="pointerDown($event, 'triangle')">
-				<div class="wheel_color_picker--triangle" ref="triangle"></div>
-				<div class="wheel_color_picker--cursor"
-					:style="{left: `calc(7.5% + ${position.x}px)`, top: position.y + 'px'}"
-				></div>
-			</div>
-			<div class="wheel_color_picker--hue_cursor"></div>
-		</div>
-	</div>
-</template>
+import tinycolor from 'tinycolor2';
 
-<script lang="js">
-import { tl } from '../languages';
+/** Calls `onMove` now and for every move until the pointer is let go */
+function followPointer(event, onMove) {
+	let onUp = () => {
+		document.removeEventListener('pointermove', onMove);
+		document.removeEventListener('pointerup', onUp);
+	}
+	document.addEventListener('pointermove', onMove);
+	document.addEventListener('pointerup', onUp);
+	onMove(event);
+}
+
+export const ColorPickerNormal = {
+	template: `
+		<div class="normal_map_color_picker" :style="{height: height + 'px'}" @pointerdown="pointerDown($event)">
+			<div class="normal_map_color_picker--bg_x" ref="reference"></div>
+			<div class="normal_map_color_picker--bg_y"></div>
+			<div class="normal_map_color_picker--cursor"
+				:style="{left: position.x + 'px', top: position.y + 'px'}"
+			></div>
+		</div>
+	`,
+	name: 'color-picker-normal',
+	props: {
+		width: Number,
+		height: Number,
+		value: String
+	},
+	computed: {
+		position() {
+			let color = new tinycolor(this.value);
+			let rgb = color.toRgb();
+			let square =  {
+				x: (rgb.r/255 - 0.5) * 100,
+				y: (rgb.g/255 - 0.5) * 100,
+			};
+			let angle = Math.atan2(square.y, square.x);
+			let distance = Math.sqrt(Math.pow(square.x, 2) + Math.pow(square.y, 2));
+			distance = Math.clamp(distance, -50, 50);
+			return {
+				x: (50 + Math.cos(angle) * distance) / 100 * (this.height-10) + 5,
+				y: (50 - Math.sin(angle) * distance) / 100 * (this.width-10) + 5,
+			}
+		}
+	},
+	methods: {
+		pointerDown(e1) {
+			let bounding_box = this.$refs.reference.getBoundingClientRect();
+			followPointer(e1, (e2) => {
+				let snap = e2.ctrlOrCmd ? 1 : 5;
+				let x = e2.clientX - bounding_box.x;
+				let y = e2.clientY - bounding_box.y;
+				x = Math.snapToValues(x, [bounding_box.width/2], snap);
+				y = Math.snapToValues(y, [bounding_box.height/2], snap);
+				let color = new tinycolor({
+					r: (x / (this.width - 10)) * 255,
+					g: (1 - y / (this.height - 10)) * 255,
+					b: 255
+				})
+				this.$emit('input', '#'+color.toHex());
+			})
+		},
+	},
+}
 
 function trianglePositionToSV(pt, top, bottomLeft, bottomRight) {
 	// 1. Calculate standard barycentric coordinates (u, v, w) using determinants
@@ -53,7 +102,20 @@ function trianglePositionToSV(pt, top, bottomLeft, bottomRight) {
 	};
 }
 
-export default {
+export const ColorPickerWheel = {
+	template: `
+		<div class="wheel_color_picker" :style="{height: height + 'px', '--size': height + 'px', '--hue': hsv.h + 'deg'}" @pointerdown="pointerDown($event, 'hue')">
+			<div class="wheel_color_picker--ring" ref="reference">
+				<div class="wheel_color_picker--island" :class="{rotate_with_hue: rotate}" @pointerdown.stop="pointerDown($event, 'triangle')">
+					<div class="wheel_color_picker--triangle" ref="triangle"></div>
+					<div class="wheel_color_picker--cursor"
+						:style="{left: \`calc(7.5% + \${position.x}px)\`, top: position.y + 'px'}"
+					></div>
+				</div>
+				<div class="wheel_color_picker--hue_cursor"></div>
+			</div>
+		</div>
+	`,
 	name: 'color-picker-wheel',
 	props: {
 		width: Number,
@@ -94,7 +156,7 @@ export default {
 			let main_ref = this.$refs.reference;
 			let triangle = this.$refs.triangle;
 			let bounding_box = main_ref.getBoundingClientRect();
-			let onMove = (e2) => {
+			followPointer(e1, (e2) => {
 				let x = e2.clientX - bounding_box.x;
 				let y = e2.clientY - bounding_box.y;
 				let hsv = this.hsv;
@@ -120,106 +182,10 @@ export default {
 
 				}
 				this.$emit('input', this.hsv);
-			}
-			let onUp = (e2) => {
-				document.removeEventListener('pointermove', onMove);
-				document.removeEventListener('pointerup', onUp);
-			}
-			document.addEventListener('pointermove', onMove);
-			document.addEventListener('pointerup', onUp);
-			onMove(e1);
+			})
 		},
-		tl,
 	},
 	mounted() {
 		this.update++;
 	}
 }
-</script>
-
-<style>
-	.wheel_color_picker {
-		position: relative;
-		max-width: var(--size);
-		margin: auto;
-		touch-action: none;
-	}
-	.wheel_color_picker--ring {
-		position: relative;
-		margin: 5px;
-		height: calc(100% - 10px);
-		width: calc(100% - 10px);
-		border-radius: 50%;
-		background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
-		--ring-width: 16px;
-	}
-	.wheel_color_picker--island {
-		position: absolute;
-		right: var(--ring-width);
-		left: var(--ring-width);
-		top: var(--ring-width);
-		bottom: var(--ring-width);
-		border-radius: 50%;
-		background-color: var(--color-ui);
-	}
-	.wheel_color_picker--island.rotate_with_hue {
-		rotate: var(--hue);
-	}
-	.wheel_color_picker--hue_cursor {
-		position: absolute;
-		cursor: pointer;
-		height: 0;
-		width: 0;
-		top: 50%;
-		left: 50%;
-		right: 50%;
-		bottom: 50%;
-		transform: rotate(calc(var(--hue) - 90deg));
-	}
-	.wheel_color_picker--hue_cursor::before {
-		border-width: 8px;
-		margin-top: -8px;
-		border-color: var(--color-border);
-	}
-	.wheel_color_picker--hue_cursor::after {
-		border-width: 7px;
-		margin-top: -7px;
-		border-color: var(--color-light);
-	}
-	.wheel_color_picker--hue_cursor::before,
-	.wheel_color_picker--hue_cursor::after {
-		position: absolute;
-		content: "";
-		margin-left: calc((var(--size) - 42px) / 2);
-		width: calc(var(--ring-width));
-		border-style: solid;
-		border-top-color: transparent;
-		border-bottom-color: transparent;
-		border-radius: 3px;
-	}
-	.wheel_color_picker--cursor {
-		position: absolute;
-		border-radius: 6px;
-		height: 10px;
-		width: 10px;
-		border: 1px solid var(--color-border);
-		background: var(--color-light);
-		cursor: pointer;
-		top: 0;
-		left: 0;
-		z-index: 2;
-		margin: -5px;
-	}
-
-    .wheel_color_picker--triangle {
-		width: 85%;
-		height: 74%;
-		margin: auto;
-		--pct: 84%;
-		background:
-			linear-gradient(to bottom, hsl(var(--hue), 100%, 50%) 0, transparent 100%),
-			linear-gradient(300deg, white 0, transparent 66.6%)
-			black;
-		clip-path: polygon(50% 0%, 0% 99.8%, 100% 99.8%);
-    }
-</style>

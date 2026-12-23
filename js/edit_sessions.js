@@ -1,6 +1,7 @@
 // 3D-Lab: PeerJS tries out a network connection as soon as it is loaded (almost a second), so only a session loads it
 const loadPeer = async () => (await import("peerjs")).default;
 import { clipboard, getPCUsername } from "./native_apis";
+import { dropNetworkPaths } from "./util/network_paths";
 
 export class EditSession {
 	constructor() {
@@ -258,7 +259,7 @@ export class EditSession {
 
 	}
 	processData(tag) {
-		let {data} = tag;
+		let data = dropNetworkPaths(tag.data); // 3D-Lab
 		if (tag.type === 'edit') {
 			Undo.remoteEdit(data);
 
@@ -281,8 +282,9 @@ export class EditSession {
 			this.client_count = parseInt(data);
 
 		} else if (tag.type === 'change_project_meta') {
-			for (var key in data) {
-				Project[key] = data[key];
+			// 3D-Lab: only what the settings of a project send, not where the others save theirs
+			for (let key of ['texture_width', 'texture_height', 'box_uv', ...Object.keys(ModelProject.properties)]) {
+				if (Object.hasOwn(data, key)) Project[key] = data[key];
 			}
 
 		}

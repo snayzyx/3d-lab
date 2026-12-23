@@ -3207,4 +3207,147 @@ span.controller_state_section_info {
 	#skin_pose_selector > li:hover .pose_icon {
 		background-color: var(--color-light);
 	}
+
+/* Colour pickers */
+	.normal_map_color_picker {
+		position: relative;
+		height: 300px;
+	}
+	.normal_map_color_picker--bg_x,
+	.normal_map_color_picker--bg_y {
+		top: 5px;
+		left: 5px;
+		height: calc(100% - 10px);
+		width: calc(100% - 10px);
+		position: absolute;
+		pointer-events: none;
+		border-radius: 50%;
+	}
+	.normal_map_color_picker--bg_x {
+		background: linear-gradient(to right, rgb(0, 0, 255), rgb(255, 0, 255));
+	}
+	.normal_map_color_picker--bg_y {
+		background: linear-gradient(to top, rgb(0, 0, 255), rgb(0, 255, 255));
+		mix-blend-mode: lighten;
+	}
+	.normal_map_color_picker--bg_x::before,
+	.normal_map_color_picker--bg_x::after {
+		content: "";
+		width: 2px;
+		height: 2px;
+		position: absolute;
+		background-color: var(--color-light);
+		opacity: 0.2;
+		z-index: 1;
+	}
+	.normal_map_color_picker--bg_x::before {
+		width: 100%;
+		top: calc(50% - 1px);
+		left: 0;
+		right: 0;
+	}
+	.normal_map_color_picker--bg_x::after {
+		height: 100%;
+		top: 0;
+		bottom: 0;
+		left: calc(50% - 1px);
+	}
+	.normal_map_color_picker--cursor {
+		position: absolute;
+		border-radius: 6px;
+		height: 10px;
+		width: 10px;
+		border: 1px solid var(--color-border);
+		background: var(--color-light);
+		cursor: pointer;
+		top: 0;
+		left: 0;
+		z-index: 2;
+		margin: -5px;
+	}
+
+	.wheel_color_picker {
+		position: relative;
+		max-width: var(--size);
+		margin: auto;
+		touch-action: none;
+	}
+	.wheel_color_picker--ring {
+		position: relative;
+		margin: 5px;
+		height: calc(100% - 10px);
+		width: calc(100% - 10px);
+		border-radius: 50%;
+		background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+		--ring-width: 16px;
+	}
+	.wheel_color_picker--island {
+		position: absolute;
+		right: var(--ring-width);
+		left: var(--ring-width);
+		top: var(--ring-width);
+		bottom: var(--ring-width);
+		border-radius: 50%;
+		background-color: var(--color-ui);
+	}
+	.wheel_color_picker--island.rotate_with_hue {
+		rotate: var(--hue);
+	}
+	.wheel_color_picker--hue_cursor {
+		position: absolute;
+		cursor: pointer;
+		height: 0;
+		width: 0;
+		top: 50%;
+		left: 50%;
+		right: 50%;
+		bottom: 50%;
+		transform: rotate(calc(var(--hue) - 90deg));
+	}
+	.wheel_color_picker--hue_cursor::before {
+		border-width: 8px;
+		margin-top: -8px;
+		border-color: var(--color-border);
+	}
+	.wheel_color_picker--hue_cursor::after {
+		border-width: 7px;
+		margin-top: -7px;
+		border-color: var(--color-light);
+	}
+	.wheel_color_picker--hue_cursor::before,
+	.wheel_color_picker--hue_cursor::after {
+		position: absolute;
+		content: "";
+		margin-left: calc((var(--size) - 42px) / 2);
+		width: calc(var(--ring-width));
+		border-style: solid;
+		border-top-color: transparent;
+		border-bottom-color: transparent;
+		border-radius: 3px;
+	}
+	.wheel_color_picker--cursor {
+		position: absolute;
+		border-radius: 6px;
+		height: 10px;
+		width: 10px;
+		border: 1px solid var(--color-border);
+		background: var(--color-light);
+		cursor: pointer;
+		top: 0;
+		left: 0;
+		z-index: 2;
+		margin: -5px;
+	}
+
+	.wheel_color_picker--triangle {
+		width: 85%;
+		height: 74%;
+		margin: auto;
+		--pct: 84%;
+		background:
+			linear-gradient(to bottom, hsl(var(--hue), 100%, 50%) 0, transparent 100%),
+			linear-gradient(300deg, white 0, transparent 66.6%)
+			black;
+		clip-path: polygon(50% 0%, 0% 99.8%, 100% 99.8%);
+	}
 }

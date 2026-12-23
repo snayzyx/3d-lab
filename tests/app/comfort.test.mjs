@@ -182,7 +182,7 @@ test('Windows tells when Claude is done while the window is in the background', 
 	await say(script(box('a'))); await idle();
 	assert.equal(await page.evaluate(() => told.length), 0, 'the user is looking');
 	await page.evaluate(() => { document.hasFocus = () => false; });
-	await say(script({ wait: 300 })); await el('stop').waitFor(); await say(script(box('b', 5)));
+	await say(script({ wait: 1500 })); await el('stop').waitFor(); await say(script(box('b', 5)));
 	await until(() => Cube.all.length == 2 && !Lab.Turn.busy);
 	assert.deepEqual(await page.evaluate(() => told.map(n => [n.title, n.body])), [['Claude a fini', 'robot']], 'once, at the very end');
 	await say(script({ fail: 'panne' })); await idle();

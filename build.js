@@ -6,7 +6,6 @@ import path from 'path';
 import { writeFileSync } from 'fs';
 import fs from 'node:fs';
 import { spawn } from 'child_process';
-import vuePlugin from 'esbuild-vue/src/index.js';
 const require = createRequire(import.meta.url);
 const pkg = require("./package.json");
 
@@ -131,7 +130,6 @@ const config = {
         }),
         createJsonPlugin('.bbkeymap', 'bbkeymap'),
         workerTextPlugin,
-        vuePlugin(),
         glsl({
             minify
         }),

@@ -1,6 +1,7 @@
 import StateMemory from './util/state_memory'
 import { pathToExtension } from './util/util';
 import { app, currentwindow, electron, fs, ipcRenderer, webUtils } from './native_apis';
+import { hostOf } from './util/network_paths';
 
 function isStreamerMode(): boolean {
 	// @ts-ignore
@@ -126,6 +127,11 @@ export namespace Filesystem {
 		let result_count = 0;
 		let errant = false;
 		if (files instanceof FileList == false) {
+			// 3D-Lab: pictures next to a file the user opened from a shared folder may be shown
+			for (let file of files) {
+				let host = typeof file == 'string' && hostOf(file);
+				if (host) ipcRenderer.sendSync('trust-host', host);
+			}
 			if (options.readtype == 'none') {
 				let results = files.map(file => {
 					return {

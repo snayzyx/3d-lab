@@ -6,7 +6,7 @@ import { wake } from "./ai/rest"; // 3D-Lab
 import VersionUtil from './util/version_util';
 import { Filesystem } from "./file_system";
 import { MessageBoxOptions } from "./interface/dialog";
-import { currentwindow, electron, shell, SystemInfo } from "./native_apis";
+import { currentwindow, electron, ipcRenderer, SystemInfo } from "./native_apis";
 import { ToastNotification, ToastNotificationOptions } from "./interface/toast_notification";
 
 declare const appVersion: string;
@@ -218,7 +218,7 @@ export const Blockbench = {
 		MenuBar.removeAction('tools.'+id);
 	},
 	openLink(link: string) {
-		shell.openExternal(link)
+		ipcRenderer.send('open-link', link); // 3D-Lab: the main process lets web pages and mail through, nothing else
 	},
 	notification(title: string, text: string, icon?: string) {
 		Notification.requestPermission().then(status => {

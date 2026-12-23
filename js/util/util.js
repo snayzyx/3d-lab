@@ -79,7 +79,12 @@ export function silentReject() {}
 
 export function pureMarked(input) {
 	let dom = marked(input);
-	return DOMPurify.sanitize(dom);
+	// 3D-Lab: such texts can come from a file or a plugin. No link to a program or another computer, nothing laid over the window
+	return DOMPurify.sanitize(dom, {
+		ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|\.\/)/i,
+		FORBID_TAGS: ['style', 'form', 'button', 'area'],
+		FORBID_ATTR: ['style'],
+	});
 }
 
 Date.prototype.getTimestamp = function() {

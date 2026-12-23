@@ -1,6 +1,7 @@
 import stripJsonComments from 'strip-json-comments';
 import LZUTF8 from '../lib/lzutf8';
 import { shell } from '../native_apis';
+import { dropNetworkPaths } from './network_paths';
 
 export class oneLiner {
 	constructor(data: any) {
@@ -205,7 +206,7 @@ export function autoParseJSON(data: string, feedback: boolean | FeedbackOptions 
 			return;
 		}
 	}
-	return data;
+	return dropNetworkPaths(data, typeof feedback == 'object' ? feedback.file_path : undefined); // 3D-Lab
 }
 
 const global = {
