@@ -32,8 +32,8 @@
 			"assets/",
 			"css/",
 			"font/",
+			"lang/",
 			"dist/bundle.js",
-			"dist/bundle.js.map",
 			"electron/",
 			"index.html",
 			"package.json",
@@ -41,10 +41,9 @@
 			"icon.ico"
 		],
 		"win": {
-			"artifactName": "${productName}_${arch}_${version}.${ext}",
 			"target": [
 				{
-					"target": "portable",
+					"target": "nsis",
 					"arch": [
 						"x64"
 					]
@@ -53,7 +52,16 @@
 		},
 		"electronFuses": {
 			"runAsNode": false
-		}
+		},
+		"nsis": {
+			"script": "build/launcher.nsi",
+			"artifactName": "${productName}_${arch}_${version}.${ext}",
+			"differentialPackage": false
+		},
+		"electronLanguages": [
+			"fr",
+			"en-US"
+		]
 	},
 	"scripts": {
 		"test": "npm run test:unit && npm run test:app",
@@ -64,7 +72,7 @@
 		"dev": "node ./build.js --watch --launch",
 		"electron": "electron .",
 		"build-electron": "node ./build.js",
-		"build-windows": "npm run build-electron && electron-builder --windows portable --publish=never"
+		"build-windows": "npm run build-electron && electron-builder --windows --publish=never"
 	},
 	"overrides": {
 		"three": "$three"

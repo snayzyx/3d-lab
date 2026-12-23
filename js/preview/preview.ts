@@ -8,6 +8,7 @@ import { Pressing } from '../misc';
 import { CSS3DRenderer } from '../lib/CSS3DRenderer';
 import { PointerTarget } from '../interface/pointer_target';
 import { unselectInterface } from '../interface/interface';
+import { canRest, isAwake } from '../ai/rest'; // 3D-Lab
 import { sameMeshEdge } from '../modeling/mesh/util';
 
 const background_scene = new THREE.Scene();
@@ -2556,6 +2557,7 @@ export function animate() {
 	last_animation_timestamp = performance.now();
 
 	TickUpdates.Run();
+	if (canRest()) return; // 3D-Lab
 
 	if (Animator.open) {
 		if (Timeline.playing) {
@@ -2568,7 +2570,7 @@ export function animate() {
 		WinterskyScene.updateFacingRotation(Preview.selected.camera);
 	}
 	Preview.all.forEach(function(prev) {
-		if (prev.canvas.isConnected) {
+		if (prev.canvas.checkVisibility()) { // 3D-Lab: nor behind the start screen
 			prev.render()
 		}
 	})
@@ -2584,7 +2586,7 @@ export function animate() {
 
 
 setInterval(function() {
-	Prop.fps = framespersecond;
+	if (isAwake()) Prop.fps = framespersecond; // 3D-Lab: at rest, the last real speed stays
 	framespersecond = 0;
 }, 1000);
 

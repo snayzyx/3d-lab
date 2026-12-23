@@ -1,4 +1,5 @@
-import Peer from "peerjs";
+// 3D-Lab: PeerJS tries out a network connection as soon as it is loaded (almost a second), so only a session loads it
+const loadPeer = async () => (await import("peerjs")).default;
 import { clipboard, getPCUsername } from "./native_apis";
 
 export class EditSession {
@@ -20,8 +21,9 @@ export class EditSession {
 		this.client_count = Math.clamp(Object.keys(this.clients).length, 1, 999);
 		this.sendAll('client_count', this.client_count);
 	}
-	start(username) {
+	async start(username) {
 		if (this.active) return;
+		const Peer = await loadPeer();
 
 		let peer = this.peer = new Peer({
 			key: 'edit_session',
@@ -79,8 +81,9 @@ export class EditSession {
 			console.error('Error in edit session:', error)
 		})
 	}
-	join(username, token) {
+	async join(username, token) {
 		if (this.active) return;
+		const Peer = await loadPeer();
 
 		this.hosting = false;
 		this.peer = new Peer({

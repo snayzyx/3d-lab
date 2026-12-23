@@ -2,7 +2,7 @@
 
 ## Utiliser
 
-Lance l'exécutable `3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
+Lance l'exécutable `3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. La première ouverture prend quelques secondes, le temps de déballer l'application dans `%LOCALAPPDATA%\3D-Lab` (environ 320 Mo) ; les suivantes sont immédiates. Une nouvelle version remplace l'ancienne, et supprimer ce dossier ne touche ni à tes projets ni à tes réglages. Claude Code doit être installé et connecté sur le PC : 3D-Lab passe par lui et n'enregistre aucun identifiant.
 
 Au premier lancement, une présentation en six étapes montre l'essentiel et règle le thème, les raccourcis et la langue. Pour la revoir : **Aide > Présentation de 3D-Lab**. L'accueil ouvre ensuite tes projets récents, trois exemples, ou un nouveau modèle à faire à la main.
 

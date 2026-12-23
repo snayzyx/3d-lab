@@ -1,52 +1,7 @@
-import ar from '../lang/ar.json';
-import cz from '../lang/cz.json';
-import de from '../lang/de.json';
-import en from '../lang/en.json';
-import es from '../lang/es.json';
-import fr from '../lang/fr.json';
-import it from '../lang/it.json';
-import ja from '../lang/ja.json';
-import ko from '../lang/ko.json';
-import nl from '../lang/nl.json';
-import pl from '../lang/pl.json';
-import pt from '../lang/pt.json';
-import pt_br from '../lang/pt_br.json';
-import ru from '../lang/ru.json';
-import sv from '../lang/sv.json';
-import th from '../lang/th.json';
-import tr from '../lang/tr.json';
-import uk from '../lang/uk.json';
-import vi from '../lang/vi.json';
-import zh from '../lang/zh.json';
-import zh_tw from '../lang/zh_tw.json';
-
-type Language = Record<string, string>;
-export const data: Record<string, Language> = {
-	ar,
-	cz,
-	de,
-	en,
-	es,
-	fr,
-	it,
-	ja,
-	ko,
-	nl,
-	pl,
-	pt,
-	pt_br,
-	ru,
-	sv,
-	th,
-	tr,
-	uk,
-	vi,
-	zh,
-	zh_tw,
-};
-
-// @ts-ignore
-const prerelease = appVersion.includes('-');
+// 3D-Lab: only the language in use is read, from its own file
+const { readFileSync } = require('node:fs') as typeof import('node:fs');
+const { fileURLToPath } = require('node:url') as typeof import('node:url');
+const readLanguage = (code: string): Record<string, string> => JSON.parse(readFileSync(fileURLToPath(new URL(`lang/${code}.json`, document.baseURI).href), 'utf8'));
 
 /**
  * Returns a translated string in the current language
@@ -57,9 +12,6 @@ const prerelease = appVersion.includes('-');
 export const tl = function(string: string, variables?: string | number | (string|number)[], default_value?: string): string {
 	if (string && string.length > 100) return string;
 	var result = Language.data[string];
-	if (prerelease && !result) {
-		result = data.en[string];
-	}
 	if (result && result.length > 0) {
 		if (variables) {
 			if (variables instanceof Array == false) {
@@ -149,7 +101,7 @@ if (code && Language.options[code]) {
 }
 
 
-Language.data = data[Language.code];
+Language.data = readLanguage(Language.code);
 
 const global = {
 	tl,

@@ -2,6 +2,7 @@ import { FormElementOptions } from "./interface/form";
 import { ModelFormat } from "./io/format";
 import { Prop } from "./misc";
 import { EventSystem } from "./util/event_system";
+import { wake } from "./ai/rest"; // 3D-Lab
 import VersionUtil from './util/version_util';
 import { Filesystem } from "./file_system";
 import { MessageBoxOptions } from "./interface/dialog";
@@ -255,6 +256,7 @@ export const Blockbench = {
 	},
 	//Events
 	dispatchEvent<T extends BlockbenchEventName, D extends BlockbenchEventMap[T]>(event_name: T, data: D): any[] {
+		if (event_name != 'render_frame') wake(); // 3D-Lab
 		let list = this.events[event_name];
 		let results: any[];
 		if (list) {
