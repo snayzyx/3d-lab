@@ -362,7 +362,7 @@ onVueSetup(function() {
 					if (setting.onChange) {
 						setting.onChange(setting.value);
 					}
-					if (isApp && setting.launch_setting) {
+					if (setting.launch_setting) {
 						ipcRenderer.send('edit-launch-setting', {key: id, value: setting.value});
 					}
 				}

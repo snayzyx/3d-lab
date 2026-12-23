@@ -23,34 +23,6 @@ CustomTheme.setup();
 StateMemory.init('dialog_paths', 'object')
 
 Blockbench.browser = 'electron'
-if (isApp === false) {
-	if (navigator.userAgent.toLowerCase().indexOf('firefox') > -1) {
-		Blockbench.browser = 'firefox'
-	} else if (!!window.chrome && !!window.chrome.webstore) {
-		Blockbench.browser = 'chrome'
-	} else if ((!!window.opr && !!opr.addons) || !!window.opera || navigator.userAgent.indexOf(' OPR/') >= 0) {
-		Blockbench.browser = 'opera'
-	} else if (/constructor/i.test(window.HTMLElement) || (function (p) { return p.toString() === "[object SafariRemoteNotification]"; })(!window['safari'] || (typeof safari !== 'undefined' && safari.pushNotification))) {
-		Blockbench.browser = 'safari'
-	} else if (!!document.documentMode) {
-		Blockbench.browser = 'internet_explorer'
-	} else if (!!window.chrome && window.navigator.userAgent.toLowerCase().includes('edg')) {
-		Blockbench.browser = 'edge'
-	} else if (!!window.StyleMedia) {
-		Blockbench.browser = 'proprietary_edge'
-	} else if (!!window.chrome && !window.chrome.webstore) {
-		Blockbench.browser = 'chromium'
-	}
-	if (navigator.appVersion.indexOf("Win") != -1) 	 Blockbench.operating_system = 'Windows';
-	if (navigator.appVersion.indexOf("Mac") != -1) 	 Blockbench.operating_system = 'MacOS';
-	if (navigator.appVersion.indexOf("Linux") != -1) Blockbench.operating_system = 'Linux';
-	if (['proprietary_edge', 'internet_explorer'].includes(Blockbench.browser)) {
-		alert(capitalizeFirstLetter(Blockbench.browser)+' does not support Blockbench')
-	}
-	$('.local_only').remove()
-} else {
-	$('.web_only').remove()
-}
 
 setupPreviews()
 initCanvas()
@@ -65,9 +37,7 @@ initReferenceImages()
 animate()
 
 console.log(`Three.js r${THREE.REVISION}`)
-console.log('%cBlockbench ' + Blockbench.version + (isApp
-	? (' Desktop (' + Blockbench.operating_system + ', ' + SystemInfo.arch +')')
-	: (' Web ('+capitalizeFirstLetter(Blockbench.browser) + (Blockbench.isPWA ? ', PWA)' : ')'))),
+console.log('%cBlockbench ' + Blockbench.version + (' Desktop (' + Blockbench.operating_system + ', ' + SystemInfo.arch +')'),
 	'border: 2px solid #3e90ff; padding: 4px 8px; font-size: 1.2em;'
 )
 Blockbench.startup_count = parseInt(localStorage.getItem('startups')||0) + 1;
@@ -81,26 +51,9 @@ document.getElementById('blackout').addEventListener('click', event => {
 	}
 })
 
-if (isApp) {
-	updateRecentProjects()
-}
+updateRecentProjects()
 
-if (!isApp) {
-	async function registerSW() {
-		if ('serviceWorker' in navigator) {
-			try {
-				await navigator.serviceWorker.register('./service_worker.js');
-			} catch (err) {
-				console.log(err)
-			}
-		}
-	}
-	registerSW();
-}
-
-if (!Blockbench.isWeb || !Blockbench.isPWA) {
-	$.ajaxSetup({ cache: false });
-}
+$.ajaxSetup({ cache: false });
 
 // 3D-Lab: usage events to Blockbench's servers removed
 
@@ -127,11 +80,7 @@ if (settings.streamer_mode.value) {
 
 AutoBackup.initialize();
 
-if (isApp) {
-	initializeDesktopApp();
-} else {
-	initializeWebApp();
-}
+initializeDesktopApp();
 
 localStorage.setItem('last_version', Blockbench.version);
 
@@ -142,12 +91,8 @@ localStorage.setItem('last_version', Blockbench.version);
 		if (proceeded) return;
 
 		Settings.saveLocalStorages();
-		if (isApp) {
-			loadOpenWithBlockbenchFile();
-			ipcRenderer.send('app-loaded');
-		} else {
-			loadInfoFromURL();
-		}
+		loadOpenWithBlockbenchFile();
+		ipcRenderer.send('app-loaded');
 		proceeded = true;
 	}
 	loadInstalledPlugins().then(proceed);

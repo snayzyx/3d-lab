@@ -38,7 +38,7 @@ export class Animation extends AnimationItem {
 		}
 		if (typeof data === 'object') {
 			this.extend(data);
-			if (isApp && Format.animation_files && data.saved_name) {
+			if (Format.animation_files && data.saved_name) {
 				this.saved_name = data.saved_name;
 			}
 		}
@@ -50,7 +50,7 @@ export class Animation extends AnimationItem {
 		for (var key in Animation.properties) {
 			Animation.properties[key].merge(this, data)
 		}
-		if (data.path && isApp && !PathModule.isAbsolute(data.path) && Project.save_path) {
+		if (data.path && !PathModule.isAbsolute(data.path) && Project.save_path) {
 			this.path = PathModule.resolve(PathModule.dirname(Project.save_path), data.path);
 		}
 		Merge.string(this, data, 'name')
@@ -412,7 +412,7 @@ export class Animation extends AnimationItem {
 		if (undo) {
 			Undo.finishEdit('Remove animation', {animations: []})
 
-			if (isApp && Format.animation_files && remove_from_file && AnimationCodec.getCodec(this)?.deleteAnimationFromFile && this.path && fs.existsSync(this.path)) {
+			if (Format.animation_files && remove_from_file && AnimationCodec.getCodec(this)?.deleteAnimationFromFile && this.path && fs.existsSync(this.path)) {
 				Blockbench.showMessageBox({
 					translateKey: 'delete_animation',
 					icon: 'movie',
@@ -611,16 +611,7 @@ export class Animation extends AnimationItem {
 				dialog.hide().delete();
 				if (
 					form_data.loop != this.loop
-					|| form_data.name != this.name
-					|| (isApp && form_data.path != this.path)
-					|| form_data.loop != this.loop
-					|| parseInt(form_data.scope) != this.scope
-					|| form_data.override != this.override
-					|| form_data.snapping != this.snapping
-					|| dialog.component.data.anim_time_update != this.anim_time_update
-					|| dialog.component.data.blend_weight != this.blend_weight
-					|| dialog.component.data.start_delay != this.start_delay
-					|| dialog.component.data.loop_delay != this.loop_delay
+					|| form_data.name != this.name || (form_data.path != this.path) || form_data.loop != this.loop || parseInt(form_data.scope) != this.scope || form_data.override != this.override || form_data.snapping != this.snapping || dialog.component.data.anim_time_update != this.anim_time_update || dialog.component.data.blend_weight != this.blend_weight || dialog.component.data.start_delay != this.start_delay || dialog.component.data.loop_delay != this.loop_delay
 				) {
 					Undo.initEdit({animations: [this]});
 
@@ -635,7 +626,7 @@ export class Animation extends AnimationItem {
 						start_delay: dialog.component.data.start_delay.trim().replace(/\n/g, ''),
 						loop_delay: dialog.component.data.loop_delay.trim().replace(/\n/g, ''),
 					})
-					if (isApp) this.path = form_data.path;
+					this.path = form_data.path;
 					this.createUniqueName();
 
 					Blockbench.dispatchEvent('edit_animation_properties', {animation: this})
@@ -686,7 +677,7 @@ export const BBAnimation = Animation;
 			name: 'menu.animation.open_location',
 			id: 'open_location',
 			icon: 'folder',
-			condition(animation) {return isApp && Format.animation_files && animation.path && fs.existsSync(animation.path)},
+			condition(animation) {return Format.animation_files && animation.path && fs.existsSync(animation.path)},
 			click(animation) {
 				Filesystem.showFileInFolder(animation.path);
 			}
@@ -695,7 +686,7 @@ export const BBAnimation = Animation;
 			name: 'generic.edit_externally',
 			id: 'edit_externally',
 			icon: 'edit_document',
-			condition(animation) {return isApp && Format.animation_files && animation.path && fs.existsSync(animation.path)},
+			condition(animation) {return Format.animation_files && animation.path && fs.existsSync(animation.path)},
 			click(animation) {
 				ipcRenderer.send('open-in-default-app', animation.path);
 			}
@@ -705,7 +696,7 @@ export const BBAnimation = Animation;
 			id: 'reload',
 			name: 'menu.animation.reload',
 			icon: 'refresh',
-			condition: (animation) => (isApp && AnimationCodec.getCodec(animation)?.reloadAnimation && animation.saved),
+			condition: (animation) => (AnimationCodec.getCodec(animation)?.reloadAnimation && animation.saved),
 			click(animation) {
 				AnimationCodec.getCodec(animation)?.reloadAnimation(animation);
 			}
@@ -770,7 +761,7 @@ export const BBAnimation = Animation;
 		}}
 	])
 	new Property(Animation, 'boolean', 'saved', {default: true, condition: () => Format.animation_files})
-	new Property(Animation, 'string', 'path', {condition: () => isApp && Format.animation_files})
+	new Property(Animation, 'string', 'path', {condition: () => Format.animation_files})
 	new Property(Animation, 'string', 'group_name', {condition: () => Format.animation_grouping == 'custom'})
 	new Property(Animation, 'number', 'scope');
 	new Property(Animation, 'molang', 'anim_time_update', {default: ''});
@@ -797,20 +788,16 @@ Clipbench.setAnimation = function() {
 	if (!Animation.selected && !AnimationController.selected) return;
 	Clipbench.animation = AnimationItem.selected.getUndoCopy();
 
-	if (isApp) {
-		clipboard.writeHTML(JSON.stringify({type: 'animation', content: Clipbench.animation}));
-	}
+	clipboard.writeHTML(JSON.stringify({type: 'animation', content: Clipbench.animation}));
 }
 Clipbench.pasteAnimation = function() {
-	if (isApp) {
-		var raw = clipboard.readHTML()
-		try {
-			var data = JSON.parse(raw)
-			if (data.type === 'animation' && data.content) {
-				Clipbench.animation = data.content
-			}
-		} catch (err) {}
-	}
+	var raw = clipboard.readHTML()
+	try {
+		var data = JSON.parse(raw)
+		if (data.type === 'animation' && data.content) {
+			Clipbench.animation = data.content
+		}
+	} catch (err) {}
 	if (!Clipbench.animation || !Format.animation_mode) return;
 
 	if (Clipbench.animation.type == 'animation_controller') {

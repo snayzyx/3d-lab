@@ -330,32 +330,6 @@
 	body.is_mobile div#header_free_bar.app-drag-region {
 		display: none;
 	}
-	#web_download_button {
-		margin-left: auto;
-		height: 100%;
-		padding: 0;
-		cursor: pointer;
-		background: transparent;
-	}
-	#web_download_button a {
-		text-decoration: none;
-		height: 100%;
-		width: 100%;
-		padding: 0 12px;
-		cursor: inherit;
-		display: flex;
-		align-items: center;
-		gap: 5px;
-	}
-	#web_download_button a > i {
-		vertical-align: top;
-	}
-	#web_download_button a > * {
-		pointer-events: none;
-	}
-	#web_download_button:hover a {
-		color: var(--color-light);
-	}
 	#windows_window_menu {
 		margin-left: auto;
 		flex-shrink: 0;

@@ -408,18 +408,10 @@ export class FormElement extends EventSystem {
 		copy_button.addEventListener('click', e => {
 			let text = this.getValue();
 			let is_url = text.startsWith('https://');
-			if (isApp || navigator.clipboard) {
-				Clipbench.setText(text);
-				Blockbench.showQuickMessage('dialog.copied_to_clipboard');
-				input.focus();
-				document.execCommand('selectAll');
-
-			} else if (is_url) {
-				Blockbench.showMessageBox({
-					title: 'dialog.share_model.title',
-					message: `[${text}](${text})`,
-				})
-			}
+			Clipbench.setText(text);
+			Blockbench.showQuickMessage('dialog.copied_to_clipboard');
+			input.focus();
+			document.execCommand('selectAll');
 		});
 		bar.append(copy_button);
 
@@ -1111,7 +1103,6 @@ class FormElementFile extends FormElement {
 	input_wrapper: HTMLDivElement
 	build(bar: HTMLDivElement) {
 		super.build(bar);
-		if (this.options.type == 'folder' && !isApp) return;
 		this.value = this.options.value;
 		let scope = this;
 
@@ -1228,7 +1219,7 @@ class FormElementFile extends FormElement {
 		if (this.options.return_as == 'file') {
 			return this.file;
 		} else {
-			return isApp ? this.value : this.content;
+			return this.value;
 		}
 	}
 	setValue(value: string) {
@@ -1236,10 +1227,8 @@ class FormElementFile extends FormElement {
 		if (this.options.return_as == 'file' && typeof value == 'object') {
 			this.file = value;
 			this.value = this.file.name;
-		} else if (isApp) {
-			this.value = value;
 		} else {
-			this.content = value;
+			this.value = value;
 		}
 		this.updateInput();
 	}

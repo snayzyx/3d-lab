@@ -141,7 +141,7 @@ export const MenuBar = {
 				}
 			},
 			{name: 'menu.file.recent', id: 'recent', icon: 'history',
-				condition() {return isApp && recent_projects.length > 0},
+				condition() {return recent_projects.length > 0},
 				searchable: true,
 				children() {
 					var arr = []
@@ -246,10 +246,8 @@ export const MenuBar = {
 				'export_legacy_project',
 				'export_modded_animations',
 				'upload_sketchfab',
-				'share_model',
 			]},
 			'export_over',
-			'export_asset_archive',
 			new MenuSeparator('options'),
 			{name: 'menu.file.preferences', id: 'preferences', icon: 'tune', children: [
 				'settings_window',
@@ -642,7 +640,7 @@ export const MenuBar = {
 						}).show();
 					}
 				},
-				{name: 'Expose Native Modules', icon: 'terminal', condition: isApp && (() => {
+				{name: 'Expose Native Modules', icon: 'terminal', condition: (() => {
 					return currentwindow.webContents.isDevToolsOpened();
 				}), click: () => {
 					exposeNativeApisInDevTools();
@@ -663,17 +661,6 @@ export const MenuBar = {
 						uncorruptMesh();
 					}
 				},
-				{name: 'menu.help.developer.cache_reload', id: 'cache_reload', icon: 'cached', condition: !isApp, click: () => {
-					if('caches' in window){
-						caches.keys().then((names) => {
-							names.forEach(async (name) => {
-								await caches.delete(name)
-							})
-						})
-					}
-					// @ts-expect-error
-					window.location.reload(true)
-				}},
 				'reload',
 			]},
 			'reset_layout',

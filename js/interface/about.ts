@@ -1,5 +1,3 @@
-import VersionUtil from '../util/version_util'
-
 BARS.defineActions(() => {
 	new Action('about_window', {
 		name: tl('dialog.settings.about') + '...',
@@ -8,30 +6,8 @@ BARS.defineActions(() => {
 		category: 'blockbench',
 		click: function () {
 			const data = {
-				isApp,
 				version_label: Blockbench.version
 			};
-			jQuery.ajax({
-				url: 'https://api.github.com/repos/JannisX11/blockbench/releases/latest',
-				cache: false,
-				type: 'GET',
-				success(release) {
-					let releaseVersion = release.tag_name.replace(/^v/, '');
-					let display_version = VersionUtil.format(Blockbench.version);
-					switch (VersionUtil.compare(Blockbench.version, releaseVersion)) {
-						case 1:
-							data.version_label = `${display_version} (Pre-release)`;
-							break;
-						case 0:
-							data.version_label = `${display_version} (${tl('about.version.up_to_date')}😄)`;
-							break;
-						case -1:
-							data.version_label = `${display_version} (${tl('about.version.update_available', [releaseVersion])})`;
-							break;
-					}
-				},
-				error(err) {}
-			})
 
 			new Dialog({
 				id: 'about',
@@ -51,28 +27,12 @@ BARS.defineActions(() => {
 							<div class="blockbench_logo" id="about_page_title">
 								<img src="assets/logo_text_white.svg" alt="3D-Lab" width="340px">
 							</div>
-							<p>3D-Lab est une version modifiée de Blockbench <span>{{ version_label }}</span>, créé par JannisX11 et ses contributeurs. Licence GPL-3.0. Les liens ci-dessous mènent à Blockbench.</p>
+							<p>3D-Lab est une version modifiée de Blockbench <span>{{ version_label }}</span>, créé par JannisX11 et ses contributeurs. Licence GPL-3.0. Il n'est ni fait ni approuvé par l'équipe de Blockbench. Les liens ci-dessous mènent au projet d'origine.</p>
 
 							<div class="socials">
 								<a class="open-in-browser" href="https://blockbench.net">
 									<i class="icon icon-blockbench_inverted" style="transform: scale(1.3);"></i>
 									<label>Website</label>
-								</a>
-								<a class="open-in-browser" href="https://bsky.app/profile/blockbench.net">
-									<i class="icon fab fa-bluesky"></i>
-									<label>Bluesky</label>
-								</a>
-								<a class="open-in-browser" href="https://twitter.com/blockbench">
-									<i class="icon fab fa-twitter"></i>
-									<label>Twitter</label>
-								</a>
-								<a class="open-in-browser" href="http://discord.blockbench.net">
-									<i class="icon fab fa-discord"></i>
-									<label>Discord</label>
-								</a>
-								<a class="open-in-browser" href="https://youtube.com/Blockbench3D">
-									<i class="icon fab fa-youtube"></i>
-									<label>YouTube</label>
 								</a>
 								<a class="open-in-browser" href="https://github.com/JannisX11/blockbench">
 									<i class="icon fab fa-github"></i>
@@ -104,7 +64,7 @@ BARS.defineActions(() => {
 
 							<h4>FRAMEWORKS, LIBRARIES, AND ICONS</h4>
 
-							<p style="margin-bottom: 16px" v-if="isApp">This program is powered by <a class="open-in-browser" href="https://electronjs.org">Electron</a></p>
+							<p style="margin-bottom: 16px">This program is powered by <a class="open-in-browser" href="https://electronjs.org">Electron</a></p>
 
 							<ul class="multi_column_list">
 								<li><a class="open-in-browser" href="https://material.io/icons/">Material Icons</a></li>
@@ -116,14 +76,12 @@ BARS.defineActions(() => {
 								<li><a class="open-in-browser" href="https://github.com/sagalbot/vue-sortable">Vue Sortable</a></li>
 								<li><a class="open-in-browser" href="https://threejs.org">ThreeJS</a></li>
 								<li><a class="open-in-browser" href="https://bgrins.github.io/spectrum">Spectrum</a></li>
-								<li><a class="open-in-browser" href="https://github.com/jnordberg/gif.js">gif.js</a></li>
 								<li><a class="open-in-browser" href="https://github.com/mattdesl/gifenc">gifenc</a></li>
 								<li><a class="open-in-browser" href="https://stuk.github.io/jszip/">JSZip</a></li>
 								<li><a class="open-in-browser" href="https://github.com/rotemdan/lzutf8.js">LZ-UTF8</a></li>
 								<li><a class="open-in-browser" href="https://jquery.com">jQuery</a></li>
 								<li><a class="open-in-browser" href="https://jqueryui.com">jQuery UI</a></li>
 								<li><a class="open-in-browser" href="https://github.com/furf/jquery-ui-touch-punch">jQuery UI Touch Punch</a></li>
-								<li><a class="open-in-browser" href="https://github.com/eligrey/FileSaver.js">FileSaver.js</a></li>
 								<li><a class="open-in-browser" href="https://github.com/AndrewRayCode/easing-utils">easing-utils</a></li>
 								<li><a class="open-in-browser" href="https://peerjs.com">PeerJS</a></li>
 								<li><a class="open-in-browser" href="https://github.com/markedjs/marked">Marked</a></li>
@@ -137,7 +95,6 @@ BARS.defineActions(() => {
 							</ul>
 
 							<p style="margin-top: 20px">Released under the <a class="open-in-browser" href="https://github.com/JannisX11/blockbench/blob/master/LICENSE.MD">GPL 3.0 license</a></p>
-							<p><a class="open-in-browser" href="https://www.blockbench.net/privacy-policy">Privacy Policy</a></p>
 
 						</div>`
 				}

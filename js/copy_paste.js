@@ -120,7 +120,7 @@ export const Clipbench = {
 		if (p == 'outliner' && Modes.edit) {
 			return Clipbench.types.outliner;
 		}
-		if (isApp && clipboard.readText()) {
+		if (clipboard.readText()) {
 			return Clipbench.types.text;
 		}
 	},
@@ -188,7 +188,7 @@ export const Clipbench = {
 
 		switch (await Clipbench.getPasteType()) {
 			case 'text':
-				let text = isApp ? clipboard.readText() : await navigator.clipboard.readText();
+				let text = clipboard.readText();
 				Blockbench.dispatchEvent('paste_text', {text});
 				break;
 			case 'display_slot':
@@ -223,9 +223,7 @@ export const Clipbench = {
 			return;
 		}
 		Clipbench.groups = groups.map(group => group.getSaveCopy(true))
-		if (isApp) {
-			clipboard.writeHTML(JSON.stringify({type: 'groups', content: Clipbench.groups}))
-		}
+		clipboard.writeHTML(JSON.stringify({type: 'groups', content: Clipbench.groups}))
 	},
 	setElements(arr) {
 		if (!arr) {
@@ -236,18 +234,10 @@ export const Clipbench = {
 			if (element.getTypeBehavior('duplicatable') == false) return;
 			Clipbench.elements.push(element.getSaveCopy())
 		})
-		if (isApp) {
-			clipboard.writeHTML(JSON.stringify({type: 'elements', content: Clipbench.elements}))
-		}
+		clipboard.writeHTML(JSON.stringify({type: 'elements', content: Clipbench.elements}))
 	},
 	setText(text) {
-		if (isApp) {
-			clipboard.writeText(text)
-		} else if (navigator.clipboard) {
-			navigator.clipboard.writeText(text);
-		} else {
-			document.execCommand('copy')
-		}
+		clipboard.writeText(text)
 	},
 	setMeshSelection(mesh) {
 		this.vertices = {};
@@ -314,19 +304,17 @@ export const Clipbench = {
 			target = Outliner.selected[0]
 		}
 		Outliner.selected.length = 0
-		if (isApp) {
-			let raw = clipboard.readHTML()
-			try {
-				let data = JSON.parse(raw)
-				if (data.type === 'elements' && data.content) {
-					Clipbench.groups = undefined;
-					Clipbench.elements = data.content;
-				} else if (data.type === 'groups' && data.content) {
-					Clipbench.groups = data.content;
-					Clipbench.elements = [];
-				}
-			} catch (err) {}
-		}
+		let raw = clipboard.readHTML()
+		try {
+			let data = JSON.parse(raw)
+			if (data.type === 'elements' && data.content) {
+				Clipbench.groups = undefined;
+				Clipbench.elements = data.content;
+			} else if (data.type === 'groups' && data.content) {
+				Clipbench.groups = data.content;
+				Clipbench.elements = [];
+			}
+		} catch (err) {}
 		if (Clipbench.groups) {
 			function iterate(obj, parent) {
 				if (obj.children) {
@@ -430,19 +418,8 @@ export const Clipbench = {
 			Codecs.image.load(dataUrl);
 		}
 	
-		if (isApp) {
-			var image = clipboard.readImage().toDataURL();
-			loadFromDataUrl(image);
-		} else {
-			navigator.clipboard.read().then(content => {
-				if (content && content[0] && content[0].types.includes('image/png')) {
-					content[0].getType('image/png').then(blob => {
-						let url = URL.createObjectURL(blob);
-						loadFromDataUrl(url);
-					})
-				}
-			}).catch(() => {})
-		}
+		var image = clipboard.readImage().toDataURL();
+		loadFromDataUrl(image);
 	}
 }
 

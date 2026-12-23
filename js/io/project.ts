@@ -264,7 +264,6 @@ export class ModelProject {
 		return pathToExtension(path);
 	}
 	getProjectMemory() {
-		if (!isApp) return;
 		let path = this.export_path || this.save_path;
 		let data = recent_projects.find(p => p.path == path);
 		return data;
@@ -476,9 +475,7 @@ export class ModelProject {
 	}
 	closeOnQuit() {
 		try {
-			if (isApp) {
-				updateRecentProjectData();
-			}
+			updateRecentProjectData();
 			Blockbench.dispatchEvent('close_project', {project: this, on_quit: true});
 
 		} catch (err) {
@@ -500,7 +497,7 @@ export class ModelProject {
 
 		async function saveWarning() {
 			return await new Promise((resolve) => {
-				if (isApp && Blockbench.platform == 'win32') {
+				if (Blockbench.platform == 'win32') {
 					shell.beep();
 				}
 				Blockbench.showMessageBox({
@@ -529,9 +526,7 @@ export class ModelProject {
 
 		if (force || Project.saved || await saveWarning()) {
 			try {
-				if (isApp) {
-					updateRecentProjectData();
-				}
+				updateRecentProjectData();
 				Blockbench.dispatchEvent('close_project', {project: this});
 
 			} catch (err) {
@@ -709,7 +704,6 @@ ModelProject.prototype.menu = new Menu([
 	'save_project_as',
 	'save_project_incremental',
 	'export_over',
-	'share_model',
 	new MenuSeparator('overview'),
 	'tab_overview',
 ])
@@ -865,7 +859,7 @@ export function showUnsavedWorkDialog(projects = ModelProject.all) {
 			}
 		})
 		dialog.show();
-		if (isApp && Blockbench.platform == 'win32') {
+		if (Blockbench.platform == 'win32') {
 			shell.beep();
 		}
 	})
@@ -920,9 +914,6 @@ onVueSetup(() => {
 			Interface.tab_bar.$data.new_tab.selected = true;
 			setProjectTitle(ModelProject.all.length ? tl('projects.new_tab') : null);
 			updateInterface();
-			Vue.nextTick(() => {
-				Interface.Resizers.start_screen_width?.update(); // 3D-Lab: the page takes the whole width
-			});
 		},
 		openSettings() {}
 	}
@@ -1021,7 +1012,7 @@ onVueSetup(() => {
 
 						// Detach tab
 						let outside_tab_bar_before = outside_tab_bar; 
-						outside_tab_bar = isApp && Math.abs(e2.clientY - 42) > 60 || e2.clientX < 2 || e2.clientX > window.innerWidth;
+						outside_tab_bar = Math.abs(e2.clientY - 42) > 60 || e2.clientX < 2 || e2.clientX > window.innerWidth;
 
 						if (outside_tab_bar !== outside_tab_bar_before) {
 							//setStartScreen(outside_tab_bar);
@@ -1056,7 +1047,7 @@ onVueSetup(() => {
 					if (Blockbench.isTouch) clearTimeout(timeout);
 
 					
-					if (isApp && outside_tab_bar && !tab.EditSession && tab.ai_state != 'working') { // 3D-Lab: the last one
+					if (outside_tab_bar && !tab.EditSession && tab.ai_state != 'working') { // 3D-Lab: the last one
 						let project = Codecs.project.compile({editor_state: true, history: true, uuids: true, bitmaps: true, raw: true})
 						let pos = currentwindow.getPosition()
 						project.detached_uuid = Project.uuid;

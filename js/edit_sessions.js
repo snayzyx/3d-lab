@@ -164,17 +164,9 @@ export class EditSession {
 			document.execCommand('selectAll')
 			document.execCommand('copy')
 		} else {
-			if (isApp) {
-				var token = clipboard.readText()
-				if (EditSession.matchToken(token)) {
-					input.value = token;
-				}
-			} else {
-				navigator.clipboard.readText().then((token) => {
-					if (EditSession.matchToken(token)) {
-						input.value = token;
-					}
-				})
+			var token = clipboard.readText()
+			if (EditSession.matchToken(token)) {
+				input.value = token;
 			}
 		}
 	}
@@ -462,11 +454,11 @@ BARS.defineActions(function() {
 				token = session.token;
 			} else {
 				username = settings.username.value;
-				if (!username && isApp) {
+				if (!username) {
 					username = getPCUsername()
 				}
 				token = EditSession.token;
-				if (!token && isApp) {
+				if (!token) {
 					let clipboard_token = clipboard.readText()
 					if (EditSession.matchToken(clipboard_token) && !$('#edit_session_token').val()) {
 						token = clipboard_token;

@@ -20,7 +20,7 @@ let codec = new Codec('image', {
 		}
 		setupProject(Formats.image);
 
-		if (path && isApp && !files[0].no_file ) {
+		if (path && !files[0].no_file ) {
 			var name = pathToName(path, true);
 			Project.name = pathToName(name, false);
 			Project.export_path = path;
@@ -66,7 +66,7 @@ let codec = new Codec('image', {
 					UVEditor.vue.updateTexture();
 					let pixel_size_limit = Math.min(32 / UVEditor.getPixelSize(), 1);
 					if (pixel_size_limit < 1) UVEditor.setZoom(pixel_size_limit)
-					if (isApp) updateRecentProjectThumbnail();
+					updateRecentProjectThumbnail();
 					UVEditor.vue.centerView();
 				}
 			}
@@ -76,12 +76,12 @@ let codec = new Codec('image', {
 		let last = Texture.all.last();
 		Project.name = pathToName(last?.name, false) || 'image';
 
-		if (path && isApp && !files[0].no_file ) {
+		if (path && !files[0].no_file ) {
 			loadDataFromModelMemory();
 		}
 	},
 	afterSave() {
-		if (!isApp || !Texture.all.length) return;
+		if (!Texture.all.length) return;
 		let last = Texture.all.last();
 		let {path, name} = last;
 

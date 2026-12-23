@@ -11,12 +11,8 @@ const require = createRequire(import.meta.url);
 const pkg = require("./package.json");
 
 const options = commandLineArgs([
-    {name: 'target', type: String},
     {name: 'watch', type: Boolean},
-    {name: 'serve', type: Boolean},
     {name: 'launch', type: Boolean},
-    {name: 'host', type: String},
-    {name: 'port', type: Number},
     {name: 'analyze', type: Boolean},
 ])
 
@@ -28,11 +24,7 @@ function conditionalImportPlugin(name, config) {
          */
         setup(build) {
             build.onResolve({ filter: config.filter }, args => {
-                if (config.library) {
-                    return { path: path.join( import.meta.dirname, 'node_modules', path.dirname(args.path), config.file) };
-                } else {
-                    return { path: path.join(args.resolveDir, path.dirname(args.path), config.file) };
-                }
+                return { path: path.join( import.meta.dirname, 'node_modules', path.dirname(args.path), config.file) };
             });
         }
     };
@@ -82,7 +74,7 @@ const workerTextPlugin = {
 
 let electron_process = null;
 function createElectronPlugin() {
-    if (!isApp || !options.launch) return null;
+    if (!options.launch) return null;
     return {
         name: 'electron-launcher',
         setup(build) {
@@ -102,8 +94,7 @@ function createElectronPlugin() {
     }
 }
 
-const isApp = options.target == 'electron';
-const dev_mode = options.watch || options.serve;
+const dev_mode = options.watch;
 const minify = !dev_mode;
 
 /**
@@ -112,7 +103,7 @@ const minify = !dev_mode;
 const config = {
     entryPoints: ['./js/main.js'],
     define: {
-        isApp: isApp.toString(),
+        isApp: 'true', // 3D-Lab: only the desktop app is left; plugins still ask
         appVersion: `"${pkg.version}"`,
     },
     platform: 'node',
@@ -134,18 +125,9 @@ const config = {
         '.png': 'dataurl'
     },
     plugins: [
-        conditionalImportPlugin(2, {
-            filter: /native_apis/,
-            file: isApp ? 'native_apis.ts' : 'native_apis_web.ts'
-        }),
-        conditionalImportPlugin(3, {
+        conditionalImportPlugin('vue', {
             filter: /vue.js/,
             file: dev_mode ? 'vue.js' : 'vue.min.js',
-            library: true,
-        }),
-        conditionalImportPlugin(1, {
-            filter: /desktop/,
-            file: isApp ? 'desktop.ts' : 'web.ts'
         }),
         createJsonPlugin('.bbkeymap', 'bbkeymap'),
         workerTextPlugin,
@@ -158,17 +140,9 @@ const config = {
     sourcemap: true,
 }
 
-if (options.watch || options.serve) {
+if (options.watch) {
     let ctx = await esbuild.context(config);
-    if (isApp) {
-        await ctx.watch({});
-    } else {
-        await ctx.serve({
-            servedir: import.meta.dirname,
-            host: options.host,
-            port: options.port
-        });
-    }
+    await ctx.watch({});
 } else {
     if (options.analyze) config.metafile = true;
     let result = await esbuild.build(config);

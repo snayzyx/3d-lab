@@ -911,11 +911,9 @@ Interface.definePanels(() => {
 		])
 	})
 
-	if (isApp) {
-		ipcRenderer.on('set-main-color', (event, arg) => {
-			ColorPanel.set(arg);
-		})
-	}
+	ipcRenderer.on('set-main-color', (event, arg) => {
+		ColorPanel.set(arg);
+	})
 
 	Toolbars.palette.toPlace();
 	Toolbars.color_picker.toPlace();

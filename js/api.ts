@@ -34,7 +34,7 @@ export const Blockbench = {
 	events: {},
 	openTime: new Date(),
 	setup_successful: null as null | true,
-	argv: isApp ? electron.process?.argv?.slice() : null,
+	argv: electron.process?.argv?.slice(),
 	queries: {} as Record<string, string|boolean>,
 	startup_count: 0,
 	/**
@@ -46,14 +46,10 @@ export const Blockbench = {
 		Undo.finishEdit('Edit')
 	},
 	reload() {
-		if (isApp) {
-			Blockbench.setProgress(0)
-			Blockbench.addFlag('allow_closing')
-			Blockbench.addFlag('allow_reload')
-			location.reload()
-		} else {
-			location.reload()
-		}
+		Blockbench.setProgress(0)
+		Blockbench.addFlag('allow_closing')
+		Blockbench.addFlag('allow_reload')
+		location.reload()
 	},
 	isNewerThan(version: string): boolean {
 		return VersionUtil.compare(Blockbench.version, '>', version);
@@ -221,22 +217,14 @@ export const Blockbench = {
 		MenuBar.removeAction('tools.'+id);
 	},
 	openLink(link: string) {
-		if (isApp) {
-			shell.openExternal(link)
-		} else {
-			window.open(link)
-		}
+		shell.openExternal(link)
 	},
 	notification(title: string, text: string, icon?: string) {
 		Notification.requestPermission().then(status => {
 			if (status == 'granted') {
 				let n = new Notification(title, {body: text, icon: icon||'favicon.png'})
 				n.onclick = function() {
-					if (isApp) {
-						currentwindow.focus();
-					} else {
-						window.focus();
-					}
+					currentwindow.focus();
 				}
 			}
 		})
@@ -334,15 +322,13 @@ export const Blockbench = {
 	} catch (err) {}
 })();
 
-if (isApp) {
-	Blockbench.platform = SystemInfo.platform;
-	switch (Blockbench.platform) {
-		case 'win32': 	Blockbench.operating_system = 'Windows'; break;
-		case 'darwin': 	Blockbench.operating_system = 'macOS'; break;
-		default:		Blockbench.operating_system = 'Linux'; break;
-	}
-	if (Blockbench.platform.includes('win32') === true) window.osfs = '\\';
+Blockbench.platform = SystemInfo.platform;
+switch (Blockbench.platform) {
+	case 'win32': 	Blockbench.operating_system = 'Windows'; break;
+	case 'darwin': 	Blockbench.operating_system = 'macOS'; break;
+	default:		Blockbench.operating_system = 'Linux'; break;
 }
+if (Blockbench.platform.includes('win32') === true) window.osfs = '\\';
 
 declare global {
 	interface Window {

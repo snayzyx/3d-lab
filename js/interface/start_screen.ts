@@ -1,11 +1,8 @@
 import { Filesystem } from "../file_system";
-import { ModelLoader, ModelLoaderOptions } from "../io/model_loader";
-import { documentReady } from "../misc";
+import { ModelLoader } from "../io/model_loader";
 import { app, fs } from "../native_apis";
 import { HOME_TEMPLATE, HomePage } from "../ai/home/page"; // 3D-Lab
 import { pureMarked } from "../util/util";
-import VersionUtil from '../util/version_util';
-import { ExperimentalSettings } from "./experimental_settings";
 
 export const StartScreen = {
 	loaders: {},
@@ -203,8 +200,6 @@ onVueSetup(async function() {
 		redact_names: boolean
 		redacted: string
 		search_term: string
-		isApp: boolean,
-		mobile_layout: boolean
 		thumbnails: Record<string, string>,
 		getIconNode: typeof Blockbench.getIconNode,
 	}
@@ -217,13 +212,11 @@ onVueSetup(async function() {
 			loaders: ModelLoader.loaders,
 			selected_format_id: '',
 			viewed_format: null,
-			recent: isApp ? recent_projects : [] as RecentProjectData[],
+			recent: recent_projects,
 			list_type: StateMemory.start_screen_list_type || 'grid',
 			redact_names: settings.streamer_mode.value,
 			redacted: tl('generic.redacted'),
 			search_term: '',
-			isApp,
-			mobile_layout: Blockbench.isMobile,
 			thumbnails: {},
 			getIconNode: Blockbench.getIconNode,
 		} as StartScreenComponentData},
@@ -250,7 +243,6 @@ onVueSetup(async function() {
 				})
 			},
 			updateThumbnails(model_paths?: string[]) {
-				if (!isApp) return;
 				let thumbnail_dir = PathModule.join(app.getPath('userData'), 'thumbnails');
 				let thumbnail_dir_files = fs.readdirSync(thumbnail_dir);
 				this.recent.forEach((project: RecentProjectData) => {

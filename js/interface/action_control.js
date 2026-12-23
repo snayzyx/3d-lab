@@ -245,7 +245,7 @@ BARS.defineActions(function() {
 						}
 					}
 				}
-				if (isApp && type == 'recent') {
+				if (type == 'recent') {
 					if (settings.streamer_mode.value && !ActionControl.recent_in_streamer_mode) {
 						list.push({
 							name: tl('menu.action_control.recent_in_streamer_mode'),

@@ -194,7 +194,7 @@ export class ReferenceImage {
 		for (let key in ReferenceImage.properties) {
 			if (this[key] != ReferenceImage.properties[key].default) ReferenceImage.properties[key].copy(this, copy);
 		}
-		if (isApp && copy.source && !copy.source.startsWith('data:') && copy.source.match(/\.(png|jpg|jpeg)$/i)) {
+		if (copy.source && !copy.source.startsWith('data:') && copy.source.match(/\.(png|jpg|jpeg)$/i)) {
 			let frame = new CanvasFrame(this.img);
 			copy.source = frame.canvas.toDataURL('image/png');
 
@@ -964,7 +964,7 @@ export class ReferenceImage {
 			title: 'data.reference_image',
 			form: {
 				source: {type: 'file', label: 'reference_image.image',
-					condition: () => isApp && this.source && PathModule.isAbsolute(this.source),
+					condition: () => this.source && PathModule.isAbsolute(this.source),
 					value: this.source,
 					extensions: this.is_video ? ReferenceImage.video_extensions : ReferenceImage.supported_extensions
 				},
@@ -1182,7 +1182,7 @@ ReferenceImage.prototype.menu = new Menu([
 	{
 		name: 'menu.texture.refresh',
 		icon: 'refresh',
-		condition: (reference) => (isApp && reference.source && PathModule.isAbsolute(reference.source)),
+		condition: (reference) => (reference.source && PathModule.isAbsolute(reference.source)),
 		click(reference) {
 			reference.cache_version++;
 			reference.update();
@@ -1409,22 +1409,9 @@ BARS.defineActions(function() {
 			if (!ReferenceImageMode.active) {
 				ReferenceImageMode.activate()
 			}
-			if (isApp) {
-				var image = clipboard.readImage().toDataURL();
-				if (image.length > 32) {
-					ReferenceImageMode.importReferences([{content: image, name: 'Pasted', path: ''}]);
-				}
-			} else {
-				navigator.clipboard.read().then(content => {
-					if (content && content[0] && content[0].types.includes('image/png')) {
-						content[0].getType('image/png').then(blob => {
-							let url = URL.createObjectURL(blob);
-							if (image.length > 32) {
-								ReferenceImageMode.importReferences([{content: url, name: 'Pasted', path: ''}]);
-							}
-						})
-					}
-				})
+			var image = clipboard.readImage().toDataURL();
+			if (image.length > 32) {
+				ReferenceImageMode.importReferences([{content: image, name: 'Pasted', path: ''}]);
 			}
 		}
 	});
@@ -1495,7 +1482,7 @@ BARS.defineActions(function() {
 					{
 						name: 'menu.texture.refresh',
 						icon: 'refresh',
-						condition: () => (isApp && reference.source && PathModule.isAbsolute(reference.source)),
+						condition: () => (reference.source && PathModule.isAbsolute(reference.source)),
 						click() {
 							reference.cache_version++;
 							reference.update();

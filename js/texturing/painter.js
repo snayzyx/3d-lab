@@ -2675,18 +2675,8 @@ SharedActions.add('copy', {
 		}
 
 
-		if (isApp) {
-			let img = nativeImage.createFromDataURL(Clipbench.image.data);
-			clipboard.writeImage(img);
-		} else {
-			canvas.toBlob(blob => {
-				navigator.clipboard.write([
-					new ClipboardItem({
-						[blob.type]: blob,
-					}),
-				]);
-			});
-		}
+		let img = nativeImage.createFromDataURL(Clipbench.image.data);
+		clipboard.writeImage(img);
 
 		if (cut) {
 			SharedActions.runSpecific('delete', 'image_content', event, {message: 'Cut texture selection'});
@@ -2735,19 +2725,8 @@ SharedActions.add('paste', {
 		}
 		
 	
-		if (isApp) {
-			var image = clipboard.readImage().toDataURL();
-			loadFromDataUrl(image);
-		} else {
-			navigator.clipboard.read().then(content => {
-				if (content && content[0] && content[0].types.includes('image/png')) {
-					content[0].getType('image/png').then(blob => {
-						let url = URL.createObjectURL(blob);
-						loadFromDataUrl(url);
-					})
-				}
-			}).catch(() => {})
-		}
+		var image = clipboard.readImage().toDataURL();
+		loadFromDataUrl(image);
 		
 	}
 })

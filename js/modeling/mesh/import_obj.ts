@@ -26,7 +26,7 @@ BARS.defineActions(() => {
 							}
 							case 'map_Kd': {
 								let texture_name = args[0];
-								let texture_path = isApp ? PathModule.join(result.mtl.path, '..', texture_name) : '';
+								let texture_path = PathModule.join(result.mtl.path, '..', texture_name);
 								let texture = new Texture().fromPath(texture_path).add();
 								current_material.texture = texture;
 							}

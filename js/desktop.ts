@@ -1,5 +1,4 @@
 import { confirmStop, Turn } from './ai/turn'; // 3D-Lab
-import { addStartScreenSection } from './interface/start_screen';
 import { electron, app, fs, PathModule, currentwindow, shell, ipcRenderer, process, nativeImage, SystemInfo } from './native_apis';
 import { separateThousands } from './util/math_util';
 import { silentReject, wait } from './util/util';
@@ -44,11 +43,6 @@ export function initializeDesktopApp() {
 
 	createBackup(true)
 
-	$('.web_only').remove()
-	if (__dirname.includes('C:\\xampp\\htdocs\\blockbench')) {
-		Blockbench.addFlag('dev')
-	}
-
 	if (settings.interface_scale.value != 100) settings.interface_scale.onChange(settings.interface_scale.value);
 
 	if (settings.native_window_frame.value != true) {
@@ -78,18 +72,6 @@ export function initializeDesktopApp() {
 		} catch (err) {
 			console.error('Attempted and failed to clear GPU cache', err);
 		}
-	}
-
-	if (location.href.endsWith('/blockbench/index.html')) {
-		let action = new Action('dev_mode_reload', {
-			name: 'Reload',
-			icon: 'refresh',
-			color: 'var(--color-update)',
-			click() {
-				Blockbench.reload();
-			}
-		})
-		action.toElement('#update_menu');
 	}
 }
 //Load Model
@@ -556,7 +538,6 @@ BARS.defineActions(() => {
 	new Action('view_backups', {
 		icon: 'fa-archive',
 		category: 'file',
-		condition: () => isApp,
 		click(e) {
 
 			let backup_directory = app.getPath('userData')+osfs+'backups';

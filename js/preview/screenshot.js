@@ -449,7 +449,7 @@ export const Screencam = {
 						type: tl('data.image'),
 						savetype: is_gif ? 'binary' : 'image',
 						name: Project ? Project.name.replace(/\.geo$/, '') : 'screenshot',
-						content: is_gif ? (isApp ? Buffer(dataUrl.split(',')[1], 'base64') : blob) : dataUrl,
+						content: is_gif ? (Buffer(dataUrl.split(',')[1], 'base64')) : dataUrl,
 					})
 				} else if (result === 'menu.texture.edit') {
 					Codecs.image.load(dataUrl, '', [img.naturalWidth, img.naturalHeight]);
@@ -800,7 +800,7 @@ export const Screencam = {
 		Screencam.timelapse_loop = setInterval(function() {
 			index++;
 
-			if (!isApp || options.source === 'preview' || options.source === 'locked') {
+			if (options.source === 'preview' || options.source === 'locked') {
 				var scope = Preview.selected;
 				if (options.source === 'locked') {
 					var old_pos = new THREE.Vector3().copy(scope.camera.position);
@@ -892,7 +892,7 @@ BARS.defineActions(function() {
 				preview: 'data.preview',
 				locked: 'dialog.timelapse.source.locked',
 				interface: 'dialog.timelapse.source.interface',
-			}, condition: isApp},
+			}},
 			destination: {label: 'dialog.timelapse.destination', type: 'folder', value: '', resource_id: 'timelapse'},
 		},
 		onConfirm: function(formData) {
@@ -903,7 +903,7 @@ BARS.defineActions(function() {
 	new Action('timelapse', {
 		icon: 'timelapse',
 		category: 'view',
-		condition: isApp && (() => !!Project),
+		condition: (() => !!Project),
 		click() {
 			if (!Prop.recording) {
 				Screencam.timelapse_dialog.show();
@@ -915,7 +915,6 @@ BARS.defineActions(function() {
 	new Action('screenshot_app', {
 		icon: 'icon-bb_interface',
 		category: 'view',
-		condition: isApp,
 		click() {Screencam.fullScreen()}
 	})
 })

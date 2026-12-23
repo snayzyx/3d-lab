@@ -30,7 +30,7 @@ function setupSettings() {
 		'desktop': tl('settings.interface_mode.desktop'),
 		'mobile': tl('settings.interface_mode.mobile'),
 	}});
-	new Setting('interface_scale', 		{category: 'interface', value: 100, min: 40, max: 200, type: 'number', condition: isApp, onChange() {
+	new Setting('interface_scale', 		{category: 'interface', value: 100, min: 40, max: 200, type: 'number', onChange() {
 		var factor = Math.clamp(settings.interface_scale.value, 40, 200) / 100;
 		currentwindow.webContents.setZoomFactor(factor)
 		resizeWindow()
@@ -50,7 +50,6 @@ function setupSettings() {
 	new Setting('status_bar_transform_sliders', {category: 'interface', value: true, condition: Blockbench.isTouch, onChange(value) {
 		updateInterface();
 	}});
-	new Setting('always_show_splash_art',{category: 'interface', value: false, condition: false}); // 3D-Lab: no splash art
 	new Setting('origin_size',  		{category: 'interface', value: 10, type: 'number', min: 2, max: 40});
 	new Setting('control_size',  		{category: 'interface', value: 10, type: 'number', min: 2, max: 40});
 	new Setting('motion_trails',  		{category: 'interface', value: true, onChange() {
@@ -226,7 +225,6 @@ function setupSettings() {
 	}});
 	new Setting('image_editor',  	{category: 'paint', value: false, type: 'click',
 		launch_setting: true,
-		condition: isApp,
 		icon: 'fas.fa-pen-square',
 		click: function() {changeImageEditor(null) }
 	});
@@ -271,7 +269,7 @@ function setupSettings() {
 	new Setting('autouv',							{category: 'defaults', value: true});
 	new Setting('inherit_parent_color',				{category: 'defaults', value: false});
 	new Setting('create_rename', 					{category: 'defaults', value: false});
-	new Setting('default_path', 					{category: 'defaults', value: false, type: 'click', condition: isApp, icon: 'burst_mode', click: function() { openDefaultTexturePath() }});
+	new Setting('default_path', 					{category: 'defaults', value: false, type: 'click', icon: 'burst_mode', click: function() { openDefaultTexturePath() }});
 	new Setting('default_bedrock_format',			{category: 'defaults', type: 'select', value: 'entity', options: {
 		entity: 'format.bedrock',
 		block: 'format.bedrock_block',
@@ -301,12 +299,12 @@ function setupSettings() {
 	new Setting('dialog_save_codec',		{category: 'dialogs', value: true, name: tl('message.save_codec_selector.title'), description: tl('settings.dialog.desc', [tl('message.save_codec_selector.title')])});
 	
 	//Application
-	new Setting('recent_projects', {category: 'application', value: 32, max: 256, min: 0, type: 'number', condition: isApp});
-	new Setting('backup_interval', {category: 'application', value: 10, type: 'number', min: 0, condition: isApp});
-	new Setting('backup_retain', {category: 'application', value: 30, type: 'number', min: 0, condition: isApp});
-	new Setting('automatic_plugin_updates', {category: 'application', value: true, condition: isApp});
-	new Setting('hardware_acceleration', {category: 'application', value: true, requires_restart: true, condition: isApp, launch_setting: true});
-	new Setting('native_window_frame', {category: 'application', value: false, requires_restart: true, condition: isApp, launch_setting: true});
+	new Setting('recent_projects', {category: 'application', value: 32, max: 256, min: 0, type: 'number'});
+	new Setting('backup_interval', {category: 'application', value: 10, type: 'number', min: 0});
+	new Setting('backup_retain', {category: 'application', value: 30, type: 'number', min: 0});
+	new Setting('automatic_plugin_updates', {category: 'application', value: true});
+	new Setting('hardware_acceleration', {category: 'application', value: true, requires_restart: true, launch_setting: true});
+	new Setting('native_window_frame', {category: 'application', value: false, requires_restart: true, launch_setting: true});
 	
 	//Export
 	new Setting('json_indentation',		{category: 'export', value: 'tabs', type: 'select', options: {
@@ -316,7 +314,7 @@ function setupSettings() {
 	}});
 	new Setting('final_newline',		{category: 'export', value: false});
 	new Setting('minifiedout',			{category: 'export', value: false});
-	new Setting('export_asset_paths',	{category: 'export', condition: isApp, value: 'relative', type: 'select', options: {
+	new Setting('export_asset_paths',	{category: 'export', value: 'relative', type: 'select', options: {
 		relative: tl('settings.export_asset_paths.relative'),
 		absolute: tl('settings.export_asset_paths.absolute'),
 		both: tl('settings.export_asset_paths.both'),

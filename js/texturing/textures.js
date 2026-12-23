@@ -39,7 +39,7 @@ export class Texture {
 		this.layers = [];
 		this.layers_enabled = false;
 		this.selected_layer = null;
-		this.internal = !isApp;
+		this.internal = false;
 		this.uuid = uuid || guid()
 		this.flags = new Set();
 
@@ -206,10 +206,7 @@ export class Texture {
 			})
 		}
 		this.img.onerror = (error) => {
-			if (isApp &&
-				!self.isDefault &&
-				self.mode !== 'bitmap' &&
-				self.fromDefaultPack()
+			if (!self.isDefault && self.mode !== 'bitmap' && self.fromDefaultPack()
 			) {
 				return true;
 			} else {
@@ -379,7 +376,7 @@ export class Texture {
 			this.file_format = pathToExtension(this.path);
 		}
 
-		if (this.mode === 'bitmap' || !isApp) {
+		if (this.mode === 'bitmap') {
 			Merge.string(this, data, 'source')
 		} else if (data.path) {
 			this.setSourceFromLocalFile();
@@ -404,7 +401,7 @@ export class Texture {
 			this.fromDataURL(link)
 			return this;
 		}
-		if (isApp && (link.substr(1, 2) === ':\\' || link.substr(1, 2) === ':/')) {
+		if ((link.substr(1, 2) === ':\\' || link.substr(1, 2) === ':/')) {
 			var path = link.replace(/\\|\//g, osfs).replace(/\?\d+$/, '')
 			this.fromPath(path, externalDataLoader)
 			return this;
@@ -444,7 +441,7 @@ export class Texture {
 	fromFile(file, externalDataLoader) {
 		if (!file) return this;
 		if (file.name) this.name = file.name
-		if ((typeof file.content === 'string' && file.content.substr(0, 4) === 'data') || !isApp) {
+		if ((typeof file.content === 'string' && file.content.substr(0, 4) === 'data')) {
 
 			if (file.path) {
 				this.path = file.path;
@@ -459,7 +456,7 @@ export class Texture {
 				file_format_data.decode(file.content, this);
 			}
 
-		} else if (isApp) {
+		} else {
 			this.fromPath(file.path, externalDataLoader)
 		}
 		this.saved = true
@@ -525,7 +522,7 @@ export class Texture {
 				})
 			}
 		}
-		if (isApp && Format.texture_mcmeta) {
+		if (Format.texture_mcmeta) {
 			let mcmeta_path = this.path + '.mcmeta';
 			let mcmeta_text;
 			if (externalDataLoader) {
@@ -589,7 +586,7 @@ export class Texture {
 		}
 
 		let duplicate = Texture.all.find(tex => (tex !== this && tex.path === this.path && tex.saved));
-		if (duplicate && isApp && this.path && PathModule.isAbsolute(this.path)) {
+		if (duplicate && this.path && PathModule.isAbsolute(this.path)) {
 			if (!Format.single_texture) {
 				let affected_elements = Outliner.elements.filter(el => {
 					if (typeof el.faces !== 'object') return false;
@@ -656,7 +653,7 @@ export class Texture {
 		return this;
 	}
 	fromDefaultPack() {
-		if (isApp && settings.default_path && settings.default_path.value) {
+		if (settings.default_path && settings.default_path.value) {
 			if (Project.BedrockEntityManager) {
 				var path = Project.BedrockEntityManager.findEntityTexture(Project.geometry_name, 'raw')
 				if (path) {
@@ -697,7 +694,7 @@ export class Texture {
 		if (!file_format_data.decode) {
 			this.source = this.path.replace(/#/g, '%23') + '?' + tex_version;
 
-		} else if (isApp && this.path) {
+		} else if (this.path) {
 			let data = fs.readFileSync(this.path);
 			
 			let file_format_data = Texture.file_formats[this.file_format];
@@ -788,7 +785,7 @@ export class Texture {
 		this.refresh(true)
 	}
 	startWatcher() {
-		if (this.mode !== 'link' || !isApp || !this.path.match(/\.[a-zA-Z]+$/) || !fs.existsSync(this.path)) {
+		if (this.mode !== 'link' || !this.path.match(/\.[a-zA-Z]+$/) || !fs.existsSync(this.path)) {
 			return;
 		}
 		var scope = this;
@@ -816,7 +813,7 @@ export class Texture {
 		})
 	}
 	stopWatcher() {
-		if (isApp && this._static.properties.watcher) {
+		if (this._static.properties.watcher) {
 			this._static.properties.watcher.close()
 		}
 		return this;
@@ -860,7 +857,7 @@ export class Texture {
 			})
 			this.folder = tex_arr.slice(index).join('/');
 
-			if (Format.texture_folder && isApp && settings.dialog_loose_texture.value) {
+			if (Format.texture_folder && settings.dialog_loose_texture.value) {
 				Blockbench.showMessageBox({
 					translateKey: 'loose_texture',
 					icon: 'folder_open',
@@ -948,7 +945,7 @@ export class Texture {
 		return this;
 	}
 	add(undo, uv_size_from_resolution) {
-		if (isApp && this.path && Project.textures.length) {
+		if (this.path && Project.textures.length) {
 			for (var tex of Project.textures) {
 				if (tex.path === this.path) return tex;
 			}
@@ -1097,7 +1094,7 @@ export class Texture {
 	}
 	//Interface
 	openFolder() {
-		if (!isApp || !this.path) return this;
+		if (!this.path) return this;
 		if (!fs.existsSync(this.path)) {
 			Blockbench.showQuickMessage('texture.error.file')
 			return this;
@@ -1654,73 +1651,55 @@ export class Texture {
 		tex_version++;
 
 
-		if (isApp) {
-
-			let postSave = (path) => {
-				if (Format.texture_mcmeta && this.frameCount > 1) {
-					let mcmeta_content = this.getMCMetaContent();
-					Blockbench.writeFile(path + '.mcmeta', {content: compileJSON(mcmeta_content)})
-				}
+				let postSave = (path) => {
+			if (Format.texture_mcmeta && this.frameCount > 1) {
+				let mcmeta_content = this.getMCMetaContent();
+				Blockbench.writeFile(path + '.mcmeta', {content: compileJSON(mcmeta_content)})
 			}
+		}
 
-			if (!as && this.path && fs.existsSync(this.path)) {
-				this.flags.add('file_just_changed');
-				setTimeout(() => {this.flags.delete('file_just_changed')}, 100);
-				Filesystem.writeFile(this.path, {content: export_data, savetype: 'image'});
-				postSave(this.path);
-				this.mode = 'link';
-				this.saved = true;
-				this.setSourceFromLocalFile();
-				this.source_overwritten = true;
+		if (!as && this.path && fs.existsSync(this.path)) {
+			this.flags.add('file_just_changed');
+			setTimeout(() => {this.flags.delete('file_just_changed')}, 100);
+			Filesystem.writeFile(this.path, {content: export_data, savetype: 'image'});
+			postSave(this.path);
+			this.mode = 'link';
+			this.saved = true;
+			this.setSourceFromLocalFile();
+			this.source_overwritten = true;
 
-			} else {
-				var find_path;
-				if (Texture.all.find(t => t => t != this && t.saved)) {
-					let ref_tex = Texture.all.find(t => t => t != this && t.saved);
-					find_path = PathModule.join(PathModule.dirname(ref_tex.path), this.name);
-				}
-				if (!find_path && Format.bone_rig && Project.geometry_name && Project.BedrockEntityManager) {
-					find_path = Project.BedrockEntityManager.findEntityTexture(Project.geometry_name, true)
-				}
-				if (!find_path && Project.export_path) {
-					var arr = Project.export_path.split(osfs);
-					var index = arr.lastIndexOf('models');
-					if (index > 1) arr.splice(index, 256, 'textures')
-					if (this.folder) arr = arr.concat(this.folder.split('/'));
-					arr.push(this.name)
-					find_path = arr.join(osfs)
-				}
-				Blockbench.export({
-					resource_id: 'texture',
-					type: file_format_options.name + ' Texture',
-					extensions: file_format_options.extensions,
-					name: this.name,
-					content: export_data,
-					startpath: find_path,
-					savetype: 'image'
-				}, (path) => {
-					postSave(path);
-					this.fromPath(path)
-				})
-			}
 		} else {
-			//Download
+			var find_path;
+			if (Texture.all.find(t => t => t != this && t.saved)) {
+				let ref_tex = Texture.all.find(t => t => t != this && t.saved);
+				find_path = PathModule.join(PathModule.dirname(ref_tex.path), this.name);
+			}
+			if (!find_path && Format.bone_rig && Project.geometry_name && Project.BedrockEntityManager) {
+				find_path = Project.BedrockEntityManager.findEntityTexture(Project.geometry_name, true)
+			}
+			if (!find_path && Project.export_path) {
+				var arr = Project.export_path.split(osfs);
+				var index = arr.lastIndexOf('models');
+				if (index > 1) arr.splice(index, 256, 'textures')
+				if (this.folder) arr = arr.concat(this.folder.split('/'));
+				arr.push(this.name)
+				find_path = arr.join(osfs)
+			}
 			Blockbench.export({
+				resource_id: 'texture',
 				type: file_format_options.name + ' Texture',
 				extensions: file_format_options.extensions,
 				name: this.name,
 				content: export_data,
+				startpath: find_path,
 				savetype: 'image'
-			}, () => {
-				this.saved = true;
+			}, (path) => {
+				postSave(path);
+				this.fromPath(path)
 			})
 		}
 		if (Format.image_editor && !Texture.all.find(t => !t.saved)) {
-			if (isApp) {
-				Format.codec.afterSave();
-			} else {
-				Project.saved = true;
-			}
+			Format.codec.afterSave();
 		}
 		return this;
 	}
@@ -1796,7 +1775,7 @@ export class Texture {
 	}
 	// Editing
 	getDataURL() {
-		if (isApp && !this.internal) {
+		if (!this.internal) {
 			return this.canvas.toDataURL('image/png', 1);
 		} else {
 			return this.source;
@@ -2161,7 +2140,7 @@ export class Texture {
 			{
 				icon: 'folder',
 				name: 'menu.texture.folder',
-				condition: function(texture) {return isApp && texture.path},
+				condition: function(texture) {return texture.path},
 				click(texture) {texture.openFolder()}
 			},
 			{
@@ -2187,7 +2166,7 @@ export class Texture {
 				name: 'menu.texture.discard_changes',
 				description: 'menu.texture.discard_changes.desc',
 				icon: 'delete_sweep',
-				condition: (texture) => texture.internal && texture.path && isApp,
+				condition: (texture) => texture.internal && texture.path,
 				click(texture) {
 					Undo.initEdit({textures: [texture], bitmap: true});
 					UVEditor.vue.layer = null;
@@ -2284,11 +2263,11 @@ export class Texture {
 export async function saveTextures(lazy = false) {
 	let textures_to_save = Texture.all.filter(tex => {
 		if (tex.saved) return false;
-		if (lazy && isApp && (!tex.path || !fs.existsSync(tex.path))) return false;
+		if (lazy && (!tex.path || !fs.existsSync(tex.path))) return false;
 		return true;
 	})
 	let will_open_pop_up = textures_to_save.filter(tex => {
-		return !(isApp && tex.path && fs.existsSync(tex.path));
+		return !(tex.path && fs.existsSync(tex.path));
 	});
 	if (will_open_pop_up.length >= 2) {
 		function askNextStep(resolve) {
@@ -2411,15 +2390,13 @@ Clipbench.setTexture = function(texture) {
 	Clipbench.texture.saved = false;
 	Clipbench.texture.source = texture.getDataURL();
 
-	if (isApp) {
-		//Sets the raw image of the texture
-		if (texture.mode === 'bitmap') {
-			var img = nativeImage.createFromDataURL(texture.source);
-		} else {
-			var img = nativeImage.createFromPath(texture.source.split('?')[0]);
-		}
-		clipboard.writeImage(img);
+	//Sets the raw image of the texture
+	if (texture.mode === 'bitmap') {
+		var img = nativeImage.createFromDataURL(texture.source);
+	} else {
+		var img = nativeImage.createFromPath(texture.source.split('?')[0]);
 	}
+	clipboard.writeImage(img);
 }
 Clipbench.pasteTextures = function() {
 	function loadFromDataUrl(dataUrl) {
@@ -2438,18 +2415,9 @@ Clipbench.pasteTextures = function() {
 		}, 40)
 		Clipbench.texture = null;
 
-	} else if (isApp) {
+	} else {
 		var image = clipboard.readImage().toDataURL('image/png', 1);
 		loadFromDataUrl(image);
-	} else {
-		navigator.clipboard.read().then(content => {
-			if (content && content[0] && content[0].types.includes('image/png')) {
-				content[0].getType('image/png').then(blob => {
-					let url = URL.createObjectURL(blob);
-					loadFromDataUrl(url);
-				})
-			}
-		}).catch(() => {})
 	}
 }
 
@@ -2460,7 +2428,6 @@ BARS.defineActions(function() {
 		keybind: new Keybind({key: 't', ctrl: true}),
 		click(event, context) {
 			let start_path;
-			if (!isApp) {} else
 			if (Texture.all.length > 0) {
 				let arr = Texture.all[0].path.split(osfs)
 				arr.splice(-1)
@@ -2472,9 +2439,7 @@ BARS.defineActions(function() {
 				start_path = arr.join(osfs)
 			}
 			let extensions = Texture.getAllExtensions();
-			if (isApp) {
-				extensions.push('texture_set.json');
-			}
+			extensions.push('texture_set.json');
 			Blockbench.import({
 				resource_id: 'texture',
 				readtype: 'image',

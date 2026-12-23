@@ -111,7 +111,7 @@ export class AnimationControllerState {
 			this.particles.empty();
 			data.particles.forEach(particle => {
 				this.particles.push(structuredClone(particle));
-				if (isApp && particle.file && fs.existsSync(particle.file)) {
+				if (particle.file && fs.existsSync(particle.file)) {
 					try {
 						Blockbench.read([particle.file], {}, (files) => {
 							Animator.loadParticleEmitter(particle.file, files[0].content);
@@ -647,11 +647,7 @@ export class AnimationControllerState {
 					},
 					async paste() {
 						let input;
-						if (isApp) {
-							input = clipboard.readText();
-						} else {
-							input = await navigator.clipboard.readText();
-						}
+						input = clipboard.readText();
 						if (!input) return;
 						try {
 							let parsed = JSON.parse(input);
@@ -850,7 +846,7 @@ export class AnimationController extends AnimationItem {
 		}
 		if (typeof data === 'object') {
 			this.extend(data);
-			if (isApp && Format.animation_files && data.saved_name) {
+			if (Format.animation_files && data.saved_name) {
 				this.saved_name = data.saved_name;
 			}
 		}
@@ -934,7 +930,7 @@ export class AnimationController extends AnimationItem {
 		return object;
 	}
 	save() {
-		if (isApp && !this.path) {
+		if (!this.path) {
 			Blockbench.export({
 				resource_id: 'animation_controller',
 				type: 'JSON Animation Controller',
@@ -955,7 +951,7 @@ export class AnimationController extends AnimationItem {
 				[this.name]: this.compileForBedrock()
 			}
 		}
-		if (isApp && this.path) {
+		if (this.path) {
 			if (fs.existsSync(this.path)) {
 				//overwrite path
 				let data;
@@ -1177,7 +1173,7 @@ export class AnimationController extends AnimationItem {
 		if (undo) {
 			Undo.finishEdit('Remove animation controller', {animation_controllers: []})
 
-			if (isApp && remove_from_file && AnimationCodec.getCodec(this)?.deleteAnimationFromFile && this.path && fs.existsSync(this.path)) {
+			if (remove_from_file && AnimationCodec.getCodec(this)?.deleteAnimationFromFile && this.path && fs.existsSync(this.path)) {
 				Blockbench.showMessageBox({
 					translateKey: 'delete_animation',
 					icon: 'movie',
@@ -1219,13 +1215,12 @@ export class AnimationController extends AnimationItem {
 			onConfirm: form_data => {
 				dialog.hide().delete();
 				if (
-					form_data.name != this.name
-					|| (isApp && form_data.path != this.path)
+					form_data.name != this.name || (form_data.path != this.path)
 				) {
 					Undo.initEdit({animation_controllers: [this]});
 
 					this.name = form_data.name;
-					if (isApp) this.path = form_data.path;
+					this.path = form_data.path;
 					this.createUniqueName();
 
 					Blockbench.dispatchEvent('edit_animation_controller_properties', {animation_controllers: [this]})
@@ -1269,7 +1264,7 @@ export class AnimationController extends AnimationItem {
 			name: 'menu.animation.open_location',
 			id: 'open_location',
 			icon: 'folder',
-			condition(animation) {return isApp && Format.animation_files && animation.path && fs.existsSync(animation.path)},
+			condition(animation) {return Format.animation_files && animation.path && fs.existsSync(animation.path)},
 			click(animation) {
 				Filesystem.showFileInFolder(animation.path);
 			}
@@ -1278,7 +1273,7 @@ export class AnimationController extends AnimationItem {
 			name: 'generic.edit_externally',
 			id: 'edit_externally',
 			icon: 'edit_document',
-			condition(animation) {return isApp && Format.animation_files && animation.path && fs.existsSync(animation.path)},
+			condition(animation) {return Format.animation_files && animation.path && fs.existsSync(animation.path)},
 			click(animation) {
 				ipcRenderer.send('open-in-default-app', animation.path);
 			}
@@ -1288,7 +1283,7 @@ export class AnimationController extends AnimationItem {
 			id: 'reload',
 			name: 'menu.animation.reload',
 			icon: 'refresh',
-			condition: (controller) => (Format.animation_files && isApp && controller.saved),
+			condition: (controller) => (Format.animation_files && controller.saved),
 			click(controller) {
 				Blockbench.read([controller.path], {}, ([file]) => {
 					Undo.initEdit({animation_controllers: [controller]})
@@ -1321,7 +1316,7 @@ export class AnimationController extends AnimationItem {
 	])
 	AnimationController.prototype.file_menu = Animation.prototype.file_menu;
 	new Property(AnimationController, 'boolean', 'saved', {default: true})
-	new Property(AnimationController, 'string', 'path', {condition: () => isApp})
+	new Property(AnimationController, 'string', 'path')
 	new Property(AnimationController, 'string', 'initial_state', {default: ''})
 
 AnimationController.presets = [
@@ -1809,36 +1804,14 @@ Interface.definePanels(() => {
 						delete effect.config.preview_texture;
 						Undo.finishEdit('Change animation controller particle file');
 
-						if (!isApp) {
-							Blockbench.showMessageBox({
-								title: 'message.import_particle_texture.import',
-								message: 'message.import_particle_texture.message',
-								buttons: ['dialog.cancel'],
-								commands: {
-									import: 'message.import_particle_texture.import'
-								}
-							}, result => {
-								if (result != 'import') return;
-
-								Blockbench.import({
-									extensions: ['png'],
-									type: 'Particle Texture',
-									readtype: 'image',
-									startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
-								}, function(files) {
-									effect.config.preview_texture = isApp ? files[0].path : files[0].content;
-									effect.config.updateTexture();
-								})
-							})
-
-						} else if (effect.config.texture.image.src.startsWith('data:')) {
+						if (effect.config.texture.image.src.startsWith('data:')) {
 							Blockbench.import({
 								extensions: ['png'],
 								type: 'Particle Texture',
 								readtype: 'image',
 								startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
 							}, (files) => {
-								effect.config.preview_texture = isApp ? files[0].path : files[0].content;
+								effect.config.preview_texture = files[0].path;
 								effect.config.updateTexture();
 							})
 						}
@@ -1851,9 +1824,7 @@ Interface.definePanels(() => {
 						type: 'Audio File',
 						startpath: sound_entry.file
 					}, (files) => {
-						let path = isApp
-							? files[0].path
-							: URL.createObjectURL(files[0].browser_file);
+						let path = files[0].path;
 
 						Undo.initEdit({animation_controller_state: state});
 						sound_entry.file = path;

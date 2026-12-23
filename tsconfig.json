@@ -3,9 +3,6 @@
 		"js/**/*",
 		"types/custom/**/*"
 	],
-  "exclude": [
-		"types/generated/**/*"
-  ],
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
@@ -23,9 +20,6 @@
     "allowImportingTsExtensions": true,
     "rootDir": "js",
 
-    "declaration": true,
-    "emitDeclarationOnly": true,
-    "stripInternal": true,
-    "outDir": "./types/generated/"
+    "noEmit": true
   }
 }

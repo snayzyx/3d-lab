@@ -161,7 +161,7 @@ export class Codec extends EventSystem {
 		if (!args.import_to_current_project) {
 			setupProject(this.format)
 		}
-		if (file.path && isApp && this.remember && !file.no_file ) {
+		if (file.path && this.remember && !file.no_file ) {
 			var name = pathToName(file.path, true);
 			Project.name = pathToName(name, false);
 			Project.export_path = file.path;
@@ -170,7 +170,7 @@ export class Codec extends EventSystem {
 
 		this.parse(model, file.path, args)
 
-		if (file.path && isApp && this.remember && !file.no_file ) {
+		if (file.path && this.remember && !file.no_file ) {
 			loadDataFromModelMemory();
 			addRecentProject({
 				name,
@@ -252,7 +252,7 @@ export class Codec extends EventSystem {
 			name: this.fileName(),
 			startpath: this.startPath(),
 			content: this.compile(options),
-			custom_writer: isApp ? (a, b) => this.write(a, b) : null,
+			custom_writer: (a, b) => this.write(a, b),
 		}, path => this.afterDownload(path))
 	}
 	async patchCollectionExport(collection: Collection, callback) {

@@ -208,7 +208,7 @@ export class Setting {
 		if (typeof this.onChange == 'function' && this.value !== old_value) {
 			this.onChange(this.value);
 		}
-		if (isApp && this.launch_setting) {
+		if (this.launch_setting) {
 			ipcRenderer.send('edit-launch-setting', {key: this.id, value: this.value});
 		}
 		Settings.saveLocalStorages();
@@ -579,14 +579,10 @@ export const Settings = {
 			buttons: ['message.settings_require_restart.restart_later']
 		}, result => {
 			if (result == 'restart_now') {
-				if (isApp) {
-					Blockbench.once('before_closing', () => {
-						ipcRenderer.send('new-window');
-					})
-					window.close();
-				} else {
-					location.reload();
-				}
+				Blockbench.once('before_closing', () => {
+					ipcRenderer.send('new-window');
+				})
+				window.close();
 			}
 		})
 	},

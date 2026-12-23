@@ -319,9 +319,8 @@ export class CustomTheme {
 							{
 								name: 'menu.texture.folder',
 								icon: 'folder',
-								condition: isApp,
 								click: () => {
-									if (!isApp || !theme.path) return;
+									if (!theme.path) return;
 									if (!fs.existsSync(theme.path)) {
 										Blockbench.showQuickMessage('texture.error.file');
 										return;
@@ -332,7 +331,7 @@ export class CustomTheme {
 							{
 								name: 'layout.file.watch_changes',
 								icon: theme_watchers[theme.path] != undefined,
-								condition: isApp && selected,
+								condition: selected,
 								click: () => {
 									if (theme_watchers[theme.path]) {
 										theme_watchers[theme.path].close();
@@ -357,7 +356,7 @@ export class CustomTheme {
 							{
 								name: 'generic.reload',
 								icon: 'refresh',
-								condition: isApp && selected,
+								condition: selected,
 								click: () => {
 									theme.reloadThemeFile();
 								}
@@ -662,7 +661,7 @@ export class CustomTheme {
 	}
 	static loadThumbnailStyles() {
 		// @ts-ignore
-		let split_regex = (isApp || window.chrome) ? new RegExp('(?<!\\[[^\\]]*),(?![^\\[]*\\])|(?<!"[^"]*),(?![^"]*")', 'g') : null;
+		let split_regex = new RegExp('(?<!\\[[^\\]]*),(?![^\\[]*\\])|(?<!"[^"]*),(?![^"]*")', 'g');
 		if (!split_regex) return;
 		let thumbnailStyles = '\n';
 		const style = document.createElement('style');
@@ -730,10 +729,8 @@ export class CustomTheme {
 		CustomTheme.themes.remove(CustomTheme.themes.find((t2: CustomTheme) => t2.id == theme.id));
 		CustomTheme.themes.push(theme);
 
-		if (isApp) {
-			CustomTheme.sideloaded_themes.safePush(file.path);
-			localStorage.setItem('themes_sideloaded', JSON.stringify(CustomTheme.sideloaded_themes));
-		}
+		CustomTheme.sideloaded_themes.safePush(file.path);
+		localStorage.setItem('themes_sideloaded', JSON.stringify(CustomTheme.sideloaded_themes));
 	}
 	parseBBTheme(content: string, include_id?: boolean): this {
 		if (content.startsWith('{')) {
@@ -821,7 +818,7 @@ export class CustomTheme {
 	}
 };
 
-if (isApp && localStorage.getItem('themes_sideloaded')) {
+if (localStorage.getItem('themes_sideloaded')) {
 	try {
 		let sideloaded = JSON.parse(localStorage.getItem('themes_sideloaded'));
 		if (sideloaded instanceof Array && sideloaded.length) {

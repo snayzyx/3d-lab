@@ -195,7 +195,7 @@ export function autoParseJSON(data: string, feedback: boolean | FeedbackOptions 
 				icon: 'error',
 				message: tl('message.invalid_file.message', [err]) + (error_part ? `\n\n\`\`\`\n${error_part}\n\`\`\`` : ''),
 				commands: {
-					open_file: (isApp && typeof feedback == 'object' && feedback.file_path) ? 'Open File' : undefined
+					open_file: (typeof feedback == 'object' && feedback.file_path) ? 'Open File' : undefined
 				}
 			}, (result) => {
 				if (result == 'open_file' && typeof feedback == 'object') {

@@ -6,7 +6,6 @@ import {animation_codec} from "./bedrock_animation"
 import "./animation_controller_codec"
 import { loadBedrockCollisionFromJSON } from "./bedrock_voxel_shape";
 
-if (isApp) {
 window.BedrockEntityManager = class BedrockEntityManager {
 	constructor(project) {
 		this.project = project || Project;
@@ -137,11 +136,11 @@ window.BedrockEntityManager = class BedrockEntityManager {
 				}
 				if (valid_textures_list.length == 1) {
 					let texture = new Texture({keep_size: true, render_mode}).fromPath(valid_textures_list[0], args?.externalDataLoader).add()
-					if (isApp) loadAdjacentTextureSet(texture);
+					loadAdjacentTextureSet(texture);
 					if (render_mode == 'layered') {
 						updateLayeredTextures();
 					}
-					if (isApp) setTimeout(() => updateRecentProjectThumbnail(), 40);
+					setTimeout(() => updateRecentProjectThumbnail(), 40);
 
 				} else if (valid_textures_list.length > 1) {
 					setTimeout(() => {this.project.whenNextOpen(() => {
@@ -204,11 +203,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 											console.log(path);
 											this.backgrounds[path] = true;
 											let data;
-											if (isApp) {
-												data = fs.readFileSync(path);
-											} else {
-
-											}
+											data = fs.readFileSync(path);
 											let frame = new CanvasFrame();
 											frame.loadFromTGA(data).then((a, b) => {
 												this.backgrounds[path] = `url("${frame.canvas.toDataURL()}")`
@@ -269,12 +264,12 @@ window.BedrockEntityManager = class BedrockEntityManager {
 								}
 								for (let path of textures_to_import) {
 									let texture = new Texture({keep_size: true, render_mode}).fromPath(path, args?.externalDataLoader).add();
-									if (isApp) loadAdjacentTextureSet(texture);
+									loadAdjacentTextureSet(texture);
 								}
 								if (render_mode == 'layered') {
 									updateLayeredTextures();
 								}
-								if (isApp) setTimeout(() => updateRecentProjectThumbnail(), 40);
+								setTimeout(() => updateRecentProjectThumbnail(), 40);
 							}
 						}).show();
 					})}, 2)
@@ -598,7 +593,7 @@ window.BedrockBlockManager = class BedrockBlockManager {
 				])
 				if (full_texture_path) {
 					let texture = new Texture({keep_size: true}).fromPath(full_texture_path).add();
-					if (isApp) loadAdjacentTextureSet(texture);
+					loadAdjacentTextureSet(texture);
 					if (target == '*') {
 						texture.use_as_default = true;
 
@@ -634,7 +629,6 @@ window.BedrockBlockManager = class BedrockBlockManager {
 			}
 		}
 	}
-}
 }
 
 export function calculateVisibleBox() {
@@ -848,7 +842,7 @@ window.calculateVisibleBox = calculateVisibleBox;
 		let geometry_name = (description.identifier && description.identifier.replace(/^geometry\./, '')) || '';
 
 		if (args.switch_to_existing_tab != false) {
-			let existing_tab = isApp && ModelProject.all.find(project => (
+			let existing_tab = ModelProject.all.find(project => (
 				Project !== project && project.export_path == Project.export_path && project.geometry_name == geometry_name
 			))
 			if (existing_tab) {
@@ -906,7 +900,7 @@ window.calculateVisibleBox = calculateVisibleBox;
 
 		Canvas.updateAllBones()
 		setProjectTitle()
-		if (isApp && Project.geometry_name) {
+		if (Project.geometry_name) {
 			if (Format.id == 'bedrock') Project.BedrockEntityManager.initEntity(args);
 			if (Format.id == 'bedrock_block') Project.BedrockBlockManager.initBlock();
 		}
@@ -1281,7 +1275,7 @@ var codec = new Codec('bedrock', {
 		if (model['minecraft:geometry']?.[0]?.item_display_transforms) {
 			is_block = true;
 		}
-		if (isApp && BedrockEntityManager.CurrentContext?.type == 'entity') {
+		if (BedrockEntityManager.CurrentContext?.type == 'entity') {
 			is_block = false;
 		}
 		
@@ -1291,7 +1285,7 @@ var codec = new Codec('bedrock', {
 			setupProject(is_block ? block_format : entity_format);
 		}
 
-		if (file.path && isApp && this.remember && !file.no_file ) {
+		if (file.path && this.remember && !file.no_file ) {
 			var name = pathToName(file.path, true);
 			Project.name = pathToName(name, false);
 			Project.export_path = file.path;
@@ -1300,15 +1294,13 @@ var codec = new Codec('bedrock', {
 
 		this.parse(model, file.path, args)
 
-		if (file.path && isApp && this.remember && !file.no_file ) {
-			if (isApp) {
-				let no_textures_before = Texture.all.length == 0;
-				loadDataFromModelMemory();
-				if (!Format.single_texture && no_textures_before && Texture.all.length) {
-					Cube.all.forEach(cube => {
-						cube.applyTexture(Texture.all[0], true);
-					})
-				}
+		if (file.path && this.remember && !file.no_file ) {
+			let no_textures_before = Texture.all.length == 0;
+			loadDataFromModelMemory();
+			if (!Format.single_texture && no_textures_before && Texture.all.length) {
+				Cube.all.forEach(cube => {
+					cube.applyTexture(Texture.all[0], true);
+				})
 			}
 			addRecentProject({
 				name,
@@ -1472,7 +1464,7 @@ var codec = new Codec('bedrock', {
 		}
 		if (geometries.length === 1) {
 			return parseGeometry(geometries[0], args);
-		} else if (isApp && BedrockEntityManager.CurrentContext?.geometry) {
+		} else if (BedrockEntityManager.CurrentContext?.geometry) {
 			return parseGeometry(geometries.find(geo => geo.name == BedrockEntityManager.CurrentContext.geometry), args);
 		}
 
@@ -1590,9 +1582,7 @@ var entity_format = new ModelFormat({
 	codec,
 	animation_codec,
 	onSetup(project) {
-		if (isApp) {
-			project.BedrockEntityManager = new BedrockEntityManager(project);
-		}
+		project.BedrockEntityManager = new BedrockEntityManager(project);
 	}
 })
 Object.defineProperty(entity_format, 'per_texture_uv_size', {
@@ -1762,9 +1752,7 @@ var block_format = new ModelFormat({
 	},
 	codec,
 	onSetup(project) {
-		if (isApp) {
-			project.BedrockBlockManager = new BedrockBlockManager(project);
-		}
+		project.BedrockBlockManager = new BedrockBlockManager(project);
 	}
 })
 codec.format = entity_format;
@@ -1783,7 +1771,7 @@ BARS.defineActions(function() {
 
 
 new ValidatorCheck('bedrock_binding', {
-	condition: isApp && {formats: ['bedrock']},
+	condition: {formats: ['bedrock']},
 	update_triggers: ['update_selection'],
 	run() {
 		if (Project.BedrockEntityManager?.client_entity?.type == 'attachable') {

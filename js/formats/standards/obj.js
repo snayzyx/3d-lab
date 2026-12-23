@@ -450,38 +450,13 @@ var codec = new Codec('obj', {
 	},
 	export() {
 		var scope = this;
-		if (isApp) {
-			Blockbench.export({
-				resource_id: 'obj',
-				type: this.name,
-				extensions: [this.extension],
-				name: this.fileName(),
-				custom_writer: (a, b) => scope.write(a, b),
-			})
-
-		} else {
-			var archive = new JSZip();
-			var content = this.compile()
-
-			archive.file((Project.name||'model')+'.obj', content)
-			archive.file('materials.mtl', _obj_export.mtl)
-
-			for (var key in _obj_export.images) {
-				var texture = _obj_export.images[key]
-				if (texture && !texture.error && texture.mode === 'bitmap') {
-					archive.file(pathToName(texture.name) + '.png', texture.source.replace('data:image/png;base64,', ''), {base64: true});
-				}
-			}
-			archive.generateAsync({type: 'blob'}).then(content => {
-				Blockbench.export({
-					type: 'Zip Archive',
-					extensions: ['zip'],
-					name: 'assets',
-					content: content,
-					savetype: 'zip'
-				}, path => scope.afterDownload(path));
-			})
-		}
+		Blockbench.export({
+			resource_id: 'obj',
+			type: this.name,
+			extensions: [this.extension],
+			name: this.fileName(),
+			custom_writer: (a, b) => scope.write(a, b),
+		})
 	}
 })
 

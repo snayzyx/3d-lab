@@ -411,7 +411,7 @@ export class Collection {
 			id: 'open',
 			name: 'menu.collection.open_file',
 			icon: 'file_open',
-			condition: (collection: Collection) => (isApp && collection.export_path && fs.existsSync(collection.export_path)),
+			condition: (collection: Collection) => (collection.export_path && fs.existsSync(collection.export_path)),
 			click(collection: Collection) {
 				Filesystem.readFile([collection.export_path], {readtype: 'text'}, files => {
 					loadModelFile(files[0]);
@@ -421,7 +421,7 @@ export class Collection {
 		{
 			name: 'menu.animation.open_location',
 			icon: 'folder',
-			condition: (collection: Collection) => (isApp && collection.export_path && fs.existsSync(collection.export_path)),
+			condition: (collection: Collection) => (collection.export_path && fs.existsSync(collection.export_path)),
 			click(collection: Collection) {
 				Filesystem.showFileInFolder(collection.export_path);
 			}
@@ -507,7 +507,7 @@ new Property(Collection, 'number', 'scope');
 new Property(Collection, 'boolean', 'saved', {default: true});
 new Property(Collection, 'string', 'export_codec');
 new Property(Collection, 'string', 'export_path', {
-	condition: (collection: Collection) => (isApp && !!collection.export_codec),
+	condition: (collection: Collection) => (!!collection.export_codec),
 	inputs: {
 		dialog: {
 			input: {

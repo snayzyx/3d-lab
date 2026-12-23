@@ -45,7 +45,7 @@ export const AutoBackup = {
 			// Start Screen Message
 			let has_backups = await AutoBackup.hasBackups();
 			// @ts-expect-error
-			if (has_backups && (!isApp || !currentwindow.webContents.second_instance)) {
+			if (has_backups && (!currentwindow.webContents.second_instance)) {
 
 				let section = addStartScreenSection('recover_backup', {
 					graphic: {type: 'icon', icon: 'fa-archive'},

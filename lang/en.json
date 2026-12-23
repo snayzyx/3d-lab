@@ -110,21 +110,12 @@
 	"mode.animate": "Animate",
 	"mode.pose": "Pose",
 
-	"mode.start.new": "New",
-	"mode.start.recent": "Recent",
-	"mode.start.no_recents": "No recently opened models",
 	"mode.start.recent.favorite": "Mark as Favorite",
-	"mode.start.info": "Info",
 	"mode.start.target": "Target",
-	"mode.start.start": "Start",
 	"mode.start.create_new": "Create New Model",
 	"mode.start.format.informations": "Good to know:",
 	"mode.start.format.resources": "Resources:",
 
-	"mode.start.quick_setup": "Quick Setup",
-	"mode.start.keymap_preference.desc": "If you are new to Blockbench and you are coming from another 3D program, you can select a keymap to make your transition easier. You can change the keymap or individual keybindings later in the settings.",
-	"mode.start.keymap": "Keymap",
-	"mode.start.quick_setup.more_themes": "More...",
 
 	"projects.new_tab": "New Tab",
 	"projects.start_screen": "Start Screen",
@@ -176,10 +167,6 @@
 	"format.image.new": "Create New Image",
 	"format.image.info.summary": "The 2D Image editor lets you create and edit images and pixel art directly in Blockbench, without the need for an external image editor. Edit images, modify textures, or create your own pixel art!",
 
-	"format_category.general": "General",
-	"format_category.low_poly": "Low-Poly",
-	"format_category.minecraft": "Minecraft",
-	"format_category.other": "Other",
 	"format_category.loaders": "Loaders",
 
 	"keys.mouse": "Mouse Button %0",
@@ -363,11 +350,6 @@
 	"message.unsaved_texture.message": "All unsaved changes to this texture will be lost. Do you want to proceed?",
 	"message.save_all_textures.message": "Do you want to save each of the following textures?",
 	"message.save_all_textures.skip": "Skip",
-	"message.update_notification.title": "Could not Install Update",
-	"message.update_notification.message": "A new Blockbench version is available. Please enable Automatic Updates in the settings in order to update!",
-	"message.update_after_restart": "The update will be installed after the next restart",
-	"message.installing_update.title": "Update Available",
-	"message.installing_update.message": "A new version is ready to be installed. After closing the app, please allow for around %0 seconds before opening Blockbench again or turning off the computer, for the update to be installed.",
 	"message.import_particle_texture.import": "Import Particle Texture",
 	"message.import_particle_texture.message": "Would you like to import a texture file to be used for your particle?",
 
@@ -401,13 +383,11 @@
 
 	"message.invalid_plugin": "Invalid Plugin File, See Console",
 	"message.load_plugin_app": "Do you want to allow this plugin to make changes to your PC? Only load plugins from authors you trust.",
-	"message.load_plugin_web": "Do you want to load this plugin? Only load plugins from authors you trust.",
 	"message.plugin_reload": "Reloaded %0 local plugins",
 	"message.installed_plugin": "Successfully installed the plugin %0",
 	"message.installed_plugin_fail": "Failed to installed the plugin %0",
 	"message.classroom_mode.install_plugin": "Cannot install plugins in Classroom Mode",
 	"message.preset_no_info": "Preset does not contain information for this slot",
-	"message.restart_to_update": "Restart Blockbench to apply changes",
 	"message.save_file": "Saved as %0",
 	"message.untextured": "This surface does not have a texture",
 	"message.sketchfab.name_or_token": "Please enter your Sketchfab token and a name",
@@ -756,8 +736,6 @@
 	"dialog.plugins.revoke_permissions": "Revoke Permissions",
 	"dialog.plugins.dependencies": "Depends on:",
 
-	"dialog.load_plugins_from_query.title": "Load Plugins",
-	"dialog.load_plugins_from_query.text": "You used a link that requires plugins to be installed. Would you like to install them?",
 
 	"dialog.install_plugins_from_list.ids": "Plugin IDs",
 	"dialog.install_plugins_from_list.info": "Install several plugins from a list of IDs. Before installing, please ensure that you actually need all plugins. Keeping inactive plugins can increase the risk of bugs and incompatibilities with future updates.",
@@ -915,13 +893,6 @@
 	"dialog.sketchfab_uploader.private": "Private (Pro)",
 	"dialog.sketchfab_uploader.password": "Password (Pro)",
 
-	"dialog.share_model.title": "Share Model",
-	"dialog.share_model.expire_time": "Expire Time",
-	"dialog.share_model.reference_images": "Include Reference Images",
-	"dialog.share_model.thumbnail": "Thumbnail",
-	"dialog.share_model.failed": "Failed to upload model",
-	"dialog.share_model.too_large": "Failed to upload: Model is too large",
-	"dialog.share_model.too_large_references": "Failed to upload: Model is too large. Try without reference images.",
 
 	"dialog.model_stats.title": "Model Stats",
 	"dialog.model_stats.cubes": "Cubes",
@@ -1057,8 +1028,6 @@
 	"layout.file.watch_changes": "Watch Changes and Reload",
 
 	"about.version": "Version:",
-	"about.version.up_to_date": "Up to date",
-	"about.version.update_available": "Version %0 is available",
 
 	"settings_profile.confirm_delete": "Are you sure you want to delete this settings profile?",
 	"settings_profile.condition": "Condition",
@@ -1106,8 +1075,6 @@
 	"settings.status_bar_modifier_keys.desc": "Display context aware suggested modifier keys in the status bar",
 	"settings.status_bar_transform_sliders": "Transform Sliders in Status Bar",
 	"settings.status_bar_transform_sliders.desc": "Display the transform sliders toolbar of the selected tool in the status bar instead of using the Transform panel",
-	"settings.always_show_splash_art": "Always Show Splash Art",
-	"settings.always_show_splash_art.desc": "Always display the splash art on the start screen",
 	"settings.origin_size": "Pivot Marker",
 	"settings.origin_size.desc": "Size of the pivot point marker",
 	"settings.control_size": "Transform Gizmo Size",
@@ -1368,10 +1335,6 @@
 	"settings.backup_interval.desc": "Interval of the automatic backups in minutes",
 	"settings.backup_retain": "Backup Retain Duration",
 	"settings.backup_retain.desc": "Set how long Blockbench retains old backups in days",
-	"settings.automatic_updates": "Automatic Updates",
-	"settings.automatic_updates.desc": "Automatically download new versions and keep Blockbench up-to-date",
-	"settings.update_to_prereleases": "Update to Pre-releases",
-	"settings.update_to_prereleases.desc": "Automatically update to Blockbench beta versions to test new features. Pre-release versions can be unstable, don't enable this option if you rely on Blockbench for work or other important projects.",
 	"settings.automatic_plugin_updates": "Automatic Plugin Updates",
 	"settings.automatic_plugin_updates.desc": "Automatically update plugins to keep them up-to-date",
 	"settings.hardware_acceleration": "Hardware Acceleration",
@@ -1629,8 +1592,6 @@
 	"action.extrude_texture_to_model.desc": "Generate a model by extruding this texture",
 	"action.export_blockmodel": "Export Block/Item Model",
 	"action.export_blockmodel.desc": "Export a Minecraft Java Edition block or item model",
-	"action.export_asset_archive": "Download Archive",
-	"action.export_asset_archive.desc": "Download an archive with the model and all textures in it",
 	"action.export_bedrock": "Export Bedrock Geometry",
 	"action.export_bedrock.desc": "Export the model as a bedrock edition geometry file.",
 	"action.export_bedrock_voxel_shape": "Export Bedrock Voxel Shape",
@@ -1663,8 +1624,6 @@
 	"action.export_gltf.desc": "Export model and animations as glTF file for sharing and rendering",
 	"action.upload_sketchfab": "Upload to Sketchfab...",
 	"action.upload_sketchfab.desc": "Upload your model to Sketchfab",
-	"action.share_model": "Share...",
-	"action.share_model.desc": "Generate a short link to share your model",
 
 	"action.save_project": "Save Project",
 	"action.save_project.desc": "Saves the current model as a project file",
@@ -2466,22 +2425,15 @@
 	"menu.view.background": "Background",
 	"menu.view.screenshot": "Screenshot",
 
-	"menu.help.discord": "Discord Server",
 	"menu.help.wiki": "Blockbench Wiki",
-	"menu.help.quickstart": "Quickstart Wizard",
-	"menu.help.report_issue": "Report an Issue",
 	"menu.help.plugin_documentation": "Plugin API Documentation",
 	"menu.help.search_action": "Search and Run Action",
-	"menu.help.donate": "Donate",
 	"menu.help.about": "About...",
 	"menu.help.developer": "Developer",
 	"menu.help.developer.dev_tools": "Open Dev Tools",
 	"menu.help.developer.reset_storage": "Factory Reset",
 	"menu.help.unlock_projects": "Unlock All Projects",
 	"menu.help.developer.reset_storage.confirm": "Are you sure you want to reset Blockbench to factory settings? This will delete all custom settings, keybindings and installed plugins.",
-	"menu.help.developer.cache_reload": "Cache Reload",
-	"menu.help.updating": "Updating (%0%)",
-	"menu.help.update_failed": "Update Failed",
 
 	"menu.text_edit.copy_vector": "Copy Vector",
 	"menu.text_edit.expression_editor": "Expression Editor",
@@ -2702,7 +2654,6 @@
 	"edit.divide_spline_curve.position": "Position",
 	"edit.reparent_selection.adjust_position": "Preserve World Transform",
 
-	"web.download_app": "Download App",
 
 	"interface.streamer_mode_on": "Streamer Mode Enabled",
 

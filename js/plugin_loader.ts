@@ -4,7 +4,6 @@ import { Dialog } from "./interface/dialog";
 import { settings, Settings, SettingsProfile } from "./interface/settings";
 import { StartScreen } from "./interface/start_screen";
 import { sort_collator } from "./misc";
-import { separateThousands } from "./util/math_util";
 import { getDateDisplay } from "./util/util";
 import { Filesystem } from "./file_system";
 import { app, fs, getPluginPermissions, getPluginScopedRequire, https, revokePluginPermissions } from "./native_apis";
@@ -39,45 +38,6 @@ export const Plugins = {
 	 */
 	api_path: settings.cdn_mirror.value ? 'https://blckbn.ch/cdn/plugins' : 'https://cdn.jsdelivr.net/gh/JannisX11/blockbench-plugins/plugins',
 	path: '',
-	/**
-	 * Plugin files saved on install, so the web app has its own copy the way the desktop app keeps one on disk
-	 */
-	source_cache: {
-		db: null as null | IDBDatabase,
-		open(): Promise<IDBDatabase> {
-			if (Plugins.source_cache.db) return Promise.resolve(Plugins.source_cache.db);
-			return new Promise((resolve, reject) => {
-				let request = indexedDB.open('plugin_sources', 1);
-				request.onupgradeneeded = () => {
-					request.result.createObjectStore('sources', { keyPath: 'id' });
-				}
-				request.onsuccess = () => {
-					Plugins.source_cache.db = request.result;
-					resolve(request.result);
-				}
-				request.onerror = () => reject(request.error);
-			})
-		},
-		async get(id: string): Promise<string | undefined> {
-			let db = await Plugins.source_cache.open().catch(() => null);
-			if (!db) return;
-			return await new Promise((resolve) => {
-				let request = db.transaction('sources', 'readonly').objectStore('sources').get(id);
-				request.onsuccess = () => resolve(request.result?.content);
-				request.onerror = () => resolve(undefined);
-			})
-		},
-		async save(id: string, content: string): Promise<void> {
-			let db = await Plugins.source_cache.open().catch(() => null);
-			if (!db) return;
-			db.transaction('sources', 'readwrite').objectStore('sources').put({ id, content });
-		},
-		async remove(id: string): Promise<void> {
-			let db = await Plugins.source_cache.open().catch(() => null);
-			if (!db) return;
-			db.transaction('sources', 'readwrite').objectStore('sources').delete(id);
-		}
-	},
 	/**
 	 * Dev reload all side-loaded plugins
 	 */
@@ -131,7 +91,6 @@ type PluginDetails = {
 	author: string,
 	variant: PluginVariant | string,
 	permissions: string
-	weekly_installations: string
 }
 type PluginInstallation = {
 	id: string
@@ -389,12 +348,7 @@ export class Plugin {
 		Plugins.registered[this.id] = this;
 		return await new Promise<void>((resolve, reject) => {
 			let path = Plugins.path + scope.id + '.js';
-			if (!isApp && this.new_repository_format)  {
-				path = `${Plugins.path}${scope.id}/${scope.id}.js`;
-			}
-			let loading = (!isApp && this.source == 'store')
-				? this.#runCachedFile(path)
-				: this.#runPluginFile(path);
+			let loading = this.#runPluginFile(path);
 			loading.then((content) => {
 				if (cb) cb.bind(scope)()
 				if (first) {
@@ -404,10 +358,8 @@ export class Plugin {
 				}
 				resolve()
 			}).catch((error) => {
-				if (isApp) {
-					console.log('Could not find file of plugin "'+scope.id+'". Uninstalling it instead.')
-					scope.uninstall()
-				}
+				console.log('Could not find file of plugin "'+scope.id+'". Uninstalling it instead.')
+				scope.uninstall()
 				if (first) Blockbench.showQuickMessage(tl('message.installed_plugin_fail', [this.title]));
 				reject()
 				console.error(error)
@@ -482,15 +434,6 @@ export class Plugin {
 		this.update_available = false;
 
 		var scope = this;
-		function register() {
-			// 3D-Lab: install statistics to Blockbench's servers removed
-
-		}
-		if (!isApp) {
-			if (first) register();
-			await Plugins.source_cache.remove(this.id);
-			return await scope.load(first)
-		}
 
 		// Download files
 		async function copyFileToDrive(origin_filename?: string, target_filename?: string, end_callback?: () => void) {
@@ -513,7 +456,6 @@ export class Plugin {
 			// New system
 			if (this.new_repository_format) {
 				copyFileToDrive(`${this.id}/${this.id}.js`, `${this.id}.js`, () => {
-					if (first) register();
 					setTimeout(async function() {
 						await scope.load(first);
 						resolve()
@@ -530,7 +472,6 @@ export class Plugin {
 			} else {
 				// Legacy system
 				copyFileToDrive(`${this.id}.js`, `${this.id}.js`, () => {
-					if (first) register();
 					setTimeout(async function() {
 						await scope.load(first);
 						resolve()
@@ -541,13 +482,8 @@ export class Plugin {
 	}
 	async loadFromFile(file: Filesystem.FileResult, first = false) {
 		var scope = this;
-		if (!isApp && !first) return this;
 		if (first) {
-			if (isApp) {
-				if (!confirm(tl('message.load_plugin_app'))) return;
-			} else {
-				if (!confirm(tl('message.load_plugin_web'))) return;
-			}
+			if (!confirm(tl('message.load_plugin_app'))) return;
 		}
 
 		this.id = pathToName(file.path);
@@ -556,7 +492,7 @@ export class Plugin {
 		this.source = 'file';
 		this.tags.safePush('Local');
 
-		if (isApp) {
+		{
 			scope.path = file.path;
 			let content = await this.#runPluginFile(file.path).catch((error) => {
 				console.error(`Could not load plugin "${scope.id}" from "${file.path}":`, error);
@@ -566,42 +502,14 @@ export class Plugin {
 					scope.oninstall()
 				}
 			}
-		} else {
-			this.#runCode(file.content as string);
-			Plugins.source_cache.save(this.id, file.content as string);
-			if (first && scope.oninstall) {
-				scope.oninstall()
-			}
 		}
 		this.installed = true;
 		this.#remember();
 		Plugins.sort();
-	}
-	async loadFromCache(source: PluginSource, path = '') {
-		let cached = await Plugins.source_cache.get(this.id);
-		if (!cached) {
-			Plugins.installed.remove(Plugins.installed.find(installation => installation.id == this.id));
-			StateMemory.save('installed_plugins');
-			return this;
-		}
-		Plugins.registered[this.id] = this;
-		Plugins.all.safePush(this);
-		this.source = source;
-		this.path = path;
-		this.tags.safePush(source == 'url' ? 'Remote' : 'Local');
-		this.#runCode(cached);
-		this.installed = true;
-		this.#remember();
-		Plugins.sort();
-		return this;
 	}
 	async loadFromURL(url: string, first: boolean = false) {
 		if (first) {
-			if (isApp) {
-				if (!confirm(tl('message.load_plugin_app'))) return;
-			} else {
-				if (!confirm(tl('message.load_plugin_web'))) return;
-			}
+			if (!confirm(tl('message.load_plugin_app'))) return;
 		}
 
 		this.id = pathToName(url)
@@ -611,15 +519,7 @@ export class Plugin {
 
 		this.source = 'url';
 		let content = await this.#runPluginFile(url).catch(async (error) => {
-			if (isApp) {
-				await this.load();
-			} else {
-				let cached = await Plugins.source_cache.get(this.id);
-				if (cached) {
-					this.#runCode(cached);
-					return cached;
-				}
-			}
+			await this.load();
 			console.error(error);
 		})
 		if (content) {
@@ -631,22 +531,17 @@ export class Plugin {
 			this.#remember()
 			Plugins.sort()
 			// Save
-			if (!isApp) {
-				Plugins.source_cache.save(this.id, content);
-			}
-			if (isApp) {
-				await new Promise((resolve, reject) => {
-					https.get(url, (response) => {
-						if (!(response.statusCode >= 200 && response.statusCode < 300)) {
-							console.error(`Could not load plugin ${this.id} from`, url);
-							return;
-						}
-						let file = fs.createWriteStream(Plugins.path+this.id+'.js');
-						response.pipe(file);
-						response.on('end', resolve)
-					}).on('error', reject);
-				})
-			}
+			await new Promise((resolve, reject) => {
+				https.get(url, (response) => {
+					if (!(response.statusCode >= 200 && response.statusCode < 300)) {
+						console.error(`Could not load plugin ${this.id} from`, url);
+						return;
+					}
+					let file = fs.createWriteStream(Plugins.path+this.id+'.js');
+					response.pipe(file);
+					response.on('end', resolve)
+				}).on('error', reject);
+			})
 		}
 		return this;
 	}
@@ -682,13 +577,10 @@ export class Plugin {
 		this.installed = false;
 		this.disabled = false;
 
-		if (!isApp && this.source == 'store') {
-			Plugins.source_cache.remove(this.id);
-		}
-		if (isApp && this.source !== 'store') {
+		if (this.source !== 'store') {
 			Plugins.all.remove(this)
 		}
-		if (isApp && this.source != 'file') {
+		if (this.source != 'file') {
 			function removeCachedFile(filepath) {
 				if (fs.existsSync(filepath)) {
 					fs.unlink(filepath, (err) => {
@@ -711,8 +603,6 @@ export class Plugin {
 		return this;
 	}
 	reload() {
-		if (!isApp && this.source == 'file') return this;
-
 		this.cache_version++;
 		this.unload()
 		this.tags.empty();
@@ -756,16 +646,6 @@ export class Plugin {
 
 		return this;
 	}
-	async #runCachedFile(path: string) {
-		let cached = await Plugins.source_cache.get(this.id);
-		if (cached) {
-			this.#runCode(cached);
-			return cached;
-		}
-		let content = await this.#runPluginFile(path);
-		Plugins.source_cache.save(this.id, content);
-		return content;
-	}
 	async #runPluginFile(path: string) {
 		let file_content: any;
 		if (path.startsWith('http')) {
@@ -786,11 +666,9 @@ export class Plugin {
 				});
 			})
 
-		} else if (isApp) {
+		} else {
 			file_content = fs.readFileSync(path, {encoding: 'utf-8'});
 
-		} else {
-			throw 'Failed to load plugin: Unknown URL format'
 		}
 		this.#runCode(file_content);
 		return file_content;
@@ -801,7 +679,7 @@ export class Plugin {
 		}
 		try {
 			const func = new Function('requireNativeModule', 'require', code + `\n//# sourceURL=PLUGINS/(Plugin):${this.id}.js`);
-			const scoped_require = isApp ? getPluginScopedRequire(this) : undefined;
+			const scoped_require = getPluginScopedRequire(this);
 			func(scoped_require, scoped_require);
 		} catch (err) {
 			console.error(err);
@@ -825,14 +703,13 @@ export class Plugin {
 		Plugin.menu.open(event, this);
 	}
 	isReloadable() {
-		return this.installed && !this.disabled && ((this.source == 'file' && isApp) || (this.source == 'url'));
+		return this.installed && !this.disabled && ((this.source == 'file') || (this.source == 'url'));
 	}
 	isInstallable() {
 		let result: string | boolean =
 			this.variant === 'both' ||
 			(
-				isApp === (this.variant === 'desktop') &&
-				isApp !== (this.variant === 'web')
+				this.variant === 'desktop'
 			);
 		if (result && this.min_version) {
 			result = Blockbench.isOlderThan(this.min_version) ? 'outdated_client' : true;
@@ -850,20 +727,18 @@ export class Plugin {
 	}
 	getIcon() {
 		if (this.hasImageIcon()) {
-			if (isApp) {
-				if (this.installed && this.source == 'store') {
-					return Plugins.path + this.id + '.' + this.icon;
-				}
-				if (this.source != 'store')
-					return this.path.replace(/\w+\.js$/, this.icon + (this.cache_version ? '?'+this.cache_version : ''));
-				}
+			if (this.installed && this.source == 'store') {
+				return Plugins.path + this.id + '.' + this.icon;
+			}
+			if (this.source != 'store')
+				return this.path.replace(/\w+\.js$/, this.icon + (this.cache_version ? '?'+this.cache_version : ''));
 			return `${Plugins.api_path}/${this.id}/${this.icon}`;
 		}
 		return this.icon;
 	}
 	async fetchAbout(force: boolean = false) {
 		if (((!this.about_fetched && !this.about) || force) && this.new_repository_format) {
-			if (isApp && this.installed) {
+			if (this.installed) {
 				try {
 					let about_path;
 					if (this.source == 'store') {
@@ -898,7 +773,7 @@ export class Plugin {
 				})
 				return output;
 			}
-			if (isApp && this.installed && this.source != 'store') {
+			if (this.installed && this.source != 'store') {
 				try {
 					let changelog_path = this.path.replace(/\w+\.js$/, 'changelog.json');
 					let content = fs.readFileSync(changelog_path, {encoding: 'utf-8'});
@@ -936,21 +811,18 @@ export class Plugin {
 			author: this.author,
 			variant: this.variant == 'both' ? 'All' : this.variant,
 			permissions: '',
-			weekly_installations: separateThousands(Plugins.download_stats[this.id] || 0),
 		};
-		if (isApp) {
-			let perms = getPluginPermissions(this);
-			if (perms) {
-				let perms_list = [];
-				for (let key in perms) {
-					if (key == 'fs' && perms[key].directories) {
-						perms_list.push(`Scoped FS (${perms[key].directories.join(', ')})`);
-					} else {
-						perms_list.push(key);
-					}
+		let perms = getPluginPermissions(this);
+		if (perms) {
+			let perms_list = [];
+			for (let key in perms) {
+				if (key == 'fs' && perms[key].directories) {
+					perms_list.push(`Scoped FS (${perms[key].directories.join(', ')})`);
+				} else {
+					perms_list.push(key);
 				}
-				this.details.permissions = perms_list.join(', ');
 			}
+			this.details.permissions = perms_list.join(', ');
 		}
 
 		let trackDate = (input_date: number | string, key: string, display_time: boolean) => {
@@ -1043,7 +915,7 @@ export class Plugin {
 		{
 			name: 'dialog.plugins.revoke_permissions',
 			icon: 'key_off',
-			condition: isApp && ((plugin: Plugin) => getPluginPermissions(plugin)),
+			condition: ((plugin: Plugin) => getPluginPermissions(plugin)),
 			click(plugin: Plugin) {
 				let revoked = revokePluginPermissions(plugin);
 				Blockbench.showQuickMessage(`Revoked ${revoked.length} permissions. Restart to apply`, 2000);
@@ -1062,7 +934,7 @@ export class Plugin {
 		{
 			name: 'menu.animation.open_location',
 			icon: 'folder',
-			condition: plugin => (isApp && plugin.source == 'file'),
+			condition: plugin => (plugin.source == 'file'),
 			click(plugin) {
 				Filesystem.showFileInFolder(plugin.path);
 			}
@@ -1105,16 +977,12 @@ export class Plugin {
 export const BBPlugin = Plugin;
 export type BBPlugin = Plugin;
 
-if (isApp) {
-	Plugins.path = app.getPath('userData')+osfs+'plugins'+osfs
-	fs.readdir(Plugins.path, function(err) {
-		if (err) {
-			fs.mkdir(Plugins.path, function(a) {})
-		}
-	})
-} else {
-	Plugins.path = Plugins.api_path+'/';
-}
+Plugins.path = app.getPath('userData')+osfs+'plugins'+osfs
+fs.readdir(Plugins.path, function(err) {
+	if (err) {
+		fs.mkdir(Plugins.path, function(a) {})
+	}
+})
 
 ExperimentalSettings.add(
 	'plugin_load_timeout',
@@ -1172,12 +1040,7 @@ Plugins.loading_promise = new Promise((resolve, reject) => {
 	}, 3000);
 })
 
-$.getJSON('https://blckbn.ch/api/stats/plugins?weeks=2', data => {
-	Plugins.download_stats = data;
-	if (Plugins.json) {
-		Plugins.sort();
-	}
-})
+// 3D-Lab: no call to Blockbench's servers for the number of installations
 
 export async function loadInstalledPlugins() {
 	if (Plugins.loading_promise) {
@@ -1233,14 +1096,9 @@ export async function loadInstalledPlugins() {
 		function loadPlugin(installation: PluginInstallation) {
 			if (installation.source == 'file') {
 				// Dev Plugins
-				if (isApp && fs.existsSync(installation.path)) {
+				if (fs.existsSync(installation.path)) {
 					var instance = new Plugin(installation.id, {disabled: installation.disabled});
 					install_promises.push(instance.loadFromFile({path: installation.path, name: installation.path, content: ''}, false));
-					load_counter++;
-					console.log(`🧩📁 Loaded plugin "${installation.id || installation.path}" from file`);
-				} else if (!isApp) {
-					let cached_instance = new Plugin(installation.id, {disabled: installation.disabled, version: installation.version});
-					install_promises.push(cached_instance.loadFromCache('file', installation.path));
 					load_counter++;
 					console.log(`🧩📁 Loaded plugin "${installation.id || installation.path}" from file`);
 				} else {
@@ -1265,7 +1123,7 @@ export async function loadInstalledPlugins() {
 					plugin.installed = true;
 					if (installation.disabled) plugin.disabled = true;
 
-					if (isApp) {
+					{
 						let up_to_date = installation.version && plugin.version && VersionUtil.compare(plugin.version, '<=', installation.version);
 						let update_unsupported = plugin.min_version && Blockbench.isOlderThan(plugin.min_version);
 						let update_available = !up_to_date && !update_unsupported;
@@ -1281,24 +1139,6 @@ export async function loadInstalledPlugins() {
 								plugin.update_available = plugin.version;
 							}
 							// Get from local file
-							let promise = plugin.load(false);
-							install_promises.push(promise);
-						}
-					} else {
-						let up_to_date = installation.version && plugin.version && VersionUtil.compare(plugin.version, '<=', installation.version);
-						let update_available = !up_to_date && !(plugin.min_version && Blockbench.isOlderThan(plugin.min_version));
-
-						if (update_available && allow_updates) {
-							// Update
-							let promise = plugin.download();
-							if (plugin.await_loading) {
-								install_promises.push(promise);
-							}
-						} else {
-							if (update_available && !allow_updates) {
-								plugin.update_available = plugin.version;
-							}
-							// Get from the saved copy
 							let promise = plugin.load(false);
 							install_promises.push(promise);
 						}
@@ -1956,13 +1796,9 @@ BARS.defineActions(function() {
 									<td>Supported variants</td>
 									<td>{{ capitalizeFirstLetter(selected_plugin.details.variant || '') }}</td>
 								</tr>
-								<tr v-if="isApp">
+								<tr>
 									<td>Permissions</td>
 									<td>{{ selected_plugin.details.permissions || '' }}</td>
-								</tr>
-								<tr>
-									<td>Installations per week</td>
-									<td>{{ selected_plugin.details.weekly_installations }}</td>
 								</tr>
 								<tr v-if="selected_plugin.details.website">
 									<td>Website</td>

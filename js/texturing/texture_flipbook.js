@@ -490,16 +490,8 @@ BARS.defineActions(function() {
 								data: selected_frame.data_url,
 							}
 					
-							if (isApp) {
-								let img = nativeImage.createFromDataURL(Clipbench.image.data);
-								clipboard.writeImage(img);
-							} else {
-								selected_frame.canvas.toBlob(blob => {
-									navigator.clipboard.write([
-										new ClipboardItem({[blob.type]: blob}),
-									]);
-								});
-							}
+							let img = nativeImage.createFromDataURL(Clipbench.image.data);
+							clipboard.writeImage(img);
 						},
 						paste() {
 							let insert_index = this.frames.findLastIndex(f => f.selected) + 1;
@@ -528,18 +520,9 @@ BARS.defineActions(function() {
 									insert_index++;
 								}
 
-							} else if (isApp) {
+							} else {
 								var image = clipboard.readImage().toDataURL();
 								addFrame(image);
-							} else {
-								navigator.clipboard.read().then(content => {
-									if (content && content[0] && content[0].types.includes('image/png')) {
-										content[0].getType('image/png').then(blob => {
-											let url = URL.createObjectURL(blob);
-											addFrame(url);
-										})
-									}
-								}).catch(() => {})
 							}
 						},
 						resizeFrames() {

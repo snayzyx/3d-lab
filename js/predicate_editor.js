@@ -370,7 +370,7 @@ export const PredicateOverrideEditor = {
 		dialog.content_vue.name = Project.name;
 		dialog.content_vue.overrides.replace(Project.overrides || []);
 
-		if (isApp && Project.export_path) {
+		if (Project.export_path) {
 			let path_array = Project.export_path.split(/[\\\/]/g);
 			let base_path = path_array.slice(0, path_array.lastIndexOf('models')+1).join(osfs);
 

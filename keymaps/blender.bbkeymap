@@ -256,7 +256,6 @@
 		"extrude_texture": null,
 		"export_over": {"key": 83, "ctrl": true},
 		"upload_sketchfab": null,
-		"share_model": null,
 		"save_project": {"key": 83, "ctrl": true, "alt": true},
 		"save_project_as": {"key": 83, "ctrl": true, "shift": true, "alt": true},
 		"import_project": null,

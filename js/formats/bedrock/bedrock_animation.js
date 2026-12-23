@@ -5,12 +5,10 @@ export const animation_codec = new AnimationCodec('bedrock', {
 	// MARK: Import
 	pickFile() {
 		let path = Project.export_path
-		if (isApp) {
-			let exp = new RegExp(osfs.replace('\\', '\\\\')+'models'+osfs.replace('\\', '\\\\'))
-			let m_index = path.search(exp)
-			if (m_index > 3) {
-				path = path.substr(0, m_index) + osfs + 'animations' + osfs + pathToName(Project.export_path).replace(/\.geo/, '.animation')
-			}
+		let exp = new RegExp(osfs.replace('\\', '\\\\')+'models'+osfs.replace('\\', '\\\\'))
+		let m_index = path.search(exp)
+		if (m_index > 3) {
+			path = path.substr(0, m_index) + osfs + 'animations' + osfs + pathToName(Project.export_path).replace(/\.geo/, '.animation')
 		}
 		Blockbench.import({
 			resource_id: 'animation',
@@ -37,7 +35,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 		let entries = json.animations || json.animation_controllers;
 		for (var key in entries) {
 			// Test if already loaded
-			if (isApp && file.path) {
+			if (file.path) {
 				let is_already_loaded = false
 				for (var anim of is_controller ? AnimationController.all : Animation.all) {
 					if (anim.path == file.path && anim.name == key) {
@@ -560,7 +558,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 		}
 	},
 	saveAnimation(animation) {
-		if (isApp && !animation.path) {
+		if (!animation.path) {
 			Blockbench.export({
 				resource_id: 'animation',
 				type: 'JSON Animation',
@@ -581,7 +579,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 				[animation.name]: this.compileAnimation(animation)
 			}
 		}
-		if (isApp && animation.path) {
+		if (animation.path) {
 			if (fs.existsSync(animation.path)) {
 				//overwrite path
 				let data;
@@ -668,7 +666,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 	exportFile(path, save_as) {
 		let filter_path = path || '';
 
-		if (isApp && !path) {
+		if (!path) {
 			path = Project.export_path
 			var exp = new RegExp(osfs.replace('\\', '\\\\')+'models'+osfs.replace('\\', '\\\\'))
 			var m_index = path.search(exp)
@@ -679,7 +677,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 		}
 
 		let animations = Animator.animations.filter(a => a.path == filter_path);
-		if (!save_as && isApp && path && fs.existsSync(path)) {
+		if (!save_as && path && fs.existsSync(path)) {
 			animations.forEach(function(a) {
 				if (a.path == filter_path && !a.saved) {
 					a.save();
@@ -694,7 +692,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 				name: (Project.geometry_name||'model')+'.animation',
 				startpath: path,
 				content: autoStringify(content),
-				custom_writer: isApp && ((content, new_path, cb) => {
+				custom_writer: ((content, new_path, cb) => {
 					if (new_path && fs.existsSync(new_path)) {
 						Animator.animations.forEach(function(a) {
 							if (a.path == filter_path && !a.saved) {

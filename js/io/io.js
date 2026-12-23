@@ -66,7 +66,7 @@ export function setupDragHandlers() {
 
 export function loadModelFile(file, args) {
 	
-	let existing_tab = isApp && ModelProject.all.find(project => (
+	let existing_tab = ModelProject.all.find(project => (
 		project.save_path == file.path || project.export_path == file.path
 	))
 
@@ -281,7 +281,7 @@ export function unsupportedFileFormatMessage(file_path) {
 			text: tl('message.invalid_format.install_plugin', [plugin.title])
 		}
 	}
-	if (isApp && file_path.match(/[\\\/]/)) {
+	if (file_path.match(/[\\\/]/)) {
 		commands.open_in_default_program = {
 			icon: 'open_in_new',
 			text: 'message.unsupported_file_extension.open_in_default_program'
@@ -313,7 +313,7 @@ BARS.defineActions(function() {
 		keybind: new Keybind({key: 'o', ctrl: true}),
 		click: function () {
 			var startpath;
-			if (isApp && recent_projects && recent_projects.length) {
+			if (recent_projects && recent_projects.length) {
 				let first_recent_project = recent_projects.find(p => !p.favorite) || recent_projects[0];
 				startpath = first_recent_project.path;
 				if (typeof startpath == 'string') {
@@ -347,31 +347,12 @@ BARS.defineActions(function() {
 		category: 'file',
 		click() {
 			Blockbench.textPrompt('action.open_from_link', '', link => {
-				if (link.match(/https:\/\/blckbn.ch\//) || link.length == 4 || link.length == 6) {
-					let code = link.replace(/\/$/, '').split('/').last();
-					$.getJSON(`https://blckbn.ch/api/models/${code}`, (model) => {
-						Codecs.project.load(model, {path: ''});
-					}).fail(error => {
-						Blockbench.showQuickMessage('message.invalid_link')
-					})
-				} else {
-					$.getJSON(link, (model) => {
-						Codecs.project.load(model, {path: ''});
-					}).fail(error => {
-						Blockbench.showQuickMessage('message.invalid_link')
-					})
-				}
-			}, {placeholder: 'https://blckbn.ch/123abc'});
-		}
-	})
-	Blockbench.on('drop_text', ({text}) => {
-		if (text && text.startsWith('https://blckbn.ch/')) {
-			let code = text.replace(/\/$/, '').split('/').last();
-			$.getJSON(`https://blckbn.ch/api/models/${code}`, (model) => {
-				Codecs.project.load(model, {path: ''});
-			}).fail(error => {
-				Blockbench.showQuickMessage('message.invalid_link')
-			})
+				$.getJSON(link, (model) => {
+					Codecs.project.load(model, {path: ''});
+				}).fail(error => {
+					Blockbench.showQuickMessage('message.invalid_link')
+				})
+			}, {placeholder: 'https://'});
 		}
 	})
 	// Smart Save
@@ -382,123 +363,59 @@ BARS.defineActions(function() {
 		condition: () => Project,
 		click: async function(event) {
 			let export_codec = Codecs[Project.export_codec] ?? Format?.codec;
-			if (isApp) {
-				await saveTextures()
-				if (Format) {
-					if (Project.save_path) {
-						Codecs.project.write(Codecs.project.compile(), Project.save_path);
+			await saveTextures()
+			if (Format) {
+				if (Project.save_path) {
+					Codecs.project.write(Codecs.project.compile(), Project.save_path);
+				}
+				if (Project.export_path && export_codec?.compile) {
+					if (export_codec.id != 'image') {
+						export_codec.write(export_codec.compile(), Project.export_path)
 					}
-					if (Project.export_path && export_codec?.compile) {
-						if (export_codec.id != 'image') {
-							export_codec.write(export_codec.compile(), Project.export_path)
-						}
 
-					} else if (export_codec?.export && !Project.save_path) {
-						if (export_codec.id === 'project' || settings.dialog_save_codec.value == false) {
-							export_codec.export();
-
-						} else {
-							await new Promise(resolve => Blockbench.showMessageBox({
-								translateKey: 'save_codec_selector',
-								icon: 'save',
-								commands: {
-									project: 'message.save_codec_selector.project_file',
-									[export_codec.id]: export_codec.name || 'Default Format',
-									both: 'message.save_codec_selector.both',
-								},
-								checkboxes: {
-									dont_show_again: {value: false, text: 'dialog.dontshowagain'}
-								},
-								buttons: ['dialog.cancel']
-							}, (codec, checkboxes = {}) => {
-								if (codec == 'both') {
-									Codecs.project.export();
-									export_codec.export();
-	
-								} else if (codec) {
-									Codecs[codec].export();
-								}
-								if (checkboxes.dont_show_again) {
-									settings.dialog_save_codec.set(false);
-								}
-								resolve();
-							}));
-						}
-					} else if (!Project.save_path) {
-						if (Format.edit_mode) {
-							Codecs.project.export();
-						}
-					}
-				}
-				if (Format.animation_mode && Format.animation_files && AnimationItem.all.length) {
-					BarItems.save_all_animations.trigger();
-				}
-			} else {
-				await saveTextures()
-				if (Format.codec && Format.codec.export) {
-					Format.codec.export()
-				}
-				/*
-				if (Format.codec && Format.codec.export) {
-
-					let codec = await new Promise(resolve => Blockbench.showMessageBox({
-						translateKey: 'save_codec_selector',
-						icon: 'save',
-						commands: {
-							project: 'message.save_codec_selector.project_file',
-							[export_codec.id]: export_codec.name || 'Default Format',
-							both: 'message.save_codec_selector.both',
-						},
-						buttons: ['dialog.cancel']
-					}, resolve));
-					
-					if (codec == 'both') {
-						Codecs.project.export();
+				} else if (export_codec?.export && !Project.save_path) {
+					if (export_codec.id === 'project' || settings.dialog_save_codec.value == false) {
 						export_codec.export();
 
-					} else if (codec) {
-						Codecs[codec].export();
+					} else {
+						await new Promise(resolve => Blockbench.showMessageBox({
+							translateKey: 'save_codec_selector',
+							icon: 'save',
+							commands: {
+								project: 'message.save_codec_selector.project_file',
+								[export_codec.id]: export_codec.name || 'Default Format',
+								both: 'message.save_codec_selector.both',
+							},
+							checkboxes: {
+								dont_show_again: {value: false, text: 'dialog.dontshowagain'}
+							},
+							buttons: ['dialog.cancel']
+						}, (codec, checkboxes = {}) => {
+							if (codec == 'both') {
+								Codecs.project.export();
+								export_codec.export();
+	
+							} else if (codec) {
+								Codecs[codec].export();
+							}
+							if (checkboxes.dont_show_again) {
+								settings.dialog_save_codec.set(false);
+							}
+							resolve();
+						}));
 					}
-
-				} else if (Format.edit_mode) {
-					Codecs.project.export();
-
-				} else {
-					Project.saved = false;
-				}*/
+				} else if (!Project.save_path) {
+					if (Format.edit_mode) {
+						Codecs.project.export();
+					}
+				}
+			}
+			if (Format.animation_mode && Format.animation_files && AnimationItem.all.length) {
+				BarItems.save_all_animations.trigger();
 			}
 			Blockbench.dispatchEvent('quick_save_model', {});
 		}
 	})
-	if (!isApp) {
-		new Action('export_asset_archive', {
-			icon: 'archive',
-			category: 'file',
-			condition: _ => Format && Format.codec,
-			click: function() {
-				var archive = new JSZip();
-				var content = Format.codec.compile()
-				var name = `${Format.codec.fileName()}.${Format.codec.extension}`
-				archive.file(name, content)
-				Texture.all.forEach(tex => {
-					if (tex.mode === 'bitmap') {
-						archive.file(pathToName(tex.name) + '.png', tex.source.replace('data:image/png;base64,', ''), {base64: true});
-					}
-				})
-				archive.generateAsync({type: 'blob'}).then(content => {
-					Blockbench.export({
-						type: 'Zip Archive',
-						extensions: ['zip'],
-						name: 'assets',
-						startpath: Project.export_path,
-						content: content,
-						savetype: 'zip'
-					})
-					Project.saved = true;
-				})
-			}
-		})
-	}
 
 })
 

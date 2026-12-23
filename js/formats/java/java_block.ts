@@ -127,7 +127,7 @@ function readParentModel(file_path: string, args: LoadOptions): any {
 		if (external instanceof Uint8Array) external = new TextDecoder().decode(external);
 		if (typeof external == 'string') content = external;
 	}
-	if (!content && isApp) {
+	if (!content) {
 		try {
 			content = fs.readFileSync(file_path, 'utf8');
 		} catch (err) {}
@@ -494,7 +494,7 @@ const codec = new Codec('java_block', {
 		this.dispatchEvent('parse', {model});
 
 		if (!model.elements && model.parent && path && args.resolve_parent !== false && !ITEM_PARENTS.includes(model.parent)) {
-			let can_open = isApp && !model.parent.replace(/\w+:/, '').startsWith('builtin');
+			let can_open = !model.parent.replace(/\w+:/, '').startsWith('builtin');
 			let child_args = {...args, resolve_parent: false};
 
 			let openParentModel = () => {

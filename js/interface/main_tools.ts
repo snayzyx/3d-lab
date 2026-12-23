@@ -226,7 +226,6 @@ BARS.defineActions(() => {
 	new Action('new_window', {
 		icon: 'open_in_new',
 		category: 'file',
-		condition: isApp,
 		click: function () {
 			ipcRenderer.send('new-window');
 		}
@@ -234,7 +233,7 @@ BARS.defineActions(() => {
 	new Action('open_model_folder', {
 		icon: 'folder_open',
 		category: 'file',
-		condition: () => {return isApp && !!(Project.save_path || Project.export_path)},
+		condition: () => {return !!(Project.save_path || Project.export_path)},
 		click: function () {
 			Filesystem.showFileInFolder(Project.export_path || Project.save_path);
 		}
@@ -242,9 +241,8 @@ BARS.defineActions(() => {
 	new Action('reload', {
 		icon: 'refresh',
 		category: 'file',
-		condition: isApp,
 		click: function () {
-			if (Blockbench.hasFlag('dev') || confirm(tl('message.close_warning.web'))) {
+			if (confirm(tl('message.close_warning.web'))) {
 				Blockbench.reload()
 			}
 		}
@@ -255,7 +253,6 @@ BARS.defineActions(() => {
 	new Action('open_dev_tools', {
 		name: 'menu.help.developer.dev_tools',
 		icon: 'fas.fa-tools',
-		condition: isApp,
 		work_in_dialog: true,
 		keybind: new Keybind({ctrl: true, shift: true, key: 'i'}),
 		click: () => {
@@ -268,7 +265,6 @@ BARS.defineActions(() => {
 	new Action('fullscreen', {
 		icon: 'fullscreen',
 		category: 'view',
-		condition: isApp,
 		work_in_dialog: true,
 		keybind: new Keybind({key: 122}),
 		click: function () {

@@ -702,7 +702,7 @@ BARS.defineActions(function() {
 		async click() {
 			let texture = Texture.getDefault();
 			let original_data = texture.ctx.getImageData(0, 0, texture.canvas.width, texture.canvas.height);
-			if (texture.file_format == 'tga' && isApp) {
+			if (texture.file_format == 'tga') {
 
 				let data = fs.readFileSync(texture.path);
 				if (data instanceof ArrayBuffer) data = new Uint8Array(data);
@@ -756,7 +756,7 @@ BARS.defineActions(function() {
 		async click() {
 			let texture = Texture.getDefault();
 			let original_data = texture.ctx.getImageData(0, 0, texture.canvas.width, texture.canvas.height);
-			if (texture.file_format == 'tga' && isApp) {
+			if (texture.file_format == 'tga') {
 
 				let data = fs.readFileSync(texture.path);
 				if (data instanceof ArrayBuffer) data = new Uint8Array(data);

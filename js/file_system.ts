@@ -1,4 +1,3 @@
-import saveAs from 'file-saver'
 import StateMemory from './util/state_memory'
 import { pathToExtension } from './util/util';
 import { app, currentwindow, electron, fs, ipcRenderer, webUtils } from './native_apis';
@@ -75,73 +74,38 @@ export namespace Filesystem {
 	 * @returns 
 	 */
 	export function importFile(options: ImportOptions, callback?: (files: FileResult[]) => void) {
-		if (isApp) {
-			let properties = ['openFile'] as any[];
-			if (options.multiple) {
-				properties.push('multiSelections')
-			}
-			if (options.extensions[0] === 'image/*') {
-				options.type = 'Images'
-				options.extensions = ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'tif', 'gif']
-			}
-			if (!options.startpath && options.resource_id) {
-				options.startpath = StateMemory.get('dialog_paths')[options.resource_id]
-			}
-
-			let fileNames = electron.dialog.showOpenDialogSync(
-				currentwindow,
-				{
-					title: options.title ? options.title : '',
-					filters: [{
-						name: options.type ? options.type : options.extensions[0],
-						extensions: options.extensions
-					}],
-					properties: properties.length ? properties.concat(['dontAddToRecent']) : ['dontAddToRecent'],
-					defaultPath: isStreamerMode()
-						? app.getPath('desktop')
-						: options.startpath
-				}
-			)
-			if (!fileNames) return;
-			if (options.resource_id) {
-				StateMemory.get('dialog_paths')[options.resource_id] = PathModule.dirname(fileNames[0])
-				StateMemory.save('dialog_paths')
-			}
-			readFile(fileNames, options, callback)
-		} else {
-			let isIOS =  ['iPad Simulator', 'iPhone Simulator', 'iPod Simulator', 'iPad', 'iPhone', 'iPod'].includes(navigator.platform) ||
-				(navigator.userAgent.includes("Mac") && "ontouchend" in document);
-
-			let element = Interface.createElement('input', {
-				type: 'file',
-				accept: '.'+(options.extensions ? options.extensions.join(',.'): ''),
-				multiple: options.multiple === true ? 'true' : 'false',
-				'@change'(event: Event) {
-					readFile(this.files, options, callback);
-
-				}
-			}) as HTMLInputElement;
-			
-			if ((isIOS || Blockbench.isTouch) && options.extensions && options.extensions.length > 1) {
-				let ext_options = {};
-				options.extensions.forEach(extension => {
-					ext_options[extension] = extension;
-				})
-				new Dialog({
-					id: 'import_type',
-					title: 'File Type',
-					form: {
-						extension: {label: 'File Type', type: 'select', options: ext_options}
-					},
-					onConfirm(formResult) {
-						element.setAttribute('accept', '.'+formResult.extension);
-						$(element).trigger('click');
-					}
-				}).show();
-			} else {
-				$(element).trigger('click');
-			}
+		let properties = ['openFile'] as any[];
+		if (options.multiple) {
+			properties.push('multiSelections')
 		}
+		if (options.extensions[0] === 'image/*') {
+			options.type = 'Images'
+			options.extensions = ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'tif', 'gif']
+		}
+		if (!options.startpath && options.resource_id) {
+			options.startpath = StateMemory.get('dialog_paths')[options.resource_id]
+		}
+
+		let fileNames = electron.dialog.showOpenDialogSync(
+			currentwindow,
+			{
+				title: options.title ? options.title : '',
+				filters: [{
+					name: options.type ? options.type : options.extensions[0],
+					extensions: options.extensions
+				}],
+				properties: properties.length ? properties.concat(['dontAddToRecent']) : ['dontAddToRecent'],
+				defaultPath: isStreamerMode()
+					? app.getPath('desktop')
+					: options.startpath
+			}
+		)
+		if (!fileNames) return;
+		if (options.resource_id) {
+			StateMemory.get('dialog_paths')[options.resource_id] = PathModule.dirname(fileNames[0])
+			StateMemory.save('dialog_paths')
+		}
+		readFile(fileNames, options, callback)
 	}
 
 
@@ -150,7 +114,6 @@ export namespace Filesystem {
 	export function getImageSource(file: FileResult | string): string {
 		let source = typeof file == 'string' ? file : (file.content ?? file.path);
 		if (typeof source != 'string' || source.startsWith('data:')) return source as string;
-		if (!isApp) return source;
 		return source.replace(/#/g, '%23').replace(/\?\d+$/, '') + '?' + (++image_version);
 	}
 	
@@ -162,7 +125,7 @@ export namespace Filesystem {
 		let results: FileResult[] = [];
 		let result_count = 0;
 		let errant = false;
-		if (isApp && files instanceof FileList == false) {
+		if (files instanceof FileList == false) {
 			if (options.readtype == 'none') {
 				let results = files.map(file => {
 					return {
@@ -297,34 +260,26 @@ export namespace Filesystem {
 	 * Pick a directory. Desktop app only.
 	 */
 	export function pickDirectory(options: PickDirOptions = {}): string | undefined {
-		if (isApp) {
-
-			if (!options.startpath && options.resource_id) {
-				options.startpath = StateMemory.get('dialog_paths')[options.resource_id]
-			}
-
-			let dirNames = electron.dialog.showOpenDialogSync(currentwindow, {
-				title: options.title ? options.title : '',
-				properties: ['openDirectory', 'dontAddToRecent'],
-				defaultPath: isStreamerMode()
-					? app.getPath('desktop')
-					: options.startpath
-			})
-
-			if (!dirNames) return null;
-
-			if (options.resource_id) {
-				StateMemory.get('dialog_paths')[options.resource_id] = PathModule.dirname(dirNames[0]);
-				StateMemory.save('dialog_paths');
-			}
-
-			return dirNames[0];
-
-		} else {
-
-			console.warn('Picking directories is currently not supported in the web app');
-
+				if (!options.startpath && options.resource_id) {
+			options.startpath = StateMemory.get('dialog_paths')[options.resource_id]
 		}
+
+		let dirNames = electron.dialog.showOpenDialogSync(currentwindow, {
+			title: options.title ? options.title : '',
+			properties: ['openDirectory', 'dontAddToRecent'],
+			defaultPath: isStreamerMode()
+				? app.getPath('desktop')
+				: options.startpath
+		})
+
+		if (!dirNames) return null;
+
+		if (options.resource_id) {
+			StateMemory.get('dialog_paths')[options.resource_id] = PathModule.dirname(dirNames[0]);
+			StateMemory.save('dialog_paths');
+		}
+
+		return dirNames[0];
 	}
 
 	// MARK: Export
@@ -368,43 +323,7 @@ export namespace Filesystem {
 			custom_writer
 			resource_id
 		*/
-		if (!isApp) {
-			let file_name = options.name || 'file';
-			let extension = pathToExtension(file_name);
-			if (options.extensions instanceof Array && !options.extensions.includes(extension) && options.extensions[0]) {
-				file_name += '.' + options.extensions[0];
-			}
-			if (options.custom_writer) {
-				options.custom_writer(options.content, file_name)
-				
-			} else {
-				let savetype = typeof options.savetype == 'function' ? options.savetype(file_name) : options.savetype;
-
-				if (savetype === 'image' && typeof options.content == 'string') {
-					saveAs(options.content, file_name, {})
-
-				} else if (['zip', 'buffer', 'binary', 'image'].includes(savetype)) {
-					let blob = options.content instanceof Blob
-							 ? options.content
-							 : new Blob([options.content], {type: "octet/stream"});
-					saveAs(blob, file_name)
-
-				} else {
-					let type = 'text/plain;charset=utf-8';
-					if (file_name.endsWith('json')) {
-						type = 'application/json;charset=utf-8';
-					} else if (file_name.endsWith('bbmodel')) {
-						type = 'model/vnd.blockbench.bbmodel';
-					}
-					let blob = new Blob([options.content], {type});
-					saveAs(blob, file_name, {autoBOM: true})
-				}
-
-			}
-			if (typeof callback === 'function') {
-				callback(file_name)
-			}
-		} else {
+		{
 			if (!options.startpath && options.resource_id) {
 				options.startpath = StateMemory.get('dialog_paths')[options.resource_id]
 				if (options.name) {
@@ -452,7 +371,7 @@ export namespace Filesystem {
 		options: WriteOptions,
 		callback?: (file_path: string) => void
 	) {
-		if (!isApp || !file_path) {
+		if (!file_path) {
 			return;
 		}
 		if (options.savetype === 'image' && typeof options.content === 'string') {
@@ -639,20 +558,16 @@ export namespace Filesystem {
 		event.preventDefault()
 	}
 	export function getFilePaths(file_names: FileList): string[] | File[] {
-		if (isApp) {
-			let paths: string[] = [];
-			for (let file of file_names) {
-				if ('path' in file && typeof file.path == 'string' && file.path) {
-					paths.push(file.path);
-				} else {
-					let path = webUtils.getPathForFile(file);
-					if (path) paths.push(path);
-				}
+		let paths: string[] = [];
+		for (let file of file_names) {
+			if ('path' in file && typeof file.path == 'string' && file.path) {
+				paths.push(file.path);
+			} else {
+				let path = webUtils.getPathForFile(file);
+				if (path) paths.push(path);
 			}
-			return paths;
-		} else {
-			return [...file_names] as File[];
 		}
+		return paths;
 	}
 
 	document.body.ondrop = function(event) {
@@ -666,7 +581,7 @@ export namespace Filesystem {
 		let handled = false;
 		// Native file drop, or drop from VS Code via paths
 		let paths_or_files = event.dataTransfer.files.length ? getFilePaths(event.dataTransfer.files) : text.split(/\r?\n\s*/);
-		if (isApp && !paths_or_files.some(path => typeof path == 'string' && path.match(/\.\w+$/))) return;
+		if (!paths_or_files.some(path => typeof path == 'string' && path.match(/\.\w+$/))) return;
 		forDragHandlers(event, function(handler, el) {
 			if (!paths_or_files.length) return;
 
@@ -680,7 +595,7 @@ export namespace Filesystem {
 				handled = true;
 			})
 		})
-		if (!handled && isApp) {
+		if (!handled) {
 			let file_path = paths_or_files[0];
 			if (file_path) {
 				unsupportedFileFormatMessage(typeof file_path == 'string' ? file_path : file_path.name);

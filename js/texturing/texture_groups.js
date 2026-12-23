@@ -371,20 +371,12 @@ export class TextureGroupMaterialConfig {
 		let file = autoStringify(this.compileForBedrock());
 		let path = this.getFilePath();
 		if (!path) return;
-		if (isApp) {
-			if (fs.existsSync(PathModule.dirname(path)) == false) {
-				Blockbench.showQuickMessage('message.invalid_texture_group_material_config_path')
-				return;
-			}
-			fs.writeFileSync(path, file, {encoding: 'utf-8'});
-			this.saved = true;
-		} else {
-			Blockbench.export({
-				content: file,
-				name: pathToName(path),
-				type: 'text'
-			})
+		if (fs.existsSync(PathModule.dirname(path)) == false) {
+			Blockbench.showQuickMessage('message.invalid_texture_group_material_config_path')
+			return;
 		}
+		fs.writeFileSync(path, file, {encoding: 'utf-8'});
+		this.saved = true;
 	}
 	showContextMenu(event) {
 		Prop.active_panel = 'textures';
@@ -537,10 +529,9 @@ TextureGroupMaterialConfig.prototype.menu = new Menu('texture_group_material_con
 	{
 		icon: 'folder',
 		name: 'menu.texture.folder',
-		condition: isApp,
 		click(tgmc) {
 			let path = tgmc.getFilePath();
-			if (!isApp || !path) return;
+			if (!path) return;
 			if (!fs.existsSync(path)) {
 				Blockbench.showQuickMessage('texture.error.file')
 				return;
@@ -637,7 +628,7 @@ export function importTextureSet(file, undo = true) {
 			}
 		}
 	}
-	if (isApp) texture_group.material_config.saved = true;
+	texture_group.material_config.saved = true;
 	new_texture_groups.push(texture_group);
 	texture_group.add(false);
 	if (undo) Undo.finishEdit('Import texture set');

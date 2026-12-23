@@ -4,7 +4,7 @@ import { Armature } from "../../outliner/types/armature";
 import { ArmatureBone } from "../../outliner/types/armature_bone";
 import { adjustFromAndToForInflateAndStretch } from "../../outliner/types/cube";
 import { patchedAtob } from "../../util/util";
-import { JSZip, THREE } from '../../lib/libs'
+import { THREE } from '../../lib/libs'
 
 const _FBX_VERSION = 7300;
 
@@ -1406,41 +1406,15 @@ var codec = new Codec('fbx', {
 			if (result === null) return;
 		}
 		var scope = this;
-		if (isApp) {
-			Filesystem.exportFile({
-				resource_id: 'fbx',
-				type: this.name,
-				extensions: [this.extension],
-				startpath: this.startPath(),
-				content: this.compile(),
-				name: this.fileName(),
-				custom_writer: (a, b) => scope.write(a, b),
-			}, path => this.afterDownload(path))
-
-		} else {
-			var archive = new JSZip();
-			var content = this.compile()
-
-			archive.file((Project.name||'model')+'.fbx', content)
-
-			Texture.all.forEach(tex => {
-				if (tex.error) return;
-				var name = tex.name;
-				if (name.substr(-4).toLowerCase() !== '.png') {
-					name += '.png';
-				}
-				archive.file(name, tex.source.replace('data:image/png;base64,', ''), {base64: true});
-			})
-			archive.generateAsync({type: 'blob'}).then(content => {
-				Filesystem.exportFile({
-					type: 'Zip Archive',
-					extensions: ['zip'],
-					name: 'assets',
-					content: content,
-					savetype: 'zip'
-				}, path => scope.afterDownload(path));
-			})
-		}
+		Filesystem.exportFile({
+			resource_id: 'fbx',
+			type: this.name,
+			extensions: [this.extension],
+			startpath: this.startPath(),
+			content: this.compile(),
+			name: this.fileName(),
+			custom_writer: (a, b) => scope.write(a, b),
+		}, path => this.afterDownload(path))
 	}
 })
 

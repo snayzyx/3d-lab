@@ -411,7 +411,7 @@ function getIdentifier(): string {
 }
 
 function askToSaveProject() {
-	if (isApp && Project.save_path && fs.existsSync(Project.save_path)) return;
+	if (Project.save_path && fs.existsSync(Project.save_path)) return;
 	Blockbench.showMessageBox({
 		translateKey: 'cannot_re_import',
 		buttons: ['dialog.save', 'dialog.cancel']

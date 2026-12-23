@@ -868,41 +868,15 @@ var codec = new Codec('collada', {
 	},
 	export() {
 		var scope = this;
-		if (isApp) {
-			Blockbench.export({
-				resource_id: 'dae',
-				type: this.name,
-				extensions: [this.extension],
-				startpath: this.startPath(),
-				content: this.compile(),
-				name: this.fileName(),
-				custom_writer: (a, b) => scope.write(a, b),
-			}, path => this.afterDownload(path))
-
-		} else {
-			var archive = new JSZip();
-			var content = this.compile()
-
-			archive.file((Project.name||'model')+'.dae', content)
-
-			Texture.all.forEach(tex => {
-				if (tex.error) return;
-				var name = tex.name;
-				if (name.substr(-4).toLowerCase() !== '.png') {
-					name += '.png';
-				}
-				archive.file(name, tex.source.replace('data:image/png;base64,', ''), {base64: true});
-			})
-			archive.generateAsync({type: 'blob'}).then(content => {
-				Blockbench.export({
-					type: 'Zip Archive',
-					extensions: ['zip'],
-					name: 'assets',
-					content: content,
-					savetype: 'zip'
-				}, path => scope.afterDownload(path));
-			})
-		}
+		Blockbench.export({
+			resource_id: 'dae',
+			type: this.name,
+			extensions: [this.extension],
+			startpath: this.startPath(),
+			content: this.compile(),
+			name: this.fileName(),
+			custom_writer: (a, b) => scope.write(a, b),
+		}, path => this.afterDownload(path))
 	}
 })
 

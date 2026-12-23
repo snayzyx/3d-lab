@@ -226,7 +226,7 @@ new ValidatorCheck('molang_syntax', {
 		let check = this
 		let keywords = ['return', 'continue', 'break']
 		let two_expression_regex =
-			isApp || window.chrome ? new RegExp('(?<!\\w)[0-9._]+\\(|\\)[a-z0-9._]+') : null
+			new RegExp('(?<!\\w)[0-9._]+\\(|\\)[a-z0-9._]+')
 		function validateMolang(string, message, instance) {
 			if (!string || typeof string !== 'string') return
 			let clear_string = string.replace(/'.*'/g, '0')

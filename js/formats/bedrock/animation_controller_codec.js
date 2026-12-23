@@ -85,7 +85,7 @@ export const animation_codec = new AnimationCodec('bedrock_animation_controller'
 	exportFile(path, save_as) {
 		let filter_path = path || '';
 
-		if (isApp && !path) {
+		if (!path) {
 			path = Project.export_path
 			var exp = new RegExp(osfs.replace('\\', '\\\\')+'models'+osfs.replace('\\', '\\\\'))
 			var m_index = path.search(exp)
@@ -95,7 +95,7 @@ export const animation_codec = new AnimationCodec('bedrock_animation_controller'
 			path = path.replace(/(\.geo)?\.json$/, '.animation_controllers.json')
 		}
 
-		if (!save_as && isApp && path && fs.existsSync(path)) {
+		if (!save_as && path && fs.existsSync(path)) {
 			AnimationController.all.forEach(function(a) {
 				if (a.path == filter_path && !a.saved) {
 					a.save();
@@ -113,7 +113,7 @@ export const animation_codec = new AnimationCodec('bedrock_animation_controller'
 				name: (Project.geometry_name||'model')+'.animation_controllers',
 				startpath: path,
 				content: autoStringify(content),
-				custom_writer: isApp && ((content, new_path, cb) => {
+				custom_writer: ((content, new_path, cb) => {
 					if (new_path && fs.existsSync(new_path)) {
 						AnimationController.all.forEach(function(a) {
 							if (a.path == filter_path && !a.saved) {

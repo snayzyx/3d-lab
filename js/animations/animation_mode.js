@@ -26,10 +26,10 @@ export const Animator = {
 		}
 	},
 	join() {
-		if (isApp && (Format.id == 'bedrock' || Format.id == 'bedrock_old') && !Project.BedrockEntityManager.initialized_animations) {
+		if ((Format.id == 'bedrock' || Format.id == 'bedrock_old') && !Project.BedrockEntityManager.initialized_animations) {
 			Project.BedrockEntityManager.initAnimations();
 		}
-		if (isApp && Project.memory_animation_files_to_load) {
+		if (Project.memory_animation_files_to_load) {
 			let paths = Project.memory_animation_files_to_load.filter(path => !Animation.all.find(a => a.path == path));
 			if (paths.length) {
 				Blockbench.read(paths, {}, files => {
@@ -487,20 +487,18 @@ export const Animator = {
 				config: new Wintersky.Config(WinterskyScene, json_content, {path}),
 				emitters: {}
 			};
-			if (isApp) {
-				let timeout;
-				this.watcher = fs.watch(path, (eventType) => {
-					if (eventType == 'change') {
-						if (timeout) clearTimeout(timeout)
-						timeout = setTimeout(() => {
-							Blockbench.read(path, {errorbox: false}, (files) => {
-								if (!files[0].content) return;
-								Animator.loadParticleEmitter(path, files[0].content);
-							})
-						}, 150)
-					}
-				})
-			}
+			let timeout;
+			this.watcher = fs.watch(path, (eventType) => {
+				if (eventType == 'change') {
+					if (timeout) clearTimeout(timeout)
+					timeout = setTimeout(() => {
+						Blockbench.read(path, {errorbox: false}, (files) => {
+							if (!files[0].content) return;
+							Animator.loadParticleEmitter(path, files[0].content);
+						})
+					}, 150)
+				}
+			})
 		}
 		return Animator.particle_effects[path];
 	},
@@ -542,7 +540,7 @@ export const WinterskyScene = new Wintersky.Scene({
 		if (config.preview_texture) {
 			return config.preview_texture;
 		}
-		if (isApp && config.file_path && config.particle_texture_path) {
+		if (config.file_path && config.particle_texture_path) {
 			let path_arr = config.file_path.split(PathModule.sep);
 			let particle_index = path_arr.indexOf('particles')
 			path_arr.splice(particle_index)
@@ -555,7 +553,7 @@ export const WinterskyScene = new Wintersky.Scene({
 		}
 	},
 	async fetchParticleFile(identifier, config) {
-		if (!identifier || !config.file_path || !isApp) return;
+		if (!identifier || !config.file_path) return;
 
 		let path_segments = config.file_path.split(/[\\/]+/);
 		let index = path_segments.lastIndexOf('particles');
@@ -584,7 +582,7 @@ Prism.languages.molang['function-name'] = /\b(?!\d)(math\.\w+|button)(?=[\t ]*\(
 Blockbench.on('close_project', () => {
 	for (let path in Animator.particle_effects) {
 		let effect = Animator.particle_effects[path];
-		if (isApp && effect.watcher) {
+		if (effect.watcher) {
 			effect.watcher.close()
 		}
 		for (let uuid in effect.emitters) {
@@ -1008,9 +1006,7 @@ BARS.defineActions(function() {
 			for (let kf of new_keyframes) {
 				kf.remove();
 			}
-			if (isApp) {
-				clipboard.writeHTML(JSON.stringify({type: 'keyframes', content: Clipbench.keyframes}));
-			}
+			clipboard.writeHTML(JSON.stringify({type: 'keyframes', content: Clipbench.keyframes}));
 		}
 	})
 

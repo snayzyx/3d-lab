@@ -761,7 +761,7 @@ export const Timeline = {
 		'paste',
 		'apply_animation_preset',
 		new MenuSeparator('view'),
-		{name: 'menu.view.zoom', id: 'zoom', condition: isApp, icon: 'search', children: [
+		{name: 'menu.view.zoom', id: 'zoom', icon: 'search', children: [
 			'zoom_in',
 			'zoom_out',
 			'zoom_reset'

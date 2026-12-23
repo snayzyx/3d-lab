@@ -1321,7 +1321,7 @@ Blockbench.on('update_camera_position', e => {
 export function changeDisplaySkin() {
 	var commands = {
 		file: tl('message.display_skin.upload'),
-		name: isApp ? tl('message.display_skin.username') : undefined, // Not available in web due to CORS policy of mojang API
+		name: tl('message.display_skin.username'), // Not available in web due to CORS policy of mojang API
 		reset: tl('message.display_skin.reset'),
 	};
 	Blockbench.showMessageBox({
@@ -1338,7 +1338,7 @@ export function changeDisplaySkin() {
 				readtype: 'image'
 			}, (files) => {
 
-				let img_content = isApp ? files[0].path : files[0].content;
+				let img_content = files[0].path;
 				let img = new Image();
 				img.src = img_content;
 				Blockbench.showMessageBox({
@@ -1357,7 +1357,7 @@ export function changeDisplaySkin() {
 					}
 				})
 			})
-		} else if (result === 'name' && isApp) {
+		} else if (result === 'name') {
 			if (typeof settings.display_skin.value === 'string' && settings.display_skin.value.substr(0, 9) === 'username:') {
 				var before = settings.display_skin.value.replace('username:', '')
 			} else {
@@ -1434,7 +1434,7 @@ export function updateDisplaySkin(feedback) {
 		} else {
 			var slim = false;
 		}
-		if (isApp) val += '?' + Math.floor(Math.random()*99);
+		val += '?' + Math.floor(Math.random()*99);
 		setPSkin(val, slim);
 	}
 }

@@ -96,7 +96,7 @@ export const HOME_TEMPLATE = `
 						</template>
 					</article>
 
-					<div class="home_head" v-if="isApp && recent.length">
+					<div class="home_head" v-if="recent.length">
 						<h2>Reprendre</h2>
 						<template v-if="!redact_names">
 							<input type="search" data-home="search" v-model="search_term" placeholder="Chercher un projet" aria-label="Chercher un projet" @keydown.stop>
@@ -105,7 +105,7 @@ export const HOME_TEMPLATE = `
 						</template>
 					</div>
 					<p v-if="redact_names && recent.length">[{{ redacted }}]</p>
-					<template v-else-if="isApp && recent.length">
+					<template v-else-if="recent.length">
 						<ul :class="list_type == 'list' ? 'home_list' : 'home_grid'">
 							<li v-for="project in shown_recent" :key="project.path" class="recent_project" :title="project.path" @contextmenu="recentProjectContextMenu(project, $event)">
 								<button type="button" class="home_project" data-home="recent" @click="openProject(project, $event)">

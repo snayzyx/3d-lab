@@ -329,14 +329,12 @@ BARS.defineActions(function() {
 					value: true,
 				},
 			}
-			if (isApp) {
-				form.export_location = {
-					label: 'Export Directory',
-					description: 'Select the folder where the individual spliced model files should be saved.',
-					type: 'folder',
-					value: PathModule.dirname(Project.export_path)
-				};
-			}
+			form.export_location = {
+				label: 'Export Directory',
+				description: 'Select the folder where the individual spliced model files should be saved.',
+				type: 'folder',
+				value: PathModule.dirname(Project.export_path)
+			};
 			new Dialog('slice_bedrock_multiblock', {
 				title: this.name,
 				form,
@@ -410,7 +408,7 @@ BARS.defineActions(function() {
 								export_codec: 'bedrock',
 								model_identifier: Project.model_identifier + '.' + name,
 							}).add();
-							if (isApp && result.export_location) {
+							if (result.export_location) {
 								collections[key].export_path = PathModule.join(result.export_location as string, project_name + '.' + name) + '.geo.json';
 							}
 						}

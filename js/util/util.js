@@ -82,15 +82,6 @@ export function pureMarked(input) {
 	return DOMPurify.sanitize(dom);
 }
 
-var asyncLoop = function(o){
-	var i=-1;
-	var async_loop = function(){
-		i++;
-		if(i==o.length){o.callback(); return;}
-		o.functionToLoop(async_loop, i);
-	} 
-	async_loop();//init
-}
 Date.prototype.getTimestamp = function() {
 	var l2 = i => (i.toString().length === 1 ? '0'+i : i);
 	return l2(this.getHours()) + ':' + l2(this.getMinutes());

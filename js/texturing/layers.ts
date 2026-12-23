@@ -883,7 +883,6 @@ BARS.defineActions(() => {
 			if (!texture.layers_enabled) texture.activateLayers(true);
 
 			let start_path: string;
-			if (!isApp) {} else
 			if (Texture.all.length > 0) {
 				let arr = Texture.all[0].path.split(osfs)
 				arr.splice(-1)

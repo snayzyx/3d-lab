@@ -15,19 +15,6 @@
 			]
 		},
 		{
-			"type": "node",
-			"request": "launch",
-			"name": "Local Server",
-			"runtimeExecutable": "npm",
-			"runtimeArgs": [
-				"run",
-				"serve"
-			],
-			"skipFiles": [
-				"<node_internals>/**"
-			]
-		},
-		{
 			"name": "Debug Renderer",
 			"type": "chrome",
 			"request": "attach",

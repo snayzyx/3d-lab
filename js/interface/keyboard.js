@@ -494,7 +494,7 @@ Keybinds.loadKeymap = function(id, from_start_screen = false) {
 				if (keys === null) {
 					keybind.clear();
 				} else if (keys) {
-					if (isApp && Blockbench.platform == 'darwin' && keys.ctrl && !keys.meta) {
+					if (Blockbench.platform == 'darwin' && keys.ctrl && !keys.meta) {
 						keys.meta = true;
 						keys.ctrl = undefined;
 					}

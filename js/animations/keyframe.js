@@ -18,10 +18,10 @@ export class KeyframeDataPoint {
 		for (var key in KeyframeDataPoint.properties) {
 			KeyframeDataPoint.properties[key].merge(this, data)
 		}
-		if (isApp && data.file && !PathModule.isAbsolute(data.file)) {
+		if (data.file && !PathModule.isAbsolute(data.file)) {
 			this.file = PathModule.resolve(PathModule.dirname(Project.save_path), data.file);
 		}
-		if (isApp && data.file && !file_value_before) {
+		if (data.file && !file_value_before) {
 			if (this.keyframe.channel == 'sound' && !Timeline.waveforms[this.file]) {
 				Timeline.visualizeAudioFile(this.file);
 			} else if (this.keyframe.channel == 'particle') {
@@ -790,20 +790,16 @@ Object.assign(Clipbench, {
 			}
 			Clipbench.keyframes.push(copy)
 		})
-		if (isApp) {
-			clipboard.writeHTML(JSON.stringify({type: 'keyframes', content: Clipbench.keyframes}))
-		}
+		clipboard.writeHTML(JSON.stringify({type: 'keyframes', content: Clipbench.keyframes}))
 	},
 	pasteKeyframes() {
-		if (isApp) {
-			var raw = clipboard.readHTML()
-			try {
-				var data = JSON.parse(raw)
-				if (data.type === 'keyframes' && data.content) {
-					Clipbench.keyframes = data.content
-				}
-			} catch (err) {}
-		}
+		var raw = clipboard.readHTML()
+		try {
+			var data = JSON.parse(raw)
+			if (data.type === 'keyframes' && data.content) {
+				Clipbench.keyframes = data.content
+			}
+		} catch (err) {}
 		if (Clipbench.keyframes && Clipbench.keyframes.length) {
 
 			if (!Animation.selected) return;
@@ -1466,36 +1462,14 @@ Interface.definePanels(function() {
 							delete effect.config.preview_texture;
 							Undo.finishEdit('Change keyframe particle file');
 
-							if (!isApp) {
-								Blockbench.showMessageBox({
-									title: 'message.import_particle_texture.import',
-									message: 'message.import_particle_texture.message',
-									buttons: ['dialog.cancel'],
-									commands: {
-										import: 'message.import_particle_texture.import'
-									}
-								}, result => {
-									if (result != 'import') return;
-
-									Blockbench.import({
-										extensions: ['png'],
-										type: 'Particle Texture',
-										readtype: 'image',
-										startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
-									}, function(files) {
-										effect.config.preview_texture = isApp ? files[0].path : files[0].content;
-										effect.config.updateTexture();
-									})
-								})
-
-							} else if (effect.config.texture.image.src.startsWith('data:')) {
+							if (effect.config.texture.image.src.startsWith('data:')) {
 								Blockbench.import({
 									extensions: ['png'],
 									type: 'Particle Texture',
 									readtype: 'image',
 									startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
 								}, function(files) {
-									effect.config.preview_texture = isApp ? files[0].path : files[0].content;
+									effect.config.preview_texture = files[0].path;
 									effect.config.updateTexture();
 								})
 							}
@@ -1508,9 +1482,7 @@ Interface.definePanels(function() {
 							startpath: keyframe.data_points[0].file
 						}, function(files) {
 
-							let path = isApp
-								? files[0].path
-								: URL.createObjectURL(files[0].browser_file);
+							let path = files[0].path;
 
 							Undo.initEdit({keyframes: [keyframe]})
 							data_point.file = path;

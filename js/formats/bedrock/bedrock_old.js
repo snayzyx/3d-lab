@@ -3,7 +3,7 @@ import { currentwindow, dialog, electron, fs } from "../../native_apis";
 export function parseGeometry(data, args) {
 	let geometry_name = data.name.replace(/^geometry\./, '');
 
-	let existing_tab = isApp && ModelProject.all.find(project => (
+	let existing_tab = ModelProject.all.find(project => (
 		Project !== project && project.export_path == Project.export_path && project.geometry_name == geometry_name
 	))
 	if (existing_tab) {
@@ -116,7 +116,7 @@ export function parseGeometry(data, args) {
 
 	Canvas.updateAllBones()
 	setProjectTitle()
-	if (isApp && Project.geometry_name && Project.BedrockEntityManager) {
+	if (Project.geometry_name && Project.BedrockEntityManager) {
 		Project.BedrockEntityManager.initEntity(args)
 	}
 	Validator.validate()
@@ -258,7 +258,7 @@ var codec = new Codec('bedrock_old', {
 		if (geometries.length === 1) {
 			parseGeometry(geometries[0], args);
 			return;
-		} else if (isApp && BedrockEntityManager.CurrentContext?.geometry) {
+		} else if (BedrockEntityManager.CurrentContext?.geometry) {
 			return parseGeometry(geometries.find(geo => geo.name == BedrockEntityManager.CurrentContext.geometry), args);
 		}
 
@@ -330,8 +330,8 @@ var codec = new Codec('bedrock_old', {
 			extensions: [this.extension],
 			name: this.fileName(),
 			startpath: this.startPath(),
-			content: this.compile({raw: isApp}),
-			custom_writer: isApp ? (a, path) => scope.overwrite(a, path, () => scope.afterSave(path)) : null,
+			content: this.compile({raw: true}),
+			custom_writer: (a, path) => scope.overwrite(a, path, () => scope.afterSave(path)),
 		})
 	},
 
@@ -421,9 +421,7 @@ var format = new ModelFormat({
 	pbr: true,
 	codec,
 	onSetup(project) {
-		if (isApp) {
-			project.BedrockEntityManager = new BedrockEntityManager(project);
-		}
+		project.BedrockEntityManager = new BedrockEntityManager(project);
 	}
 })
 codec.format = format;

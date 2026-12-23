@@ -615,7 +615,7 @@ var codec = new Codec('gltf', {
 			name: this.fileName(),
 			startpath: this.startPath(),
 			content,
-			custom_writer: isApp ? (a, b) => this.write(a, b) : null,
+			custom_writer: (a, b) => this.write(a, b),
 		}, path => this.afterDownload(path));
 	}
 })

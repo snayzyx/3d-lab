@@ -55,5 +55,5 @@ test('the next click fetches nothing', async () => {
 });
 test('when the user went on to something else meanwhile, it waits for a click', async () => {
 	await fs.rm(own(), { recursive: true }); server.broken.set('/client.jar', 'hang'); const count = (await started()).length; await button().click(); await toast('se télécharge'); await newProject(page, 'free'); server.broken.clear();
-	await page.evaluate(() => Lab.InGame.stop()); await page.waitForFunction(() => !Lab.InGame.isBusy()); await page.evaluate(() => { const [first] = ModelProject.all; first.select(); }); await button().click(); await page.evaluate(() => ModelProject.all[1].select()); await toast('Minecraft est prêt'); await page.waitForTimeout(200); assert.equal((await started()).length, count);
+	await page.evaluate(() => Lab.InGame.stop()); await page.waitForFunction(() => !Lab.InGame.isBusy()); await page.evaluate(() => { const [first] = ModelProject.all; first.select(); }); await button().waitFor(); await page.evaluate(() => { document.querySelector('#lab_in_game_open').click(); ModelProject.all[1].select(); }); await toast('Minecraft est prêt'); await page.waitForTimeout(200); assert.equal((await started()).length, count);
 });

@@ -63,7 +63,7 @@ function processCompatibility(model) {
 		}
 	}
 	if (model.textures) {
-		if (isApp && VersionUtil.compare(model.meta.format_version, '<', '4.10')) {
+		if (VersionUtil.compare(model.meta.format_version, '<', '4.10')) {
 			for (let texture of model.textures) {
 				if (texture.relative_path) texture.relative_path = PathModule.join('/', texture.relative_path);
 			}
@@ -114,7 +114,7 @@ var codec = new Codec('project', {
 		setupProject(Formats[model.meta.model_format] || Formats.free);
 		var name = pathToName(file.path, true);
 		Project.name = pathToName(name, false);
-		if (file.path && isApp && !file.no_file ) {
+		if (file.path && !file.no_file ) {
 			let project = Project;
 			Project.save_path = file.path;
 			addRecentProject({
@@ -139,14 +139,14 @@ var codec = new Codec('project', {
 			extensions: [this.extension],
 			name: this.fileName(),
 			startpath: this.startPath(),
-			content: isApp ? null : this.compile(),
-			custom_writer: isApp ? (content, path) => {
+			content: null,
+			custom_writer: (content, path) => {
 				// Path needs to be changed before compiling for relative resource paths
 				Project.save_path = path;
 				Project.name = pathToName(path, false);
 				content = this.compile();
 				this.write(content, path);
-			} : null,
+			},
 		}, path => this.afterDownload(path))
 	},
 	async exportCollection(collection) {
@@ -157,8 +157,8 @@ var codec = new Codec('project', {
 			extensions: [this.extension],
 			name: this.fileName(),
 			startpath: this.startPath(),
-			content: isApp ? null : this.compile({collection_only: collection}),
-			custom_writer: isApp ? (content, path) => {
+			content: null,
+			custom_writer: (content, path) => {
 				// Path needs to be changed before compiling for relative resource paths
 				let old_save_path = Project.save_path;
 				Project.save_path = path;
@@ -166,7 +166,7 @@ var codec = new Codec('project', {
 				this.write(content, path);
 				this.context = null;
 				Project.save_path = old_save_path;
-			} : null,
+			},
 		}, path => this.afterDownload(path));
 	},
 	async writeCollection(collection) {
@@ -284,7 +284,7 @@ var codec = new Codec('project', {
 		function handleAssetPath(object, key, relative_key) {
 			let path = object[key];
 			if (options.absolute_paths == false) object[key] = undefined;
-			if (!isApp || !Project.save_path || !path) return;
+			if (!Project.save_path || !path) return;
 			if (save_absolute_paths == false) object[key] = undefined;
 			if (PathModule.isAbsolute(path) && save_relative_paths) {
 				let relative = PathModule.relative(PathModule.dirname(Project.save_path), path);
@@ -471,14 +471,14 @@ var codec = new Codec('project', {
 		if (model.textures) {
 			model.textures.forEach(tex => {
 				var tex_copy = new Texture(tex, tex.uuid).add(false);
-				if (isApp && tex.relative_path && Project.save_path) {
+				if (tex.relative_path && Project.save_path) {
 					let resolved_path = PathModule.resolve(PathModule.dirname(Project.save_path), tex.relative_path);
 					if (fs.existsSync(resolved_path)) {
 						tex_copy.loadContentFromPath(resolved_path)
 						return;
 					}
 				}
-				if (isApp && tex.path && fs.existsSync(tex.path) && !model.meta.backup) {
+				if (tex.path && fs.existsSync(tex.path) && !model.meta.backup) {
 					tex_copy.loadContentFromPath(tex.path)
 					return;
 				}
@@ -528,7 +528,7 @@ var codec = new Codec('project', {
 				var base_ani = new Animation()
 				base_ani.uuid = ani.uuid;
 				base_ani.extend(ani).add();
-				if (isApp && Format.animation_files) {
+				if (Format.animation_files) {
 					base_ani.saved_name = base_ani.name;
 				}
 			})
@@ -538,7 +538,7 @@ var codec = new Codec('project', {
 				var base_ani = new AnimationController()
 				base_ani.uuid = ani.uuid;
 				base_ani.extend(ani).add();
-				if (isApp && Format.animation_files) {
+				if (Format.animation_files) {
 					base_ani.saved_name = base_ani.name;
 				}
 			})
@@ -663,7 +663,7 @@ var codec = new Codec('project', {
 		let height = model.resolution.height || Project.texture_height;
 
 		function loadTexture(tex) {
-			if (isApp && Texture.all.find(tex2 => tex.path && tex.path == tex2.path)) {
+			if (Texture.all.find(tex2 => tex.path && tex.path == tex2.path)) {
 				return Texture.all.find(tex2 => tex.path && tex.path == tex2.path)
 			}
 			if (Texture.all.find(tex2 => tex2.uuid == tex.uuid)) {
@@ -676,14 +676,14 @@ var codec = new Codec('project', {
 				c++;
 				tex_copy.id = c.toString();
 			}
-			if (isApp && tex.relative_path && path) {
+			if (tex.relative_path && path) {
 				let resolved_path = PathModule.resolve(PathModule.dirname(path), tex.relative_path);
 				if (fs.existsSync(resolved_path)) {
 					tex_copy.loadContentFromPath(resolved_path)
 					return tex_copy;
 				}
 			}
-			if (isApp && tex.path && fs.existsSync(tex.path) && !model.meta.backup) {
+			if (tex.path && fs.existsSync(tex.path) && !model.meta.backup) {
 				tex_copy.loadContentFromPath(tex.path)
 				return tex_copy;
 			}
@@ -840,7 +840,7 @@ var codec = new Codec('project', {
 				}
 				base_ani.uuid = ani.uuid;
 				base_ani.extend(ani).add();
-				if (isApp && Format.animation_files) {
+				if (Format.animation_files) {
 					base_ani.saved_name = base_ani.name;
 				}
 			})
@@ -877,7 +877,7 @@ BARS.defineActions(function() {
 		condition: () => Project,
 		click: function () {
 			saveTextures(true)
-			if (isApp && Project.save_path) {
+			if (Project.save_path) {
 				codec.write(codec.compile(), Project.save_path);
 			} else {
 				codec.export()
@@ -889,7 +889,7 @@ BARS.defineActions(function() {
 		icon: 'difference',
 		category: 'file',
 		keybind: new Keybind({key: 's', shift: true, alt: true}),
-		condition: isApp ? (() => Project && Project.save_path) : false,
+		condition: (() => Project && Project.save_path),
 		click: function () {
 			saveTextures(true);
 			let projectTailRegex = /\.bbmodel$/;

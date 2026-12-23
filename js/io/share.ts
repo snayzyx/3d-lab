@@ -6,7 +6,6 @@ import { BARS } from "../interface/toolbars";
 import { tl } from "../languages";
 import { Mesh } from "../outliner/types/mesh";
 import { Outliner } from "../outliner/outliner";
-import { ReferenceImage } from "../preview/reference_images";
 import { capitalizeFirstLetter } from "../util/util";
 import { Codecs } from "./codec";
 
@@ -154,100 +153,6 @@ BARS.defineActions(function() {
 		condition: () => Project && !!Outliner.elements.length,
 		click() {
 			uploadSketchfabModel()
-		}
-	})
-
-	new Action('share_model', {
-		icon: 'share',
-		condition: () => Project && !!Outliner.elements.length,
-		async click() {
-			let thumbnail = await new Promise(resolve => {
-				Preview.selected.screenshot({width: 640, height: 480}, resolve);
-			});
-			let image = new Image();
-			image.src = thumbnail as string;
-			image.width = 320;
-			image.style.display = 'block';
-			image.style.margin = 'auto';
-			image.style.backgroundColor = 'var(--color-back)';
-
-			var dialog = new Dialog({
-				id: 'share_model',
-				title: 'dialog.share_model.title',
-				form: {
-					name: {type: 'text', label: 'generic.name', value: Project.name},
-					expire_time: {label: 'dialog.share_model.expire_time', type: 'select', default: '2d', options: {
-						'10m': tl('dates.minutes', [10]),
-						'1h': tl('dates.hour', [1]),
-						'1d': tl('dates.day', [1]),
-						'2d': tl('dates.days', [2]),
-						'1w': tl('dates.week', [1]),
-						'2w': tl('dates.weeks', [2]),
-					}},
-					info: {type: 'info', text: 'The model and thumbnail will be stored on the Blockbench servers for the duration specified above. [Learn more](https://blockbench.net/blockbench-model-sharing-service/)'},
-					reference_images: {type: 'checkbox', label: 'dialog.share_model.reference_images', value: true, condition: () => ReferenceImage.current_project.length > 0},
-					thumbnail: {type: 'checkbox', label: 'dialog.share_model.thumbnail', value: true},
-				},
-				lines: [image],
-				part_order: ['form', 'lines'],
-				onFormChange(form) {
-					image.style.display = form.thumbnail ? 'block' : 'none';
-				},
-				buttons: ['generic.share', 'dialog.cancel'],
-				onConfirm: function(formResult) {
-		
-					let name = formResult.name;
-					let expire_time = formResult.expire_time;
-					let model = Codecs.project.compile({
-						compressed: false,
-						absolute_paths: false,
-						reference_images: formResult.reference_images
-					});
-					let data = {name, expire_time, model, thumbnail: undefined};
-					if (formResult.thumbnail) data.thumbnail = thumbnail;
-
-					$.ajax({
-						url: 'https://blckbn.ch/api/model',
-						data: JSON.stringify(data),
-						cache: false,
-						contentType: 'application/json; charset=utf-8',
-						dataType: 'json',
-						type: 'POST',
-						success: function(response) {
-							let link = `https://blckbn.ch/${response.id}`
-
-							new Dialog({
-								id: 'share_model_link',
-								title: 'dialog.share_model.title',
-								singleButton: true,
-								form: {
-									link: {type: 'text', value: link, readonly: true, share_text: true}
-								}
-							}).show();
-
-						},
-						error: function(response) {
-							let error_text = tl('dialog.share_model.failed') + ' - ' + response.status;
-							if (response.status == 413) {
-								if (ReferenceImage.current_project.length && formResult.reference_images) {
-									error_text = 'dialog.share_model.too_large_references';
-								} else {
-									error_text = 'dialog.share_model.too_large';
-								}
-							}
-							Blockbench.showMessageBox({
-								title: tl('generic.error'),
-								message: error_text,
-								icon: 'error'
-							})
-							console.error(response);
-						}
-					})
-		
-					dialog.hide()
-				}
-			})
-			dialog.show()
 		}
 	})
 })
