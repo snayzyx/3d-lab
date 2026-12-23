@@ -126,13 +126,6 @@
 		font-family: 'Assistant';
 		font-style: normal;
 		font-weight: 600;
-		src: local('Assistant-SemiBold'),
-			url(../font/Assistant-SemiBold.ttf) format('truetype');
-	}
-	@font-face {
-		font-family: 'Assistant';
-		font-style: normal;
-		font-weight: 600;
 		src: local('Assistant-Bold'),
 			url(../font/Assistant-Bold.ttf) format('truetype');
 	}
@@ -509,14 +502,6 @@
 	button:focus {
 	    text-decoration: underline;
 	}
-	button.minor {
-		background: transparent;
-    	border: none;
-    	text-decoration: underline;
-	}
-	button.minor:hover {
-		color: var(--color-light);
-	}
 	button > i {
 		pointer-events: none;
 		vertical-align: sub;
@@ -832,29 +817,6 @@
 		border-color: var(--corner-color);
 		border-bottom-color: transparent;
 		border-left-color: transparent;
-	}
-
-	input.toggle_panel {
-		display: none;
-	}
-	label.toggle_panel {
-		height: 30px;
-		width: 56px;
-		padding: 4px;
-		display: inline-block;
-		text-align: center;
-		cursor: pointer;
-		flex-grow: 1;
-		margin: 2px;
-	}
-	label.toggle_panel:hover {
-		color: var(--color-light);
-	}
-	input:checked + label.toggle_panel {
-		background-color: var(--color-button);
-	}
-	input:checked + label.toggle_panel:hover {
-		background-color: var(--color-selected);
 	}
 	.y_scrollable {
 		overflow-y: scroll;

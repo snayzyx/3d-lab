@@ -8,7 +8,8 @@ import { ask, tryInGame } from './in_game/ask.ts';
 import { play } from './in_game/play.ts';
 import { isFetching, stopFetching } from './in_game/portable.ts';
 import { canSend } from './in_game/send.ts';
-import { findRuntimes } from './in_game/runtimes.ts';
+import { findRuntimes, type Runtime } from './in_game/runtimes.ts';
+import { isOpen, testGame } from './in_game/launch.ts';
 import { findGames, places } from './in_game/games.ts';
 import { send } from './in_game/send.ts';
 import { askPack, writePack } from './interface/pack.ts';
@@ -19,7 +20,7 @@ import { Styles } from './styles/library.ts';
 import { TOOLS, runTool } from './tools.ts';
 import { Turn } from './turn.ts';
 
-Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Aim, Tour, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask, findRuntimes, play, isBusy: isFetching, stop: stopFetching } } });
+Object.assign(window, { Lab: { AiEdit, TOOLS, runTool, Turn, Conversations, Chat, resetSandbox, Styles, Aim, Tour, Interfaces: { open: openInterface, linkTo, writePack }, InGame: { places, findGames, send, ask, findRuntimes, play, isOpen: (runtime: Runtime) => isOpen(testGame(runtime).folder), isBusy: isFetching, stop: stopFetching } } });
 
 BARS.defineActions(() => {
 	const create = new Action('lab_new_interface', {

@@ -40,7 +40,9 @@ const toast = text => page.waitForFunction(text => [...document.querySelectorAll
 const button = page => page.locator('#lab_in_game_open');
 const sword = async (name = 'Épée de glace') => { await newProject(page, 'java_block', '26.3'); const r = await runTool(page, 'build', { script: "box('lame',mat('glace','#88ccff'),[8,2,8],[2,14,2])" }); assert.equal(r.error, false, r.text); await page.evaluate(name => { Project.name = name; }, name); };
 const play = options => page.evaluate(options => { try { return Lab.InGame.play(Lab.InGame.findRuntimes()[0], { name: 'essai', item: 'stick', ...options }, () => {}); } catch (e) { return { error: e.message }; } }, options);
-const closed = async count => { await until(async () => (await started()).length >= count, 'not started'); await new Promise(r => setTimeout(r, 150)); };
+/** The editor has heard that the game closed: until then a click only brings it up to date */
+const shut = async () => { await mode('close'); await page.waitForFunction(() => !Lab.InGame.findRuntimes().some(Lab.InGame.isOpen), null, { polling: 20 }); };
+const closed = async count => { await until(async () => (await started()).length >= count, 'not started'); if (await fs.readFile(path.join(root, 'mode'), 'utf8') != 'open') await shut(); };
 
 test('finds the versions that are complete, the newest first, with the Java each needs', async () => {
 	const found = await page.evaluate(() => Lab.InGame.findRuntimes());
@@ -62,14 +64,14 @@ test('one click opens the game in its world, with the item in hand', async () =>
 test('a game chosen when the button could not open one yet does not keep the test world from opening', async () => {
 	const own = path.join(appdata, 'ModrinthApp/profiles/Perso'), count = (await started()).length;
 	await page.evaluate(own => { const choice = { folder: own, name: 'golem', item: 'stick', enable: true }; localStorage.setItem('lab_in_game', JSON.stringify({ folder: own, enable: true, projects: { [Project.uuid]: choice, [Project.save_path || Project.export_path || Project.uuid]: choice } })); localStorage.removeItem('lab_test_game'); }, own);
-	await mode('close'); await new Promise(r => setTimeout(r, 200)); await mode('open'); await button(page).click(); await until(async () => (await started()).length == count + 1, 'not started');
+	await shut(); await mode('open'); await button(page).click(); await until(async () => (await started()).length == count + 1, 'not started');
 	assert.equal(path.resolve((await started()).at(-1).cwd), path.resolve(home())); assert.equal(await page.evaluate(() => !!Dialog.open), false); await assert.rejects(fs.access(path.join(own, 'resourcepacks/3D-Lab')));
 });
 test('while it is open, a click brings it up to date', async () => {
 	const count = (await started()).length;
 	const before = await show('tick'); await page.evaluate(() => { Cube.all[0].name = 'autre'; }); await button(page).click(); await toast('F3 \\+ T'); assert.equal(await show('tick'), before);
 	await sword('Hache'); await button(page).click(); await toast('/reload'); assert.notEqual(await show('tick'), before); assert.match(await show('hand'), /diamond_axe/);
-	assert.equal((await started()).length, count); await mode('close'); await new Promise(r => setTimeout(r, 200));
+	assert.equal((await started()).length, count); await shut();
 });
 test('a game that does not start says why', async () => {
 	await mode('crash'); await button(page).click();
@@ -155,7 +157,7 @@ test('the open game brings itself up to date', async () => {
 	await page.evaluate(() => { newProject(Formats.java_block); new Texture({ name: 'a' }).fromDataURL(document.createElement('canvas').toDataURL()).add(false); new Cube({ name: 'pied', from: [4, 0, 4], to: [12, 6, 12] }).addTo().init().applyTexture(Texture.all[0], true); }); await play({ name: 'table' });
 	const block = await scene(); assert.deepEqual(block.bones.map(b => [b.model, b.scale, b.middle, b.shapes.map(s => s.name)]), [['3dlab:table', 1, [8, 8, 8], ['pied']]], 'a block of the game can be examined too'); assert.deepEqual([block.bones[0].rest.slice(0, 3), block.bounds], [[-0.5, 0, -0.5], [[-4, 0, -4], [4, 6, 4]]]); assert.doesNotMatch(await lines('front', '26.6'), /summon/);
 	await page.evaluate(() => localStorage.removeItem('lab_test_game')); await sword('Marteau'); await button(page).click(); await toast('tout seul');
-	const count = (await started()).length; await page.evaluate(() => Lab.InGame.play(Lab.InGame.findRuntimes().find(r => r.version == '1.21.11'), { name: 'essai', item: 'stick' }, () => {})); await closed(count + 1); await mode('close'); await new Promise(r => setTimeout(r, 200));
+	const count = (await started()).length; await page.evaluate(() => Lab.InGame.play(Lab.InGame.findRuntimes().find(r => r.version == '1.21.11'), { name: 'essai', item: 'stick' }, () => {})); await closed(count + 1); await shut();
 });
 test('without Fabric it still opens, and says so when there is something to animate', async () => {
 	const count = (await started()).length; await newProject(page, 'free'); const r = await runTool(page, 'build', { script: "group('g',[0,0,0],()=>box('b',mat('a','#c04040'),[0,0,0],[8,8,8]));anim('marche',1,k=>k.rot('g',{0:[0,0,0],1:[90,0,0]}))" }); assert.equal(r.error, false, r.text);

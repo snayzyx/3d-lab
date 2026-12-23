@@ -358,10 +358,6 @@
 	body.maximized #windows_window_menu svg.maximize {
 		display: none;
 	}
-	#mac_window_menu {
-		width: 68px;
-		flex-shrink: 0;
-	}
 	body:not(.is_mobile) #settings_profiles_header_menu {
 		width: 24px;
 		text-align: center;
@@ -594,9 +590,6 @@
 	}
 	#mode_selector > li:not(.selected) > .icon {
 		color: var(--color-accent);
-	}
-	#update_menu .tool > .icon {
-		margin-top: 3px;
 	}
 
 	#mobile_menu_bar {
@@ -897,9 +890,6 @@
 		padding-right: 6px;
 		padding-top: 1px;
 		flex-shrink: 0;
-	}
-	#status_bar > div#status_saved {
-		padding-top: 2px;
 	}
 	#status_bar > div#status_name {
 		width: 0;

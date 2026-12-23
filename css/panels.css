@@ -505,14 +505,6 @@
 		display: flex;
 		gap: 1px;
 	}
-
-	input#preset_name {
-		background-color: var(--color-back);
-	}
-	#create_preset .dialog_bar > * {
-		float: left;
-		margin-left: 8px;
-	}
 	#display_settings p {
 		padding-left: 6px;
 	}
@@ -697,22 +689,6 @@
 	i.icon-open-state:hover {
 	    opacity: 1;
 	}
-
-	div#outliner_stats {
-		float: right;
-		margin-right: 16px;
-		margin-top: 4px;
-		font-weight: normal;
-	}
-	#particle_label {
-		float: right;
-		margin-right: 10px;
-		margin-top: 8px;
-		font-weight: normal;
-		opacity: 0.8;
-		font-size: 0.9em;
-		cursor: default;
-	}
 	.outliner_drag_number {
 		color: var(--color-accent_text);
 		background-color: var(--color-accent);
@@ -881,10 +857,6 @@
 		background-color: var(--color-ui);
 		box-shadow: 0 0 16px black;
 		pointer-events: none;
-	}
-	.icon_placeholder {
-		width: 48px;
-		height: 48px;
 	}
 	.texture_description_wrapper {
 		flex-grow: 1;
@@ -1885,9 +1857,6 @@
 	.animator_channel_bar > .keyframe_section {
 		background-color: var(--color-ui);
 	}
-	.animator_close_button:hover {
-		background-color: var(--color-close);
-	}
 	#timeline_empty_head {
 		flex-grow: 1;
 	}
@@ -2446,12 +2415,6 @@ span.controller_state_section_info {
 		z-index: 1;
 	}
 	/* Fix in Firefox + iPadOS */
-	#uv_frame_spacer {
-		width: 1px;
-		height: 1px;
-		pointer-events: none;
-		position: relative;
-	}
 	#uv_texture_grid {
 		position: absolute;
 		pointer-events: none;
@@ -2835,13 +2798,6 @@ span.controller_state_section_info {
 	.uv_resize_corner.uv_c_w {cursor: w-resize;}
 	.uv_resize_corner.uv_c_e {cursor: e-resize;}
 
-	#uv_seleced_faces {
-		display: flex;
-	}
-	#uv_seleced_faces li {
-		padding: 0 5px;
-	}
-
 	.mesh_uv_face {
 		position: absolute;
 		pointer-events: none;
@@ -3016,10 +2972,6 @@ span.controller_state_section_info {
 		height: 30px;
 		flex-grow: 1;
 	}
-	.copy_paste_tool_control .tool.button_place {
-		color: var(--color-confirm);
-		float: right;
-	}
 	.copy_paste_tool_control .tool.button_cancel {
 		color: var(--color-close);
 		float: right;
@@ -3181,16 +3133,6 @@ span.controller_state_section_info {
 	}
 	#color_history > li:hover {
 		border: 1px solid var(--color-back);
-	}
-
-	#main_colorpicker_preview {
-		margin-top: -35px;
-    	border: 1px solid var(--color-border);
-		height: 20px;
-	}
-	#main_colorpicker_preview > div {
-		height: 100%;
-		width: 36px;
 	}
 	#palette_list {
 		padding: 2px;

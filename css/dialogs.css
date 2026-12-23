@@ -304,9 +304,6 @@
 	.dialog h3 {
 		margin-left: 0;
 	}
-	.dialog_bar label.in_toolbar {
-		padding-left: 0;
-	}
 	.dialog p.multiline_text {
 		margin-top: 0;
 		margin-bottom: 20px;
@@ -633,11 +630,6 @@
 	}
 	dialog#settings .dialog_content {
 		margin-top: 10px;
-	}
-	#settings_tab_bar {
-		margin: -24px;
-		margin-bottom: 0;
-		margin-top: -20px;
 	}
 	dialog#settings h2, dialog#keybindings h2, dialog#theme h2 {
 		margin-top: -6px;
@@ -1241,13 +1233,6 @@
 	#import_texture_list li:hover label {
 		color: var(--color-text);
 	}
-	body.entity_mode button.entity_mode_uv_button {
-		display: block;
-		padding: 0;
-		height: 32px;
-		width: 73px;
-		border: none;
-	}
 	dialog div.dialog_form_buttons {
 		padding: 4px;
 		display: flex;
@@ -1269,9 +1254,6 @@
 	dialog#scale .form_bar_overflow_info {
 		color: #ff5767;
 	}
-	dialog#scale .toggle_panel {
-		font-weight: bold;
-	}
 
 	/*Extrusion*/
 	#image_extruder label {
@@ -1281,9 +1263,6 @@
 	}
 	#scan_tolerance {
 		width: 200px;
-	}
-	#scan_tolerance_label {
-		margin-left: 8px;
 	}
 	#extrusion_canvas {
 		border-bottom: 1px solid var(--color-grid);
@@ -1592,14 +1571,6 @@
 	}
 	#plugin_list > li .title {
 		font-size: 1.34em;
-	}
-
-	#plugin_list .plugin_version {
-		color: var(--color-subtle_text);
-		font-size: 0.9em;
-		margin-top: 14px;
-		float: left;
-		margin-left: 8px;
 	}
 	#plugin_list .author {
 		color: var(--color-subtle_text);
@@ -2715,9 +2686,6 @@
 		user-select: text;
 	}
 /* Export Collision */
-	dialog#generate_bedrock_collision_box textarea.code {
-		color: #a2ebff;
-	}
 
 /* Predicate Overrides */
 	.predicate_override_top_bar {

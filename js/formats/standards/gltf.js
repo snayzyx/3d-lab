@@ -274,6 +274,55 @@ export function buildSkinnedMeshFromGroup(root_group) {
 
 	return skinned_mesh;
 }
+// 3D-Lab: the two ways to export an armature share its skeleton and its weights
+function buildBones(armature, armature_bones) {
+	let bones = [], root_bones = [], bones_by_uuid = {};
+
+	for (let armature_bone of armature_bones) {
+		let bone = new THREE.Bone();
+		bone.position.copy(armature_bone.mesh.position);
+		//bone.position.multiplyScalar(1/scale);
+		bone.rotation.copy(armature_bone.mesh.rotation);
+		bone.name = armature_bone.name;
+		bone.uuid = armature_bone.mesh.uuid;
+		if (bones_by_uuid[armature_bone.parent.uuid]) {
+			bones_by_uuid[armature_bone.parent.uuid].add(bone);
+		}
+		bones.push(bone);
+		if (armature_bone.parent instanceof Armature) root_bones.push(bone);
+		bones_by_uuid[armature_bone.uuid] = bone;
+	}
+	let skeleton = new THREE.Skeleton(bones);
+	skeleton.name = armature.name;
+
+	return {root_bones, skeleton};
+}
+function pushSkinWeights(mesh_obj, armature_bones, skinIndices, skinWeights) {
+	for (let key in mesh_obj.faces) {
+		let face = mesh_obj.faces[key];
+		if (face.vertices.length >= 3) {
+			face.vertices.forEach((vkey) => {
+				let influencing_bones = armature_bones.filter(ab => ab.getVertexWeight(mesh_obj, vkey));
+				influencing_bones.sort((a, b) => b.getVertexWeight(mesh_obj, vkey) - a.getVertexWeight(mesh_obj, vkey)).slice(0, 4);
+				let weight_sum = 0;
+				for (let i = 0; i < 4; i++) {
+					if (influencing_bones[i]) {
+						weight_sum += influencing_bones[i].getVertexWeight(mesh_obj, vkey);
+					}
+				}
+				for (let i = 0; i < 4; i++) {
+					if (influencing_bones[i]) {
+						skinIndices.push(armature_bones.indexOf(influencing_bones[i]));
+						skinWeights.push(influencing_bones[i].getVertexWeight(mesh_obj, vkey) / weight_sum);
+					} else {
+						skinIndices.push(0);
+						skinWeights.push(0);
+					}
+				}
+			})
+		}
+	}
+}
 export function buildSkinnedMeshMerged(armature, scale) {
 	let skinIndices = [];
 	let skinWeights = [];
@@ -283,27 +332,11 @@ export function buildSkinnedMeshMerged(armature, scale) {
 	let indices = [];
 	let materials = [];
 	let face_vertex_counts = [];
-	let bones = [], root_bones = [], bones_by_uuid = {};
 
 	let armature_bones = armature.getAllBones();
 	let meshes = armature.children.filter(c => c instanceof Mesh);
 
-	for (let armature_bone of armature_bones) {
-		let bone = new THREE.Bone();
-		bone.position.copy(armature_bone.mesh.position);
-		//bone.position.multiplyScalar(1/scale);
-		bone.rotation.copy(armature_bone.mesh.rotation);
-		bone.name = armature_bone.name;
-		bone.uuid = armature_bone.mesh.uuid
-		if (bones_by_uuid[armature_bone.parent.uuid]) {
-			bones_by_uuid[armature_bone.parent.uuid].add(bone);
-		}
-		bones.push(bone);
-		if (armature_bone.parent instanceof Armature) root_bones.push(bone);
-		bones_by_uuid[armature_bone.uuid] = bone;
-	}
-	let skeleton = new THREE.Skeleton(bones);	
-	skeleton.name = armature.name;
+	let {root_bones, skeleton} = buildBones(armature, armature_bones);
 
 	let merged_geometry;
 	for (let mesh_obj of meshes) {
@@ -348,31 +381,7 @@ export function buildSkinnedMeshMerged(armature, scale) {
 			}
 		}
 
-		// Set skin weights
-		for (let key in mesh_obj.faces) {
-			let face = mesh_obj.faces[key];
-			if (face.vertices.length >= 3) {
-				face.vertices.forEach((vkey) => {
-					let influencing_bones = armature_bones.filter(ab => ab.getVertexWeight(mesh_obj, vkey));
-					influencing_bones.sort((a, b) => b.getVertexWeight(mesh_obj, vkey) - a.getVertexWeight(mesh_obj, vkey)).slice(0, 4);
-					let weight_sum = 0;
-					for (let i = 0; i < 4; i++) {
-						if (influencing_bones[i]) {
-							weight_sum += influencing_bones[i].getVertexWeight(mesh_obj, vkey);
-						}
-					}
-					for (let i = 0; i < 4; i++) {
-						if (influencing_bones[i]) {
-							skinIndices.push(armature_bones.indexOf(influencing_bones[i]));
-							skinWeights.push(influencing_bones[i].getVertexWeight(mesh_obj, vkey) / weight_sum);
-						} else {
-							skinIndices.push(0);
-							skinWeights.push(0);
-						}
-					}
-				})
-			}
-		}
+		pushSkinWeights(mesh_obj, armature_bones, skinIndices, skinWeights);
 	}
 	
 	if (merged_geometry) {
@@ -398,27 +407,10 @@ export function buildSkinnedMeshMerged(armature, scale) {
 	return skinned_mesh;
 }
 export function buildSkinnedMesh(armature, scale) {
-	let bones = [], root_bones = [], bones_by_uuid = {};
-
 	let armature_bones = armature.getAllBones();
 	let meshes = armature.children.filter(c => c instanceof Mesh);
 
-	for (let armature_bone of armature_bones) {
-		let bone = new THREE.Bone();
-		bone.position.copy(armature_bone.mesh.position);
-		//bone.position.multiplyScalar(1/scale);
-		bone.rotation.copy(armature_bone.mesh.rotation);
-		bone.name = armature_bone.name;
-		bone.uuid = armature_bone.mesh.uuid;
-		if (bones_by_uuid[armature_bone.parent.uuid]) {
-			bones_by_uuid[armature_bone.parent.uuid].add(bone);
-		}
-		bones.push(bone);
-		if (armature_bone.parent instanceof Armature) root_bones.push(bone);
-		bones_by_uuid[armature_bone.uuid] = bone;
-	}
-	let skeleton = new THREE.Skeleton(bones);
-	skeleton.name = armature.name;
+	let {root_bones, skeleton} = buildBones(armature, armature_bones);
 
 	let group = new THREE.Group();
 	group.name = armature.name;
@@ -435,31 +427,7 @@ export function buildSkinnedMesh(armature, scale) {
 
 		geometry.applyMatrix4(mesh_obj.mesh.matrix);
 
-		// Set skin weights
-		for (let key in mesh_obj.faces) {
-			let face = mesh_obj.faces[key];
-			if (face.vertices.length >= 3) {
-				face.vertices.forEach((vkey) => {
-					let influencing_bones = armature_bones.filter(ab => ab.getVertexWeight(mesh_obj, vkey));
-					influencing_bones.sort((a, b) => b.getVertexWeight(mesh_obj, vkey) - a.getVertexWeight(mesh_obj, vkey)).slice(0, 4);
-					let weight_sum = 0;
-					for (let i = 0; i < 4; i++) {
-						if (influencing_bones[i]) {
-							weight_sum += influencing_bones[i].getVertexWeight(mesh_obj, vkey);
-						}
-					}
-					for (let i = 0; i < 4; i++) {
-						if (influencing_bones[i]) {
-							skinIndices.push(armature_bones.indexOf(influencing_bones[i]));
-							skinWeights.push(influencing_bones[i].getVertexWeight(mesh_obj, vkey) / weight_sum);
-						} else {
-							skinIndices.push(0);
-							skinWeights.push(0);
-						}
-					}
-				})
-			}
-		}
+		pushSkinWeights(mesh_obj, armature_bones, skinIndices, skinWeights);
 		
 		if (geometry) {
 			geometry.setAttribute( 'skinIndex', new THREE.Uint16BufferAttribute( skinIndices, 4 ) );
