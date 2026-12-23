@@ -12,5 +12,5 @@ public interface DisplayAccess {
 	@Invoker("setTransformationInterpolationDelay") void lab$from(int ticks);
 	@Invoker("setPosRotInterpolationDuration") void lab$glideAll(int ticks);
 	@Invoker("setViewRange") void lab$seenFrom(float range);
-	@Invoker("setBillboardConstraints") void lab$faces(Display.BillboardConstraints way);
+	@Invoker("setGlowColorOverride") void lab$glowsIn(int color);
 }

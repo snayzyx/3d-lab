@@ -37,17 +37,27 @@ Pas besoin d'avoir Minecraft sur le PC. Si aucune version avec Fabric (26.1 ou p
 
 Si un launcher (Modrinth, officiel, Prism) a déjà une version qui convient, 3D-Lab s'en sert sans rien télécharger. Clic droit sur la manette pour changer de version, ou pour envoyer ce modèle dans ton propre profil.
 
-3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et donne ces touches :
+#### Le panneau dans le jeu
+
+3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et garde un panneau à l'écran pour examiner le modèle. **Alt** libère la souris pour cliquer dessus, et tu peux toujours marcher ; glisse dans le vide pour regarder autour. Alt ou Échap rend la souris au jeu.
+
+- **Animation** : change-la avec < et >, fais glisser la barre de temps, avance image par image, règle la vitesse.
+- **Afficher** : la hitbox, les cubes, les pivots reliés entre eux, la taille réelle du modèle à cet instant, ou une règle avec le sol et la taille d'un joueur.
+- **Hitbox** : 3D-Lab en propose une d'après le modèle ; règle sa largeur, sa hauteur et la hauteur des yeux avec − et + ou la molette (Maj : pas plus fin). Elle devient verte quand un joueur en survie pourrait frapper le modèle depuis ta place, et rouge quand tu frappes. **Copier pour un mod** met `.sized(…).eyeHeight(…)` dans le presse-papiers.
+- **Os** : clique sur le modèle, avec ou sans la souris libre, pour choisir une partie. À gauche s'affichent son pivot, sa rotation et sa taille en direct, avec **Masquer** et **Voir seul**. L'œil dans la liste cache aussi une partie.
+- **Modèle** : tourne-le, change sa taille, fais-le avancer pour voir si ses pieds glissent, amène-le devant toi, passe la nuit.
+
+Tes réglages et tes hitbox sont gardés pour la prochaine fois. Au clavier :
 
 | Touche | Effet |
 | --- | --- |
+| Alt | souris libre, ou retour au jeu |
+| H | cacher ou montrer le panneau |
+| J, B | hitbox, pivots |
 | ← → | animation suivante ou précédente, ou pose de base |
 | ↑ ↓ | vitesse, de ×0,1 à ×2 ; en pause, image par image |
-| K | pause |
-| R | reprendre au début |
-| B | montrer les pivots ; vise une partie pour voir son nom, son parent, ses cubes et son pivot |
+| K, R | pause, reprendre au début |
 | N | jour ou nuit |
-| H | revoir les touches |
 
 Sans Fabric, ou avec une version plus ancienne, le modèle s'affiche sans bouger et le jeu se met à jour avec F3 + T. Les particules et les sons des animations ne sont pas joués, et les maillages (meshes) ne s'affichent pas : le jeu ne connaît que les cubes.
 

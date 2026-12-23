@@ -1,9 +1,9 @@
 {
 	"schemaVersion": 1,
 	"id": "dlab",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"name": "3D-Lab",
-	"description": "Joue dans le jeu ce que l'éditeur 3D-Lab envoie : animations, os, vitesse.",
+	"description": "Joue dans le jeu ce que l'éditeur 3D-Lab envoie, avec un panneau pour l'examiner : animations, hitbox, os, cubes.",
 	"license": "GPL-3.0-or-later",
 	"environment": "client",
 	"mixins": ["dlab.mixins.json"],

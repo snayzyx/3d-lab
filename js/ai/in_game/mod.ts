@@ -1,6 +1,6 @@
 /** What the mod of 3D-Lab (folder `mod`) plays in the game: each bone as an item of its own, with where it is at every moment. */
 import { fs, PathModule } from '../../native_apis';
-import { makeFixed, shownCubes } from './fixed.ts';
+import { cornersOf, makeFixed, shownCubes } from './fixed.ts';
 import type { Runtime } from './runtimes.ts';
 import { SPACE, writeFiles } from './send.ts';
 
@@ -67,12 +67,24 @@ function readAnimations(bones: Bone[], rest: Pose[], read: () => Pose[]) {
 interface Stage {
 	name: string
 	/** The model that has bones, the pictures it uses in the pack, and where it stands */
-	moving?: { textures: Record<string, string>, at: number[] }
+	moving?: { textures: Record<string, string>, at: number[], box: [number[], number[]] }
+	/** A block or item of the game's own kind: one piece, the item as it is */
+	still?: { at: number[], box: [number[], number[]] }
 	/** The block that opens the window */
 	gui: number[] | null
 }
-export function writeStage(folder: string, pack: string, { name, moving, gui }: Stage) {
+/** For the crosshair and the measures in the game */
+const shapesOf = (cubes: Cube[], node: THREE.Object3D) => {
+	const base = node.matrixWorld.clone().invert();
+	return cubes.map(cube => ({ name: cube.name, corners: cornersOf(cube, base).flatMap(corner => corner.toArray()).map(n => Math.round(n * 1e3) / 1e3 || 0) }));
+};
+export function writeStage(folder: string, pack: string, { name, moving, still, gui }: Stage) {
 	let bones: any[] = [], animations: any[] = [];
+	if (still) {
+		const root = (Project as any).model_3d as THREE.Object3D, cubes = shownCubes();
+		root.updateMatrixWorld(true);
+		bones = [{ name, parent: -1, cubes: cubes.length, rest: [-0.5, 0, -0.5, 0, 0, 0, 1, 1, 1, 1], shapes: shapesOf(cubes, root), model: `${SPACE}:${name}`, scale: 1, middle: [8, 8, 8] }];
+	}
 	if (moving) try {
 		Animator.showDefaultPose(true);
 		const root = (Project as any).model_3d as THREE.Object3D, found = findBones(), files: [string, string][] = [];
@@ -81,12 +93,12 @@ export function writeStage(folder: string, pack: string, { name, moving, gui }: 
 		bones = found.map(({ name: label, node, cubes, parent }, i) => {
 			const bone = { name: label, parent, cubes: cubes.length, rest: rest[i] };
 			if (!cubes.length) return bone;
-			const { model, scale, middle, box } = makeFixed(cubes, node), id = `${name}_os/${i}`;
+			const { model, scale, middle } = makeFixed(cubes, node), id = `${name}_os/${i}`;
 			model.textures = Object.fromEntries(Object.keys(model.textures).map(key => [key, moving.textures[key]]));
 			model.textures.particle = moving.textures.particle;
 			delete model.display;
 			files.push([`assets/${SPACE}/models/item/${id}.json`, JSON.stringify(model)], [`assets/${SPACE}/items/${id}.json`, JSON.stringify({ model: { type: 'minecraft:model', model: `${SPACE}:item/${id}` } })]);
-			return { ...bone, model: `${SPACE}:${id}`, scale, middle, box };
+			return { ...bone, shapes: shapesOf(cubes, node), model: `${SPACE}:${id}`, scale, middle };
 		});
 		fs.rmSync(join(pack, 'assets', SPACE, 'models', 'item', `${name}_os`), { recursive: true, force: true });
 		fs.rmSync(join(pack, 'assets', SPACE, 'items', `${name}_os`), { recursive: true, force: true });
@@ -99,6 +111,6 @@ export function writeStage(folder: string, pack: string, { name, moving, gui }: 
 	// The mod looks for a new stamp, so the file has to appear all at once and after everything else
 	const file = stageOf(folder), stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 	fs.mkdirSync(PathModule.dirname(file), { recursive: true });
-	fs.writeFileSync(file + '.new', JSON.stringify({ stamp, name, at: moving?.at ?? [0, 0, 0], bones, animations, gui }));
+	fs.writeFileSync(file + '.new', JSON.stringify({ stamp, name, at: (moving ?? still)?.at ?? [0, 0, 0], bounds: (moving ?? still)?.box, bones, animations, gui }));
 	fs.renameSync(file + '.new', file);
 }

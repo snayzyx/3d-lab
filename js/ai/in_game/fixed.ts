@@ -22,6 +22,12 @@ export interface Fixed {
 }
 export const shownCubes = () => (Cube.all as Cube[]).filter(cube => cube.visibility !== false && cube.export !== false);
 
+/** Its eight corners as they stand where `base` leads: x, then y, then z goes from one side to the other */
+export function cornersOf(cube: Cube, base: THREE.Matrix4): THREE.Vector3[] {
+	const world = base.clone().multiply(cube.mesh.matrixWorld), inflate = cube.inflate || 0;
+	return Array.from({ length: 8 }, (_, corner) => new THREE.Vector3(...[1, 2, 4].map((bit, i) => (corner & bit ? cube.to[i] + inflate : cube.from[i] - inflate) - cube.origin[i]) as [number, number, number]).applyMatrix4(world));
+}
+
 /** `cubes` as they stand in `within`: the whole model, or a bone of it */
 export function makeFixed(cubes = shownCubes(), within: THREE.Object3D = (Project as any).model_3d): Fixed {
 	((Project as any).model_3d as THREE.Object3D).updateMatrixWorld(true);
@@ -34,7 +40,7 @@ export function makeFixed(cubes = shownCubes(), within: THREE.Object3D = (Projec
 		const [from, to] = [cube.from, cube.to].map((corner, side) => corner.map((n, i) => (n + (side ? inflate : -inflate) - cube.origin[i]) * size[i] + place.getComponent(i)));
 		const low = from.map((n, i) => Math.min(n, to[i])), high = from.map((n, i) => Math.max(n, to[i]));
 		all.expandByPoint(new THREE.Vector3(...low)).expandByPoint(new THREE.Vector3(...high));
-		for (const a of [0, 1]) for (const b of [0, 1]) for (const c of [0, 1]) seen.expandByPoint(new THREE.Vector3(...[a, b, c].map((far, i) => (far ? cube.to[i] + inflate : cube.from[i] - inflate) - cube.origin[i]) as [number, number, number]).applyMatrix4(world));
+		for (const corner of cornersOf(cube, base)) seen.expandByPoint(corner);
 		return { cube, place, turn: [x, y, z].map(angle => angle * 180 / Math.PI), low, high };
 	});
 	const size = all.getSize(new THREE.Vector3()), scale = Math.max(1, Math.max(size.x, size.y, size.z) / REACH), middle = all.getCenter(new THREE.Vector3()).toArray();

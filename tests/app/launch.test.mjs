@@ -146,10 +146,22 @@ test('the game gets every bone with its movement, as the editor shows it', async
 		Timeline.time = before; Animator.showDefaultPose(); return worst;
 	}, { bones, animation: animations[0], models }); assert.ok(off < 0.05, String(off));
 });
+test('the panel in the game gets every cube by its corners, and the size of the whole', async () => {
+	const { bones, bounds } = await scene(), near = (a, b) => a.length == b.length && a.every((n, i) => Math.abs(n - b[i]) < 0.01);
+	const real = await page.evaluate(() => {
+		Animator.showDefaultPose(); Project.model_3d.updateMatrixWorld(true); const base = Project.model_3d.matrixWorld.clone().invert(), all = new THREE.Box3();
+		const cubes = Object.fromEntries(Cube.all.map(c => { const node = c.parent instanceof Group ? c.parent.mesh : Project.model_3d, to = node.matrixWorld.clone().invert().multiply(c.mesh.matrixWorld), corners = []; for (let i = 0; i < 8; i++) { const p = new THREE.Vector3(...[1, 2, 4].map((bit, j) => (i & bit ? c.to[j] : c.from[j]) - c.origin[j])); all.expandByPoint(p.clone().applyMatrix4(c.mesh.matrixWorld).applyMatrix4(base)); corners.push(...p.applyMatrix4(to).toArray()); } return [c.name, corners]; }));
+		return { cubes, bounds: [all.min.toArray(), all.max.toArray()] };
+	});
+	assert.deepEqual(bones.flatMap(b => b.shapes.map(s => s.name)).sort(), ['main', 'socle', 'tronc']); for (const { shapes } of bones) for (const s of shapes) assert.ok(near(s.corners, real.cubes[s.name]), s.name + JSON.stringify([s.corners, real.cubes[s.name]]));
+	for (const side of [0, 1]) assert.ok(near(bounds[side], real.bounds[side]), JSON.stringify([bounds, real.bounds]));
+});
 test('the open game brings itself up to date', async () => {
 	const { stamp } = await scene(), before = await lines('tick', '26.6'); await page.evaluate(() => { Texture.all[0].name = 'autre'; }); await play({ name: 'geant' });
 	assert.notEqual((await scene()).stamp, stamp); assert.equal(await lines('tick', '26.6'), before, 'the player stays where they are');
 	await page.evaluate(() => Lab.Interfaces.open({ type: 'gui', layout: 'chest_3' }, null)); await play({ name: 'coffre' }); const { bones, gui } = await scene(); assert.deepEqual([bones, gui], [[], [0, -59, 3]]); assert.match(await lines('show', '26.6'), /toute seule/);
+	await page.evaluate(() => { newProject(Formats.java_block); new Texture({ name: 'a' }).fromDataURL(document.createElement('canvas').toDataURL()).add(false); new Cube({ name: 'pied', from: [4, 0, 4], to: [12, 6, 12] }).addTo().init().applyTexture(Texture.all[0], true); }); await play({ name: 'table' });
+	const block = await scene(); assert.deepEqual(block.bones.map(b => [b.model, b.scale, b.middle, b.shapes.map(s => s.name)]), [['3dlab:table', 1, [8, 8, 8], ['pied']]], 'a block of the game can be examined too'); assert.deepEqual([block.bones[0].rest.slice(0, 3), block.bounds], [[-0.5, 0, -0.5], [[-4, 0, -4], [4, 6, 4]]]); assert.doesNotMatch(await lines('front', '26.6'), /summon/);
 	await page.evaluate(() => localStorage.removeItem('lab_test_game')); await sword('Marteau'); await button(page).click(); await toast('tout seul');
 	const count = (await started()).length; await page.evaluate(() => Lab.InGame.play(Lab.InGame.findRuntimes().find(r => r.version == '1.21.11'), { name: 'essai', item: 'stick' }, () => {})); await closed(count + 1); await mode('close'); await new Promise(r => setTimeout(r, 200));
 });

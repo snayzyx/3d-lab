@@ -7,7 +7,7 @@ import { enablePack } from './games.ts';
 import { isOpen, launch, testGame, writeOptions } from './launch.ts';
 import { hasMod, knowsMod, leaveMod, putMod, writeStage } from './mod.ts';
 import type { Runtime } from './runtimes.ts';
-import type { Fixed } from './fixed.ts';
+import { makeFixed, type Fixed } from './fixed.ts';
 import { rootOf, send, SPACE, type SendOptions, type Sent } from './send.ts';
 import { writeWorld, type Scene } from './world.ts';
 
@@ -60,7 +60,7 @@ export function play(runtime: Runtime, options: SendOptions, failed: (log: strin
 	const hand = sent.give?.replace('/give @s ', '') ?? null;
 	const scene: Scene = {
 		hand,
-		front: [...(sent.place && !(modded && sent.fixed) ? [stand(sent)] : []), ...(window?.front ?? [])],
+		front: [...(sent.place && !modded ? [stand(sent)] : []), ...(window?.front ?? [])],
 		hint: [modded && window?.front.length ? 'Ta GUI s\'ouvre toute seule. Pour la rouvrir : clic droit sur le bloc devant toi.' : window?.hint, hand && isInterface() && 'Ouvre ton inventaire (E) et passe la souris sur l\'objet pour voir le tooltip.'].filter(Boolean).join(' ') || `Ton modèle est dans ta main et devant toi.${!modded && isMoving() ? ' Cette version ne montre pas les animations. Pour les voir : clic droit sur la manette dans 3D-Lab, puis choisis la 26.3 (avec Fabric).' : ''}`,
 	};
 	if (!scene.hand && !scene.front.length) throw new Error(window?.warning ?? "Il n'y a rien à montrer.");
@@ -69,8 +69,10 @@ export function play(runtime: Runtime, options: SendOptions, failed: (log: strin
 	enablePack(game);
 	if (modded) {
 		if (!open) putMod(game.folder);
-		const { fixed, textures } = sent;
-		writeStage(game.folder, root, { name: options.name, moving: fixed && { textures, at: [0.5, -60 + Math.max(0, -fixed.box[0][1]) / 16, farOf(fixed)] }, gui: window?.front.length ? PLACE : null });
+		// The game stands a block of its own around its middle, the editor from its corner
+		const { textures } = sent, whole = isInterface() ? null : sent.fixed ?? makeFixed(), box = whole?.box.map(([x, y, z]) => sent.fixed ? [x, y, z] : [x - 8, y, z - 8]) as Fixed['box'];
+		const stood = whole && { at: [0.5, -60 + Math.max(0, -box[0][1]) / 16, farOf(whole)], box };
+		writeStage(game.folder, root, { name: options.name, ...(!stood ? {} : sent.fixed ? { moving: { textures, ...stood } } : { still: stood }), gui: window?.front.length ? PLACE : null });
 	} else leaveMod(game.folder);
 	if (!open) launch(runtime, game.folder, modded, failed);
 	return { ...sent, folder: game.folder, started: !open, changed, modded, warning: sent.warning ?? window?.warning ?? null };

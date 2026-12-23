@@ -3,7 +3,7 @@
 	"minVersion": "0.8.5",
 	"package": "fr.dlab.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": ["DisplayAccess", "ItemDisplayAccess", "TextDisplayAccess", "ServerMixin"],
-	"client": ["MinecraftMixin"],
+	"mixins": ["DisplayAccess", "ItemDisplayAccess", "ServerMixin"],
+	"client": ["MinecraftMixin", "FrameMixin", "HudMixin", "GuiMixin"],
 	"injectors": { "defaultRequire": 1 }
 }
