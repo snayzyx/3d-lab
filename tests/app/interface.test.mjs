@@ -113,6 +113,19 @@ test('a chest shows its GUI without a mod, through its title', async () => {
 	await ok("gui('anvil',{title:'Enclume'},p=>p.fill('#404858'))"); assert.equal((await write('enclume')).gui_command, null);
 	await assert.rejects(fs.stat(path.join(dir, 'assets/mon_serveur/font/enclume.json')));
 });
+test('what sticks out of a chest is in the pack, at its place', async () => {
+	await open({ type: 'gui', layout: 'chest_3' }); await ok("gui('chest_3',{title:'Coffre'},p=>{p.fill('#404858');p.rect(-10,-14,30,14,'#ff0000');p.rect(100,168,20,25,'#00ff00')})");
+	const dir = path.join(lab.userData, 'depasse'); await fs.mkdir(dir); const { gui_command } = await page.evaluate(dir => Lab.Interfaces.writePack(dir, { space: 'mon_serveur', name: 'deborde', item: 'stick' }), dir); assert.match(gui_command, /barrel/);
+	const { providers: [space, picture] } = JSON.parse(await fs.readFile(path.join(dir, 'assets/mon_serveur/font/deborde.json'), 'utf8'));
+	assert.deepEqual([picture.ascent, picture.height], [13 + 14, 14 + 168 + 25]); assert.equal(space.advances['\uE000'], -18); assert.equal(-18 + 186 + 1 + space.advances['\uE002'], 0);
+	const png = await fs.readFile(path.join(dir, 'assets/mon_serveur/textures/font/deborde.png')); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [186, 207]);
+	const layout = JSON.parse(await fs.readFile(path.join(dir, 'assets/mon_serveur/gui_layouts/deborde.json'), 'utf8')); assert.deepEqual([layout.width, layout.height, layout.window, layout.shown, layout.texture_size, layout.slots[0]], [176, 168, { x: 40, y: 44 }, [256, 256], [256, 256], { x: 8, y: 18, role: 'slot' }]);
+	const { text } = await runTool(page, 'get_project', {}); assert.match(text, /40.*left and right.*44.*above and below/s); assert.match(text, /sticks out/);
+	const preview = await page.evaluate(() => { const c = document.querySelector('[data-lab=preview] canvas'), s = Number(c.dataset.scale); return [c.width / s, c.height / s, document.querySelector('.lab_size span').textContent]; }); assert.deepEqual(preview.slice(0, 2), [186, 207]); assert.match(preview[2], /176 × 168.*186 × 207/);
+});
+test('an area of a GUI is told from the corner of the window', async () => {
+	const { text } = await runTool(page, 'get_project', {}, { nodes: [], faces: {}, area: { sheet: 'gui', boxes: [[30, 30, 20, 10]] } }); assert.match(text, /x -10 to 9, y -14 to -5/);
+});
 test('tabs are named after what is in them', async () => {
 	await open({}); assert.equal(await page.evaluate(() => Project.name), 'interface'); await ok(PLAIN); assert.equal(await page.evaluate(() => Project.name), 'Pioche (interface)');
 	await ok("text('&aAutre')"); assert.equal(await page.evaluate(() => Project.name), 'Pioche (interface)', 'a name stays');

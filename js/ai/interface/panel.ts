@@ -1,10 +1,10 @@
 /** The "Aperçu en jeu" panel: the tooltip or the window as Minecraft draws it, following every stroke. */
 import { itemPicture } from './draw.ts';
-import { makeLayout } from './layouts.js';
+import { makeLayout, placeOf } from './layouts.js';
 import { askPack } from './pack.ts';
-import { addPlain, FORMAT, findSheet, getInfo, isInterface, readSheets, setInfo, SHEETS, type Info, type SheetName } from './project.ts';
+import { addPlain, centerWindow, FORMAT, findSheet, getInfo, isInterface, readSheets, setInfo, SHEETS, type Info, type SheetName } from './project.ts';
 import { isVisiting } from '../visits.ts';
-import { borders, enlarge, PADDING, renderGui, renderTooltip } from './render.js';
+import { borders, enlarge, guiBounds, PADDING, renderGui, renderTooltip } from './render.js';
 
 let view: any = null;
 let waiting = false;
@@ -41,9 +41,9 @@ function drawGuides() {
 	svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
 	svg.setAttribute('preserveAspectRatio', 'none');
 	if (sheet == 'gui' && info.gui) {
-		const { size, slots } = makeLayout(info.gui.layout, info.gui);
-		add('window', 'rect', { x: 0, y: 0, width: size[0], height: size[1] });
-		for (const { x, y, size } of slots) add('slot', 'rect', { x: x - (size - 16) / 2, y: y - (size - 16) / 2, width: size, height: size });
+		const { slots } = makeLayout(info.gui.layout, info.gui), { x: left, y: top, w: width, h: height } = placeOf(info.gui);
+		add('window', 'rect', { x: left, y: top, width, height });
+		for (const { x, y, size } of slots) add('slot', 'rect', { x: left + x - (size - 16) / 2, y: top + y - (size - 16) / 2, width: size, height: size });
 	} else if (sheet != 'gui' && info.tooltip) {
 		const [left, top, right, bottom] = borders(info.tooltip[sheet].border);
 		for (const x of [left, w - right]) add('edge', 'line', { x1: x, y1: 0, x2: x, y2: h });
@@ -57,7 +57,7 @@ const component = {
 	name: 'lab-interface-preview',
 	data: () => ({
 		sheets: [] as { id: SheetName, name: string }[], chosen: '' as SheetName | '',
-		text: '', title: '', size: '', bright: false, guides: guides_shown, empty: true, missing: '', has: { tooltip: false, gui: false },
+		text: '', title: '', size: '', bright: false, guides: guides_shown, empty: true, missing: '', corner: false, has: { tooltip: false, gui: false },
 	}),
 	computed: {
 		kind(): 'tooltip' | 'gui' { return this.chosen == 'gui' || !this.has.tooltip ? 'gui' : 'tooltip'; },
@@ -82,6 +82,7 @@ const component = {
 			if (document.activeElement != this.$refs.text) this.text = info.tooltip?.text ?? '';
 			if (document.activeElement != this.$refs.title) this.title = info.gui?.title ?? '';
 			this.empty = !this.has.tooltip && !this.has.gui;
+			this.corner = this.has.gui && !info.gui.origin;
 			if (this.empty) return;
 			const room = Math.max(60, this.$refs.stage.clientWidth - 16);
 			// Whole pixels when at least two fit; otherwise drawn larger than shown, so that the reduction stays even
@@ -93,15 +94,15 @@ const component = {
 			};
 			let shown, scale = 1;
 			if (this.kind == 'gui') {
-				const [w, h] = makeLayout(info.gui.layout, info.gui).size;
-				scale = fit(w);
+				const { w, h } = placeOf(info.gui), all = guiBounds(found.gui, info.gui);
+				scale = fit(all.w);
 				shown = renderGui({ sheet: found.gui, info: info.gui, item: itemPicture(info.item?.picture, refreshPreview), scale });
-				this.size = `${w} × ${h}`;
+				this.size = `${w} × ${h} pixels dans le jeu${all.w > w || all.h > h ? `, ${all.w} × ${all.h} avec ce qui dépasse` : ''}`;
 			} else {
 				const plain = renderTooltip({ background: found.background, frame: found.frame, info: info.tooltip });
 				scale = fit(plain.w);
 				shown = scale == 1 ? plain : enlarge(plain, scale);
-				this.size = `${plain.w} × ${plain.h}`;
+				this.size = `${plain.w} × ${plain.h} pixels dans le jeu`;
 			}
 			canvas.width = shown.w; canvas.height = shown.h;
 			canvas.dataset.scale = String(scale);
@@ -139,6 +140,11 @@ const component = {
 			UVEditor.vue.centerView();
 			refreshPreview();
 		},
+		center() {
+			try { centerWindow(); } catch { return void Blockbench.showMessageBox({ title: 'Centrer la fenêtre', message: "Il y a un dessin à côté de la fenêtre dans l'image : elle le recouvrirait. Déplace-le ou efface-le, puis réessaie.", icon: 'info' } as any); }
+			UVEditor.vue.centerView();
+			refreshPreview();
+		},
 		askPack,
 		stopKeys(event: KeyboardEvent) {
 			if (!(event.ctrlKey && event.key.toLowerCase() == 's')) return event.stopPropagation();
@@ -155,7 +161,7 @@ const component = {
 				<canvas v-show="!empty" ref="canvas"></canvas>
 				<p v-if="empty">Décris à Claude le tooltip ou la GUI que tu veux, ou pars d'une base simple.</p>
 			</div>
-			<div class="lab_size" v-if="!empty"><span>{{ size }} pixels dans le jeu</span><button type="button" class="lab_light" data-lab="guides" :aria-pressed="String(guides)" :title="guides ? 'Cacher les repères' : 'Montrer les repères'" @click="toggleGuides"><i class="material-icons">{{ guides ? 'grid_on' : 'grid_off' }}</i></button><button type="button" class="lab_light" :title="bright ? 'Fond sombre' : 'Fond clair'" @click="bright = !bright"><i class="material-icons">{{ bright ? 'dark_mode' : 'light_mode' }}</i></button></div>
+			<div class="lab_size" v-if="!empty"><span>{{ size }}</span><button type="button" class="lab_light" data-lab="guides" :aria-pressed="String(guides)" :title="guides ? 'Cacher les repères' : 'Montrer les repères'" @click="toggleGuides"><i class="material-icons">{{ guides ? 'grid_on' : 'grid_off' }}</i></button><button type="button" class="lab_light" :title="bright ? 'Fond sombre' : 'Fond clair'" @click="bright = !bright"><i class="material-icons">{{ bright ? 'dark_mode' : 'light_mode' }}</i></button></div>
 			<label v-show="!empty && kind == 'tooltip'">Texte de l'aperçu
 				<textarea ref="text" rows="5" spellcheck="false" v-model="text" @input="type" @change="keepText" @keydown="stopKeys"></textarea>
 				<small>Couleurs : &amp;6 or, &amp;b turquoise, &amp;7 gris, &amp;c rouge, &amp;l gras…</small>
@@ -166,6 +172,7 @@ const component = {
 			<div class="lab_more">
 				<button type="button" v-if="missing" data-lab="add-tooltip" @click="add('tooltip')">{{ missing }}</button>
 				<button type="button" v-if="!has.gui" data-lab="add-gui" @click="add('gui')">Ajouter une GUI</button>
+				<button type="button" v-if="corner && kind == 'gui'" data-lab="center" title="Fait de la place tout autour, pour des décors qui dépassent" @click="center">Centrer la fenêtre</button>
 				<button type="button" v-if="!empty" class="lab_export" data-lab="export" @click="askPack">Exporter le pack</button>
 			</div>
 		</div>`,

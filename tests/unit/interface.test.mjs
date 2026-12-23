@@ -72,11 +72,42 @@ test('edit starts from what is there and leaves the rest', () => {
 test('a script draws a GUI with its slots', () => {
 	const plan = run(s => s.gui('furnace', { title: 'Four de saphir' }, p => {
 		assert.deepEqual([p.w, p.h, p.slots.length], [176, 166, 39]); p.fill('#303040'); p.slots.forEach(q => q.role == 'result' ? p.slot(q, '#ff0000') : p.slot(q, '#202020')); }));
-	const { gui } = plan.sheets; assert.deepEqual([gui.w, gui.h], [256, 256]); assert.deepEqual(at(gui, 175, 165), [48, 48, 64, 255]); assert.equal(at(gui, 176, 10)[3], 0);
-	assert.deepEqual(at(gui, 60, 20), [32, 32, 32, 255]); assert.notDeepEqual(at(gui, 55, 16), at(gui, 60, 20), 'the edge of a slot is one pixel outside its item');
-	assert.deepEqual(at(gui, 124, 43), [255, 0, 0, 255]); assert.equal(plan.info.gui.title, 'Four de saphir'); assert.equal(plan.info.gui.layout, 'furnace');
+	const { gui } = plan.sheets; assert.deepEqual([gui.w, gui.h, plan.info.gui.origin], [256, 256, [40, 45]], 'in the middle'); assert.deepEqual([at(gui, 40, 45), at(gui, 215, 210)], [[48, 48, 64, 255], [48, 48, 64, 255]]); assert.deepEqual([at(gui, 39, 100)[3], at(gui, 216, 100)[3], at(gui, 100, 44)[3], at(gui, 100, 211)[3]], [0, 0, 0, 0]);
+	assert.deepEqual(at(gui, 100, 65), [32, 32, 32, 255]); assert.notDeepEqual(at(gui, 95, 61), at(gui, 100, 65), 'the edge of a slot is one pixel outside its item');
+	assert.deepEqual(at(gui, 164, 88), [255, 0, 0, 255]); assert.equal(plan.info.gui.title, 'Four de saphir'); assert.equal(plan.info.gui.layout, 'furnace');
 	const shown = renderGui({ sheet: gui, info: plan.info.gui, item: sheet(32, 32, () => [1, 2, 3, 255]) }); assert.deepEqual([shown.w, shown.h], [176, 166]); assert.deepEqual(at(shown, 60, 20), [1, 2, 3, 255], 'the item lies in the first slot');
 	assert.deepEqual(run(s => s.gui('free', { size: [300, 100], player: false }, p => p.fill('#ffffff'))).sheets.gui.w, 512);
+});
+const plainGui = (layout = 'furnace', more = () => {}) => run(s => s.gui(layout, { title: 'x' }, p => { p.fill('#303040'); more(p); }));
+const again = (plan, fn) => run(fn, { info: plan.info, sheets: plan.sheets });
+test('a GUI may stick out of its window, and is shown whole', () => {
+	const plan = plainGui('furnace', p => { assert.deepEqual(p.room, [40, 45]); p.rect(20, -12, 30, 12, '#ff0000'); p.px(-3, 80, '#00ff00'); p.rect(60, 166, 10, 20, '#0000ff'); assert.deepEqual(p.get(20, -12), [255, 0, 0, 255]); p.rect(-60, 0, 5, 5, '#ffffff'); });
+	const { gui } = plan.sheets; assert.deepEqual([at(gui, 60, 33), at(gui, 37, 125), at(gui, 100, 230)], [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]]);
+	const shown = renderGui({ sheet: gui, info: plan.info.gui, item: sheet(32, 32, () => [1, 2, 3, 255]) });
+	assert.deepEqual([shown.w, shown.h, shown.x, shown.y], [179, 12 + 166 + 20, 3, 12]); assert.deepEqual([at(shown, 23, 0), at(shown, 0, 92), at(shown, 3 + 60, 12 + 20)], [[255, 0, 0, 255], [0, 255, 0, 255], [1, 2, 3, 255]]);
+	const edited = again(plan, s => s.edit('gui', p => { p.erase(20, -12, 30, 12); p.rect(176, 5, 4, 4, '#ff00ff'); }));
+	assert.equal(at(edited.sheets.gui, 60, 33)[3], 0); assert.deepEqual([at(edited.sheets.gui, 217, 51), at(edited.sheets.gui, 100, 230)], [[255, 0, 255, 255], [0, 0, 255, 255]]);
+	const redone = again(plan, s => s.gui('chest_6', { title: 'y' }, p => p.fill('#ffffff'))); assert.deepEqual(redone.info.gui.origin, [40, 17]); assert.equal(at(redone.sheets.gui, 37, 125)[3], 0, 'nothing is left of the one before'); assert.equal(at(redone.sheets.gui, 100, 245)[3], 0);
+});
+test('big windows keep room around them', () => {
+	const big = run(s => s.gui('free', { size: [256, 200], player: false }, p => p.fill('#ffffff'))); assert.deepEqual([big.sheets.gui.w, big.info.gui.origin], [512, [128, 156]]);
+	const huge = run(s => s.gui('free', { size: [1000, 1024], player: false }, p => p.fill('#ffffff'))); assert.deepEqual([huge.sheets.gui.w, huge.info.gui.origin], [1024, [12, 0]]);
+});
+test('parts a mod shows by itself lie beside what is shown', () => {
+	const plan = again(plainGui(), s => s.edit('sheet', p => { assert.deepEqual([p.w, p.h, p.slots[0].x], [384, 256, 96]); p.rect(256, 0, 24, 17, '#ff0000'); }));
+	assert.equal(plan.sheets.gui.w, 384); assert.equal(renderGui({ sheet: plan.sheets.gui, info: plan.info.gui }).w, 176);
+	const redone = again(plan, s => s.gui('hopper', { title: 'y' }, p => p.fill('#ffffff'))); assert.deepEqual([redone.sheets.gui.w, at(redone.sheets.gui, 260, 5)], [384, [255, 0, 0, 255]]);
+});
+const corner = () => ({ info: { gui: { layout: 'furnace', title: 'x' } }, sheets: { gui: sheet(256, 256, (x, y) => x < 176 && y < 166 ? [x, y, 9, 255] : [0, 0, 0, 0]) } });
+test('a GUI from before, in the corner of its picture, can move to the middle', () => {
+	const plan = run(s => { s.edit('gui', p => { assert.deepEqual(p.room, [0, 0]); p.rect(-5, -5, 8, 8, '#ffffff'); }); }, corner()); assert.equal(plan.info.gui.origin, undefined); assert.deepEqual([at(plan.sheets.gui, 2, 2), at(plan.sheets.gui, 3, 3)], [[255, 255, 255, 255], [3, 3, 9, 255]]);
+	const moved = run(s => { s.center(); s.edit('gui', p => p.px(-1, -1, '#ffffff')); }, corner()); assert.deepEqual(moved.info.gui.origin, [40, 45]); assert.deepEqual([at(moved.sheets.gui, 39, 44), at(moved.sheets.gui, 40, 45), at(moved.sheets.gui, 215, 210), at(moved.sheets.gui, 10, 10)], [[255, 255, 255, 255], [0, 0, 9, 255], [175, 165, 9, 255], [0, 0, 0, 0]]);
+	const full = corner(); full.sheets.gui.data.set([1, 1, 1, 255], 200 * 4); assert.throws(() => run(s => s.center(), full), /beside/);
+	const redone = run(s => s.gui('furnace', {}, p => p.fill('#ffffff')), full); assert.equal(redone.info.gui.origin, undefined, 'parts of the user keep their place'); assert.deepEqual(at(redone.sheets.gui, 200, 0), [1, 1, 1, 255]);
+	assert.deepEqual(run(s => s.gui('furnace', {}, p => p.fill('#ffffff')), corner()).info.gui.origin, [40, 45]);
+});
+test('holes in the window of a chest are told, as the game shows its own window there', () => {
+	assert.equal(plainGui('chest_3').notes.join(), ''); assert.match(plainGui('chest_3', p => p.erase(0, 0, 9, 9)).notes.join(), /81 pixels.*grey/s); assert.equal(plainGui('furnace', p => p.erase(0, 0, 9, 9)).notes.join(), '');
 });
 test('what the game would spoil is told', () => {
 	const notes = fn => run(s => s.tooltip({ border: 9, frame_border: 10, text: '&7Texte' }, fn)).notes.join(' ');

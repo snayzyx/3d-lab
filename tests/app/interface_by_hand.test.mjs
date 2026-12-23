@@ -38,8 +38,16 @@ test('a text typed while Claude draws stays', async () => {
 	await page.evaluate(() => { const box = document.querySelector('[data-lab=preview] textarea'); box.value = 'à moi'; box.dispatchEvent(new Event('input')); box.dispatchEvent(new Event('change')); });
 	await done(); assert.equal(await page.evaluate(() => Project.lab_interface.tooltip.text), 'à moi'); assert.deepEqual(await pixel('frame', 42, 42), GREEN);
 });
+/** As they were made before the window moved to the middle */
+const toCorner = () => page.evaluate(() => { const t = Texture.all.find(t => t.lab_sheet == 'gui'), info = Project.lab_interface.gui, [x, y] = info.origin, copy = t.ctx.getImageData(x, y, 256 - x, 256 - y); t.ctx.clearRect(0, 0, 256, 256); t.ctx.putImageData(copy, 0, 0); delete info.origin; t.updateChangesAfterEdit(); });
+test('an older GUI moves to the middle with one button, and back with undo', async () => {
+	await open({ type: 'gui', layout: 'furnace' }); await settle(); const middle = page.locator('[data-lab=center]'); assert.equal(await middle.count(), 0);
+	await toCorner(); await page.evaluate(() => Texture.selected.select()); await middle.waitFor(); const [a, b] = [await pixel('gui', 5, 5), await pixel('gui', 100, 200)];
+	await middle.click(); await middle.waitFor({ state: 'detached' }); assert.deepEqual([await pixel('gui', 45, 50), (await pixel('gui', 5, 5))[3]], [a, 0]); assert.deepEqual(await page.evaluate(() => Project.lab_interface.gui.origin), [40, 45]);
+	await page.evaluate(() => Undo.undo()); await settle(200); assert.deepEqual([await pixel('gui', 5, 5), await pixel('gui', 100, 200)], [a, b]); assert.equal(await page.evaluate(() => Project.lab_interface.gui.origin), undefined);
+});
 test('what lies beside the window of a GUI stays, and can be drawn too', async () => {
-	await open({ type: 'gui', layout: 'furnace' }); await settle(); await paint('gui', 176, 0, 24, 17, '#ff0000');
+	await open({ type: 'gui', layout: 'furnace' }); await settle(); await toCorner(); await paint('gui', 176, 0, 24, 17, '#ff0000');
 	await ok("edit('gui',p=>{if(p.w!=176||p.h!=166||!p.slots.length)throw Error('size');p.rect(10,10,3,3,'#00ff00')})"); assert.deepEqual([await pixel('gui', 180, 5), await pixel('gui', 11, 11)], [RED, GREEN]);
 	const target = { nodes: [], faces: {}, area: { sheet: 'gui', boxes: [[176, 0, 10, 17]] } };
 	assert.match((await runTool(page, 'get_project', {}, target)).text, /edit\('sheet'/);
@@ -49,8 +57,8 @@ test('what lies beside the window of a GUI stays, and can be drawn too', async (
 });
 test('a GUI resized by hand keeps its size and its rows', async () => {
 	await open({ type: 'gui', layout: 'furnace' }); await settle(); await resize('gui', 512, 512, 'scale'); const far = await pixel('gui', 300, 100);
-	await ok("edit('gui',p=>p.rect(10,10,3,3,'#00ff00'))"); assert.deepEqual([await size('gui'), await pixel('gui', 300, 100), await pixel('gui', 11, 11)], [[512, 512], far, GREEN]);
-	await open({ type: 'gui', layout: 'furnace' }); await settle(); await resize('gui', 128, 128, 'crop'); await paint('gui', 0, 60, 128, 1, '#ff0000');
+	await ok("edit('gui',p=>p.rect(10,10,3,3,'#00ff00'))"); assert.deepEqual([await size('gui'), await pixel('gui', 300, 100), await pixel('gui', 51, 56)], [[512, 512], far, GREEN]);
+	await open({ type: 'gui', layout: 'furnace' }); await settle(); await toCorner(); await resize('gui', 128, 128, 'crop'); await paint('gui', 0, 60, 128, 1, '#ff0000');
 	await ok("edit('gui',p=>p.rect(10,10,3,3,'#00ff00'))"); assert.deepEqual([await size('gui'), await pixel('gui', 100, 60), await pixel('gui', 100, 59).then(p => p[0] == 255 && p[1] == 0), (await pixel('gui', 130, 59))[3]], [[256, 256], RED, false, 0]);
 });
 test('a new tab waits for the end of the stroke', async () => {

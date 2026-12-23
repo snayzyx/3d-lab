@@ -16,7 +16,9 @@ export interface Info {
 	/** The model it goes with */
 	item?: { name: string, picture?: string, colors?: string[] }
 	tooltip?: { text: string, background: { border: Border, stretch: boolean }, frame: { border: Border, stretch: boolean } }
-	gui?: { layout: string, title: string, text_color?: string, size?: number[], slots?: any[][], player?: boolean }
+	gui?: { layout: string, title: string, text_color?: string, size?: number[], slots?: any[][], player?: boolean
+		/** Where the window lies in its picture. Without it, in the corner, as they were at first */
+		origin?: number[] }
 }
 export interface Link { item: Info['item'], materials: Record<string, any> }
 export interface Options { type?: 'tooltip' | 'gui', layout?: string }
@@ -125,9 +127,9 @@ export function checkInfo(info: any): Info {
 		frame: { border: border(info.tooltip.frame?.border), stretch: !!info.tooltip.frame?.stretch },
 	};
 	if (info?.gui) {
-		const { layout, title, text_color, size, slots, player } = info.gui;
+		const { layout, title, text_color, size, slots, player, origin } = info.gui, placed = Array.isArray(origin) && origin.length == 2 && origin.every(n => Number.isInteger(n) && n >= 0 && n <= 1024);
 		makeLayout(layout, { size, slots, player });
-		made.gui = { layout, title: text(title, 200), ...(/^#[0-9a-f]{6}$/i.test(text_color) ? { text_color } : {}), ...(size ? { size } : {}), ...(slots ? { slots } : {}), ...(player === false ? { player } : {}) };
+		made.gui = { layout, title: text(title, 200), ...(/^#[0-9a-f]{6}$/i.test(text_color) ? { text_color } : {}), ...(size ? { size } : {}), ...(slots ? { slots } : {}), ...(player === false ? { player } : {}), ...(placed ? { origin } : {}) };
 	}
 	return made;
 }
@@ -183,6 +185,26 @@ export function addPlain(options: Options) {
 	writeSheets(sheets);
 	setInfo({ ...getInfo(), ...info });
 	findSheet(options.type == 'gui' ? 'gui' : 'frame')?.select();
+}
+
+/** Layers move as they are; the picture they make follows */
+export function moveLayers([x, y]: number[]) {
+	const texture = findSheet('gui');
+	if (!texture?.layers_enabled) return;
+	for (const layer of texture.layers as any[]) if (layer.type == 'pixel_layer') layer.offset = [layer.offset[0] + x, layer.offset[1] + y];
+	texture.updateLayerChanges(true);
+}
+/** Puts the window of an older GUI in the middle of its picture, to have room around it. Throws when something is in the way. */
+export function centerWindow() {
+	const made = createSheets({ info: getInfo(), sheets: readSheets() } as any);
+	made.api.center();
+	const { sheets, info } = made.finish() as any, textures = [findSheet('gui')];
+	Undo.initEdit({ textures, bitmap: true, lab: true } as any);
+	if (sheets.gui.w == textures[0].width && sheets.gui.h == textures[0].height) moveLayers(info.gui.origin);
+	writeSheets({ gui: sheets.gui });
+	setInfo({ ...getInfo(), gui: info.gui });
+	Undo.finishEdit('Centrer la GUI');
+	Project.saved = false;
 }
 
 /** A tab opened without a model takes the name of what is drawn in it */

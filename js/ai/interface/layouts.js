@@ -2,6 +2,8 @@
 const grid = (x, y, columns, rows, role = 'slot') => Array.from({ length: columns * rows }, (_, i) => [x + i % columns * 18, y + Math.floor(i / columns) * 18, 18, role]);
 
 const chest = rows => ({ name: `Coffre, ${rows} rangée${rows > 1 ? 's' : ''}`, size: [176, 114 + rows * 18], slots: grid(8, 18, 9, rows), inventory: 31 + rows * 18 });
+/** The menus that write their title at 8, 6, whatever its length: there it can draw the whole window, without a mod */
+export const TITLED = /^(chest_\d|hopper)$/;
 const ROLES = ['slot', 'input', 'fuel', 'result'];
 export const LAYOUTS = {
 	chest_1: chest(1), chest_2: chest(2), chest_3: chest(3), chest_4: chest(4), chest_5: chest(5), chest_6: chest(6),
@@ -12,6 +14,19 @@ export const LAYOUTS = {
 	anvil: { name: 'Enclume', size: [176, 166], slots: [[27, 47, 18, 'input'], [76, 47, 18, 'input'], [134, 47, 18, 'result']], title: [60, 6] },
 	free: { name: 'Cases libres', size: [176, 166], slots: [] },
 };
+
+/** Least room around a window */
+const MARGIN = 16;
+/** The side of the picture of a window, and where the window lies in it: in the middle, so that it can stick out all around */
+export function centerIn([w, h]) {
+	const side = Math.min(1024, Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(w, h) + MARGIN * 2))));
+	return { side, origin: [(side - w) >> 1, (side - h) >> 1] };
+}
+/** Where a window lies in its picture, and how much of the picture, from its corner, the game shows. Without `origin` it is only the window, in the corner. */
+export function placeOf(gui) {
+	const { size: [w, h] } = makeLayout(gui.layout, gui), [x, y] = gui.origin ?? [0, 0];
+	return { x, y, w, h, shown: gui.origin ? [x * 2 + w + w % 2, y * 2 + h + h % 2] : [w, h] };
+}
 
 /**
  * @param {{size?: number[], slots?: any[][], player?: boolean}} options only for `free`, except player

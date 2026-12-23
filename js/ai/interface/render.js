@@ -1,6 +1,6 @@
 /** Shows tooltips and GUIs the way the game draws them. Pictures are {w, h, data}, data as in a canvas. */
 import { glyph } from './font.js';
-import { makeLayout } from './layouts.js';
+import { makeLayout, placeOf } from './layouts.js';
 
 export const picture = (w, h) => ({ w, h, data: new Uint8ClampedArray(w * h * 4) });
 
@@ -97,17 +97,24 @@ export function renderTooltip({ background, frame, info }) {
 	return to;
 }
 
-/** The part of the sheet the game shows, with its texts, and the item in its slots. The item is drawn as finely as `scale` allows. */
+/** What there is to see of a window: itself and all that sticks out of it. `x` and `y` say where the window lies in there. */
+export function guiBounds(sheet, info) {
+	const { x, y, w, h, shown } = placeOf(info), right = Math.min(sheet.w, shown[0]), bottom = Math.min(sheet.h, shown[1]);
+	let [x0, y0, x1, y1] = [x, y, x + w, y + h];
+	for (let j = 0; j < bottom; j++) for (let i = 0; i < right; i++) if (sheet.data[(j * sheet.w + i) * 4 + 3]) { x0 = Math.min(x0, i); y0 = Math.min(y0, j); x1 = Math.max(x1, i + 1); y1 = Math.max(y1, j + 1); }
+	return { left: x0, top: y0, w: x1 - x0, h: y1 - y0, x: x - x0, y: y - y0 };
+}
+/** What the game shows of the sheet, with its texts, and the item in its slots. The item is drawn as finely as `scale` allows. */
 export function renderGui({ sheet, info, item, scale = 1 }) {
-	const layout = makeLayout(info.layout, info), [w, h] = layout.size, window = picture(w, h);
-	draw(window, sheet);
+	const layout = makeLayout(info.layout, info), [w] = layout.size, bounds = guiBounds(sheet, info), window = picture(bounds.w, bounds.h), { x: left, y: top } = bounds;
+	draw(window, sheet, -bounds.left, -bounds.top);
 	const color = info.text_color ?? '#404040', plain = text => readLines(text)[0].map(run => ({ ...run, color: /[&§][0-9a-f]/i.test(text) ? run.color : color }));
-	if (info.title) { const runs = plain(info.title); drawRuns(window, runs, layout.center ? Math.floor((w - width(runs)) / 2) : layout.title[0], layout.title[1], { shadow: false }); }
-	if (layout.label) drawRuns(window, plain('Inventaire'), ...layout.label, { shadow: false });
+	if (info.title) { const runs = plain(info.title); drawRuns(window, runs, left + (layout.center ? Math.floor((w - width(runs)) / 2) : layout.title[0]), top + layout.title[1], { shadow: false }); }
+	if (layout.label) drawRuns(window, plain('Inventaire'), left + layout.label[0], top + layout.label[1], { shadow: false });
 	const to = scale == 1 ? window : enlarge(window, scale);
 	const shown = [layout.slots.find(slot => slot.role != 'player'), layout.slots.find(slot => slot.role == 'result'), layout.slots.at(-9)].filter((slot, i, all) => slot && all.indexOf(slot) == i);
-	if (item) for (const { x, y } of shown) draw(to, resize(item, 16 * scale), x * scale, y * scale);
-	return to;
+	if (item) for (const { x, y } of shown) draw(to, resize(item, 16 * scale), (left + x) * scale, (top + y) * scale);
+	return { ...to, x: left, y: top };
 }
 /** To a square, each pixel the mean of those it stands for */
 export function resize(from, size) {

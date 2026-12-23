@@ -1,7 +1,7 @@
 /** Writes the pictures as a resource pack for Minecraft Java 1.21.2 and later. */
 import { fs, PathModule } from '../../native_apis';
-import { borders } from './render.js';
-import { makeLayout } from './layouts.js';
+import { borders, guiBounds } from './render.js';
+import { makeLayout, placeOf, TITLED } from './layouts.js';
 import { findSheet, getInfo, isInterface, readSheets } from './project.ts';
 
 /** 1.21.2, the first version with `tooltip_style` */
@@ -27,23 +27,21 @@ export function commandFor({ space, name, item }: PackOptions): string {
 // Without a mod, the title of a container can draw the picture: one character is the whole window, and two others move
 // the text to its edge and back. The items are drawn after the title, so they stay on top.
 
-/** The menus that write their title at 8, 6, whatever its length */
-const TITLED = /^(chest_\d|hopper)$/;
 const HOLDERS: Record<string, string> = { chest_3: 'barrel', chest_6: 'chest', hopper: 'hopper' };
 const [TO_EDGE, WINDOW, BACK] = ['\uE000', '\uE001', '\uE002'];
 
-/** The window alone, and how far the game moves on after drawing it */
-function cutWindow(): { canvas: HTMLCanvasElement, width: number } | null {
+/** The window with what sticks out of it, how far the game moves on after drawing it, and where the window lies in there */
+function cutWindow(): { canvas: HTMLCanvasElement, width: number, x: number, y: number } | null {
 	const { gui } = getInfo(), sheet = gui && findSheet('gui');
 	if (!sheet || !TITLED.test(gui.layout) || gui.player === false) return null;
-	const [w, h] = makeLayout(gui.layout, gui).size, canvas = document.createElement('canvas');
+	const { left, top, w, h, x, y } = guiBounds(readSheets().gui, gui), canvas = document.createElement('canvas');
 	canvas.width = w; canvas.height = h;
 	const ctx = canvas.getContext('2d');
-	ctx.drawImage(sheet.canvas, 0, 0);
+	ctx.drawImage(sheet.canvas, -left, -top);
 	const { data } = ctx.getImageData(0, 0, w, h);
 	let width = 0;
 	for (let i = 3; i < data.length; i += 4) if (data[i]) width = Math.max(width, (i >> 2) % w + 1);
-	return width ? { canvas, width } : null;
+	return width ? { canvas, width, x, y } : null;
 }
 const titleParts = ({ space, name }: PackOptions) => {
 	const { title, text_color } = getInfo().gui;
@@ -78,14 +76,14 @@ function plan({ space, name }: PackOptions): [string, () => string | Buffer][] {
 	}
 	const texture = gui && there.gui && findSheet('gui');
 	if (texture) {
-		const { size: [width, height], slots, title } = makeLayout(gui.layout, gui);
+		const { size: [width, height], slots, title } = makeLayout(gui.layout, gui), { x, y, shown } = placeOf(gui);
 		const pick = (player: boolean) => slots.filter(slot => (slot.role == 'player') == player).map(({ x, y, size, role }) => ({ x, y, ...(player ? {} : { role }), ...(size == 18 ? {} : { size }) }));
 		const window = cutWindow();
 		if (window) files.push([`assets/${space}/textures/font/${name}.png`, () => png(window)], [`assets/${space}/font/${name}.json`, () => json({ providers: [
-			{ type: 'space', advances: { [TO_EDGE]: -8, [BACK]: 7 - window.width } },
-			{ type: 'bitmap', file: `${space}:font/${name}.png`, ascent: 13, height, chars: [WINDOW] },
+			{ type: 'space', advances: { [TO_EDGE]: -8 - window.x, [BACK]: 7 + window.x - window.width } },
+			{ type: 'bitmap', file: `${space}:font/${name}.png`, ascent: 13 + window.y, height: window.canvas.height, chars: [WINDOW] },
 		] })]);
-		files.push([`${textures}/container/${name}.png`, () => png(texture)], [`assets/${space}/gui_layouts/${name}.json`, () => json({ texture: `${space}:textures/gui/container/${name}.png`, width, height, texture_size: texture.canvas.width, title: { x: title[0], y: title[1] }, ...(window ? { title_component: titleParts({ space, name, item: '' }) } : {}), slots: pick(false), player: pick(true) })]);
+		files.push([`${textures}/container/${name}.png`, () => png(texture)], [`assets/${space}/gui_layouts/${name}.json`, () => json({ texture: `${space}:textures/gui/container/${name}.png`, width, height, window: { x, y }, shown, texture_size: [texture.canvas.width, texture.canvas.height], title: { x: title[0], y: title[1] }, ...(window ? { title_component: titleParts({ space, name, item: '' }) } : {}), slots: pick(false), player: pick(true) })]);
 	}
 	return files;
 }

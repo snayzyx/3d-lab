@@ -3,7 +3,7 @@
  * Runs inside the script worker, and in the unit tests.
  */
 import { borders, readLines } from '../interface/render.js';
-import { makeLayout } from '../interface/layouts.js';
+import { centerIn, makeLayout, placeOf, TITLED } from '../interface/layouts.js';
 import { createMaterials, HELPERS } from './materials.js';
 import { Pixels, paintMaterial, ramp, readColor } from './paint.js';
 
@@ -58,6 +58,24 @@ class Sheet extends Pixels {
 	}
 }
 
+/** A window in its picture. Places count from its corner; what lies outside it sticks out, as far as the picture goes. */
+class Window extends Sheet {
+	constructor(whole, { x, y, w, h, shown }, slots, materials) {
+		super(w, h, materials);
+		this.data = null;
+		/** How far one can draw outside the window: left and right, above and below */
+		this.room = [x, y];
+		this.slots = slots;
+		this.reach = (i, j) => { i = Math.floor(i) + x; j = Math.floor(j) + y; return i >= 0 && j >= 0 && i < shown[0] && j < shown[1] ? [whole, i, j] : null; };
+	}
+	px(x, y, color) { const there = this.reach(x, y); if (there) there[0].px(there[1], there[2], color); }
+	get(x, y) { const there = this.reach(x, y); return there ? there[0].get(there[1], there[2]) : [0, 0, 0, 0]; }
+	erase(x, y, w = 1, h = 1) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const there = this.reach(x + i, y + j); if (there) there[0].erase(there[1], there[2]); } }
+}
+/** Room beside what is shown, for the parts a mod draws by itself */
+const STRIP = 128;
+const isBeside = ({ w, h, data }, [right, bottom]) => { for (let y = 0; y < h; y++) for (let x = y < bottom ? right : 0; x < w; x++) if (data[(y * w + x) * 4 + 3]) return true; return false; };
+
 /**
  * @param {{info?: any, sheets?: Record<string, {w: number, h: number, data: Uint8ClampedArray}>, materials?: object}} context
  */
@@ -67,15 +85,20 @@ export function createSheets(context = {}) {
 	const info = JSON.parse(JSON.stringify(context.info ?? {}));
 	const { mat, pix, paint } = createMaterials(materials, used);
 	let told = false;
-	/** The game reads windows from a square sheet. What lies beside the window belongs to the user, or to their mod. */
-	let whole = null, beside = context.sheets?.gui;
-	const naturalSide = ([w, h]) => Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(w, h))));
-	const windowSize = () => makeLayout(info.gui.layout, info.gui).size;
+	/** The picture of the window. What lies beside the part that is shown belongs to the user, or to their mod. */
+	let whole = null;
+	const current = () => info.gui && (whole ?? context.sheets?.gui);
+	/** Older ones have their window in the corner of a square sheet */
+	const cornerSide = ([w, h]) => Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(w, h))));
+	const place = () => placeOf(info.gui);
 	function wholeSheet() {
-		const side = naturalSide(windowSize()), from = whole ?? beside, w = Math.max(side, from?.w ?? 0), h = Math.max(side, from?.h ?? 0);
+		const { w: width, h: height } = place(), side = info.gui.origin ? centerIn([width, height]).side : cornerSide([width, height]), from = current(), w = Math.max(side, from?.w ?? 0), h = Math.max(side, from?.h ?? 0);
 		if (!whole || whole.w != w || whole.h != h) whole = new Sheet(w, h, materials, from);
-		if (sheets.gui) whole.lay(sheets.gui);
 		return whole;
+	}
+	function openWindow(fn) {
+		sheets.gui = wholeSheet();
+		fn(new Window(sheets.gui, place(), makeLayout(info.gui.layout, info.gui).slots, materials));
 	}
 
 	const readBorder = (value, name) => {
@@ -105,32 +128,44 @@ export function createSheets(context = {}) {
 		const { title = info.gui?.title ?? '', text_color, size, slots, player } = options;
 		const made = makeLayout(layout, { size, slots, player });
 		if (text_color) ramp(text_color);
-		if (info.gui && (whole || beside)) {
-			const old = windowSize();
-			// Enlarged by hand, it was no longer a sheet of the game
-			if ((whole ?? beside).w > Math.max(naturalSide(old), naturalSide(made.size))) whole = beside = null;
-			else { wholeSheet().erase(0, 0, ...old); delete sheets.gui; }
-		}
-		info.gui = { layout, title: String(title).slice(0, 200), ...(text_color ? { text_color } : {}), ...(size ? { size } : {}), ...(slots ? { slots } : {}), ...(player === false ? { player } : {}) };
-		sheets.gui = new Sheet(...made.size, materials);
-		sheets.gui.slots = made.slots;
-		fn(sheets.gui);
+		const old = current(), was = old && place(), { side, origin } = centerIn(made.size);
+		let corner = false, strip = null;
+		if (old && info.gui.origin) {
+			const { side } = centerIn([was.w, was.h]);
+			if (old.w == side + STRIP && isBeside(old, [side, old.h])) strip = { from: old, side };
+		} else if (old) corner = old.w <= Math.max(cornerSide([was.w, was.h]), cornerSide(made.size)) && isBeside(old, was.shown);
+		if (corner) wholeSheet().erase(0, 0, was.w, was.h);
+		else whole = new Sheet(side + (strip ? STRIP : 0), side, materials);
+		if (strip) for (let y = 0; y < Math.min(side, strip.from.h); y++) for (let x = 0; x < STRIP; x++) whole.px(side + x, y, Array.from(strip.from.data.subarray((y * strip.from.w + strip.side + x) * 4, (y * strip.from.w + strip.side + x) * 4 + 4)));
+		info.gui = { layout, title: String(title).slice(0, 200), ...(text_color ? { text_color } : {}), ...(size ? { size } : {}), ...(slots ? { slots } : {}), ...(player === false ? { player } : {}), ...(corner ? {} : { origin }) };
+		openWindow(fn);
+	}
+	/** Moves a window from the corner of its picture to the middle */
+	function center() {
+		const from = current();
+		if (!from) throw new Error('There is no gui to center.');
+		if (info.gui.origin) return;
+		const { w, h, shown } = place(), { side, origin } = centerIn([w, h]);
+		if (isBeside(from, shown)) throw new Error('Something is drawn beside the window in its picture. Moving the window would cover it.');
+		whole = sheets.gui = new Sheet(side, side, materials);
+		for (let y = 0; y < Math.min(h, from.h); y++) for (let x = 0; x < Math.min(w, from.w); x++) { const i = (y * from.w + x) * 4; whole.data.set(from.data.subarray(i, i + 4), ((y + origin[1]) * side + x + origin[0]) * 4); }
+		info.gui.origin = origin;
 	}
 	/** Paints over a picture that is already there */
 	function edit(name, fn) {
 		if (typeof fn != 'function') throw new Error("edit('background' | 'frame' | 'gui' | 'sheet', p => {...})");
-		if (name == 'sheet' && info.gui && (sheets.gui || beside)) {
-			const p = wholeSheet();
-			p.slots = makeLayout(info.gui.layout, info.gui).slots;
+		if (name == 'sheet' && current()) {
+			const { x: left, y: top, w, h } = place(), { side } = centerIn([w, h]);
+			if (info.gui.origin && wholeSheet().w == side && side < 1024) whole = new Sheet(side + STRIP, side, materials, whole);
+			const p = sheets.gui = wholeSheet();
+			p.slots = makeLayout(info.gui.layout, info.gui).slots.map(slot => ({ ...slot, x: slot.x + left, y: slot.y + top }));
 			fn(p);
-			sheets.gui = new Sheet(...windowSize(), materials, p);
 			return;
 		}
+		if (name == 'gui' && current()) return openWindow(fn);
 		const there = sheets[name] ?? (Object.hasOwn(context.sheets ?? {}, name) ? context.sheets[name] : null);
-		if (!['background', 'frame', 'gui'].includes(name) || !there) throw new Error(`There is no ${name} to edit. There is: ${Object.keys({ ...context.sheets, ...sheets }).join(', ') || 'nothing yet'}.`);
-		const layout = name == 'gui' && makeLayout(info.gui.layout, info.gui);
-		const p = there instanceof Sheet ? there : new Sheet(...(layout ? layout.size : [there.w, there.h]), materials, there);
-		if (layout) p.slots = layout.slots;
+		if (!['background', 'frame'].includes(name) || !there) throw new Error(`There is no ${name} to edit. There is: ${Object.keys({ ...context.sheets, ...sheets }).join(', ') || 'nothing yet'}.`);
+		const p = there instanceof Sheet ? there : new Sheet(there.w, there.h, materials, there);
 		fn(p);
 		sheets[name] = p;
 	}
@@ -143,14 +178,17 @@ export function createSheets(context = {}) {
 	function finish() {
 		if (!Object.keys(sheets).length && !told) throw new Error('The script drew nothing. Call tooltip, gui or edit.');
 		if (sheets.background || sheets.frame) checkTooltip(sheets, context.sheets ?? {}, info.tooltip, notes);
-		const out = {};
-		for (const name in sheets) {
-			const p = name == 'gui' ? wholeSheet() : sheets[name];
-			out[name] = { w: p.w, h: p.h, data: p.data };
+		if (sheets.gui && TITLED.test(info.gui.layout) && info.gui.player !== false) {
+			const { x, y, w, h } = place();
+			let holes = 0;
+			for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (whole.data[(j * whole.w + i) * 4 + 3] < 255) holes++;
+			if (holes) notes.push(`${holes} pixels inside the window are see-through. Without a mod, the game's own grey window shows there.`);
 		}
+		const out = {};
+		for (const name in sheets) out[name] = { w: sheets[name].w, h: sheets[name].h, data: sheets[name].data };
 		return { sheets: out, info, notes };
 	}
-	return { api: { mat, pix, paint, tooltip, gui, edit, text, ...HELPERS }, materials, used, finish };
+	return { api: { mat, pix, paint, tooltip, gui, center, edit, text, ...HELPERS }, materials, used, finish };
 }
 
 const NAMES = { background: 'The background', frame: 'The frame' };

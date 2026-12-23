@@ -6,9 +6,9 @@ import { runInSandbox } from '../studio/sandbox.ts';
 import { borrowed, materialsAtHand } from '../styles/library.ts';
 import type { Area, Target, ToolDef, ToolResult } from '../types.ts';
 import { touchedSince, type Steps } from '../visits.ts';
-import { makeLayout } from './layouts.js';
-import { checkInfo, findSheet, getInfo, nameAfterContent, readSheets, setInfo, SHEETS, writeSheets, type Sheet, type SheetName } from './project.ts';
-import { draw as put, enlarge, picture, renderGui, renderTooltip, tooltipSize } from './render.js';
+import { makeLayout, placeOf } from './layouts.js';
+import { checkInfo, findSheet, getInfo, moveLayers, nameAfterContent, readSheets, setInfo, SHEETS, writeSheets, type Sheet, type SheetName } from './project.ts';
+import { draw as put, enlarge, guiBounds, picture, renderGui, renderTooltip, tooltipSize } from './render.js';
 
 const MAX_TRIES = 3;
 const MAX_SIDE = 1024;
@@ -33,7 +33,7 @@ export const FLAT_TOOLS: ToolDef[] = [
 	},
 ];
 
-/** Where there is anything outside the window: left, top, right, bottom */
+/** Where there is anything outside what is shown: left, top, right, bottom */
 function besideWindow({ w, h, data }: Sheet, [width, height]: number[]): number[] | null {
 	let found: number[] | null = null;
 	for (let y = 0; y < h; y++) for (let x = y < height ? width : 0; x < w; x++) if (data[(y * w + x) * 4 + 3]) found = found ? [Math.min(found[0], x), found[1], Math.max(found[2], x), y] : [x, y, x, y];
@@ -43,6 +43,8 @@ const describeBorder = ({ border, stretch }: any) => `border ${JSON.stringify(bo
 function describe(target: Target | null): string {
 	const { item, tooltip, gui } = getInfo(), sheets = readSheets();
 	const lines = ['Interface for Minecraft Java.'];
+	/** What the places of the selection count from */
+	let from = [0, 0];
 	if (item) lines.push(`It goes with the item "${item.name}"${item.colors?.length ? `, whose main colours are ${item.colors.join(' ')}` : ''}.`);
 	const part = (name: 'background' | 'frame') => sheets[name] ? `${name} ${sheets[name].w} x ${sheets[name].h}, ${describeBorder(tooltip[name])}` : `no ${name}, it was deleted or its file is missing`;
 	lines.push(tooltip && (sheets.frame || sheets.background)
@@ -51,13 +53,19 @@ function describe(target: Target | null): string {
 	if (gui && sheets.gui) {
 		const { size, slots } = makeLayout(gui.layout, gui);
 		lines.push(`GUI: ${gui.layout}, ${size.join(' x ')}, title ${JSON.stringify(gui.title)}${gui.layout == 'free' ? `, slots ${JSON.stringify(slots.filter(slot => slot.role != 'player').map(slot => [slot.x, slot.y, slot.size, slot.role]))}` : ''}`);
-		const beside = besideWindow(sheets.gui, size);
-		if (beside) lines.push(`Beside the window, in the same picture of ${sheets.gui.w} x ${sheets.gui.h}, something is drawn at x ${beside[0]} to ${beside[2]}, y ${beside[1]} to ${beside[3]}. edit('sheet', p => ...) reaches it.`);
-		if (target?.area?.sheet == 'gui' && target.area.boxes.some(([x, y, w, h]) => x + w > size[0] || y + h > size[1])) lines.push("The selected area lies beside the window: draw there with edit('sheet', p => ...).");
+		const place = placeOf(gui), { x, y, shown } = place, all = guiBounds(sheets.gui, gui);
+		lines.push(gui.origin ? `Room to draw outside the window: ${x} pixels left and right, ${y} above and below.` : "The window sits in the corner of its picture, without room around it. center() moves it to the middle.");
+		if (all.w > place.w || all.h > place.h) lines.push(`Something sticks out of the window: the whole goes from x ${-all.x} to ${all.w - all.x - 1}, y ${-all.y} to ${all.h - all.y - 1}.`);
+		const beside = besideWindow(sheets.gui, shown);
+		if (beside) lines.push(`Beside what is shown, in the same picture of ${sheets.gui.w} x ${sheets.gui.h}, something is drawn at x ${beside[0]} to ${beside[2]}, y ${beside[1]} to ${beside[3]}. edit('sheet', p => ...) reaches it.`);
+		if (target?.area?.sheet == 'gui') {
+			if (target.area.boxes.some(([x, y, w, h]) => x + w > shown[0] || y + h > shown[1])) lines.push("The selected area lies beside the window: draw there with edit('sheet', p => ...), whose places these are.");
+			else from = [x, y];
+		}
 	} else lines.push('GUI: none yet.');
 	const materials = Object.entries(materialsAtHand()).map(([name, m]: [string, any]) => m.kind ? `${name} (${m.kind} ${m.color})` : name).join(', ');
 	if (materials) lines.push(`Materials ready to use: ${materials}`);
-	if (target?.area) lines.push(`The user selected an area of the ${target.area.sheet}, you may only change this: ${target.area.boxes.slice(0, 12).map(([x, y, w, h]) => `x ${x} to ${x + w - 1}, y ${y} to ${y + h - 1}`).join('; ')}`);
+	if (target?.area) lines.push(`The user selected an area of the ${target.area.sheet}, you may only change this: ${target.area.boxes.slice(0, 12).map(([x, y, w, h]) => `x ${x - from[0]} to ${x - from[0] + w - 1}, y ${y - from[1]} to ${y - from[1] + h - 1}`).join('; ')}`);
 	return lines.join('\n');
 }
 
@@ -100,8 +108,11 @@ function* runScript({ script }: { script?: string }, target: Target | null): Ste
 		if (!Object.hasOwn(SHEETS, name) || ![w, h].every(n => Number.isInteger(n) && n > 0 && n <= MAX_SIDE) || !(data instanceof Uint8ClampedArray) || data.length != w * h * 4) throw new ToolError('This picture cannot be used.');
 		sheets[name as SheetName] = withStrokes(before.sheets[name], now[name as SheetName], { w, h, data });
 	}
+	const moved = sheets.gui && before.info.gui && JSON.stringify(info.gui.origin) != JSON.stringify(before.info.gui.origin);
+	if (moved && before.sheets.gui && now.gui && !same(before.sheets.gui, now.gui)) throw new ToolError('The user painted on the GUI while its window was moved. Nothing was drawn. Run it again.');
 	const { area } = target ?? {};
 	if (area) {
+		if (moved) throw new ToolError('The user selected an area: the window stays where it is in its picture. Use edit().');
 		const other = Object.keys(sheets).find(name => name != area.sheet && !same(sheets[name as SheetName], now[name as SheetName]));
 		if (other) throw new ToolError(`The user selected an area of the ${area.sheet}: the ${other} stays as it is.`);
 		if (!sheets[area.sheet]) throw new ToolError(`The user selected an area of the ${area.sheet}: draw there.`);
@@ -112,6 +123,7 @@ function* runScript({ script }: { script?: string }, target: Target | null): Ste
 	}
 	AiEdit.mutate(() => {
 		const chosen = (Texture.selected as any)?.lab_sheet;
+		if (moved && !before.info.gui.origin && now.gui?.w == sheets.gui.w && now.gui.h == sheets.gui.h) moveLayers(info.gui.origin);
 		writeSheets(sheets);
 		setInfo(info);
 		nameAfterContent();
@@ -173,7 +185,7 @@ function look(): ToolResult {
 	const add = (text: string, p: Sheet) => content.push({ type: 'text', text }, { type: 'image', data: toPng(p), mimeType: 'image/png' });
 	if (tooltip && (sheets.frame || sheets.background)) add('The tooltip with its text, and below with its first line only:', showTooltip(sheets, tooltip));
 	if (gui && sheets.gui) {
-		const scale = makeLayout(gui.layout, gui).size[0] > 300 ? 2 : 3, p = renderGui({ sheet: sheets.gui, info: gui, item: itemPicture(item?.picture), scale });
+		const { w, h } = guiBounds(sheets.gui, gui), scale = Math.max(w, h) > 300 ? 2 : 3, p = renderGui({ sheet: sheets.gui, info: gui, item: itemPicture(item?.picture), scale });
 		add('The window:', onBackdrop([{ p, x: 12, y: 12 }], p.w + 24, p.h + 24));
 	}
 	if (!content.length) throw new ToolError('There is nothing to look at yet.');
