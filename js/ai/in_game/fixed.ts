@@ -15,14 +15,18 @@ export interface Fixed {
 	lift: number
 	depth: number
 	height: number
+	/** What the middle of the item is, in the units of the model */
+	middle: number[]
+	/** Its lowest and highest corners there */
+	box: [number[], number[]]
 }
 export const shownCubes = () => (Cube.all as Cube[]).filter(cube => cube.visibility !== false && cube.export !== false);
 
-export function makeFixed(): Fixed {
-	const root = (Project as any).model_3d as THREE.Object3D;
-	root.updateMatrixWorld(true);
-	const base = root.matrixWorld.clone().invert(), textures = new Map<string, Texture>(), all = new THREE.Box3(), seen = new THREE.Box3();
-	const parts = shownCubes().map(cube => {
+/** `cubes` as they stand in `within`: the whole model, or a bone of it */
+export function makeFixed(cubes = shownCubes(), within: THREE.Object3D = (Project as any).model_3d): Fixed {
+	((Project as any).model_3d as THREE.Object3D).updateMatrixWorld(true);
+	const base = within.matrixWorld.clone().invert(), textures = new Map<string, Texture>(), all = new THREE.Box3(), seen = new THREE.Box3();
+	const parts = cubes.map(cube => {
 		const place = new THREE.Vector3(), turn = new THREE.Quaternion(), grown = new THREE.Vector3();
 		const world = base.clone().multiply(cube.mesh.matrixWorld);
 		world.decompose(place, turn, grown);
@@ -54,5 +58,5 @@ export function makeFixed(): Fixed {
 		gui: hold(0.75, [30, 225, 0]), ground: hold(0.4, [0, 0, 0], [0, 3, 0]), fixed: hold(0.8, [0, 180, 0]), head: hold(1, [0, 180, 0], [0, 14, 0]),
 		thirdperson_righthand: hold(0.5, [75, 45, 0], [0, 2.5, 0]), thirdperson_lefthand: hold(0.5, [75, 45, 0], [0, 2.5, 0]), firstperson_righthand: hold(0.5, [0, 45, 0]), firstperson_lefthand: hold(0.5, [0, 225, 0]),
 	};
-	return { model: { textures: Object.fromEntries([...textures.keys()].map(key => [key, key])), elements, display }, textures, scale: round(scale), lift: round((middle[1] - seen.min.y) / 16), depth: span.z / 16, height: span.y / 16 };
+	return { model: { textures: Object.fromEntries([...textures.keys()].map(key => [key, key])), elements, display }, textures, scale: round(scale), lift: round((middle[1] - seen.min.y) / 16), depth: span.z / 16, height: span.y / 16, middle: middle.map(n => round(n)), box: [seen.min.toArray(), seen.max.toArray()].map(corner => corner.map(n => round(n))) as [number[], number[]] };
 }

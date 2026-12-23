@@ -28,8 +28,17 @@ export interface Sent {
 	warning: string | null
 	/** For a model that is not an item by itself */
 	fixed?: Fixed
+	/** Where its pictures are in the pack, by the names its model has for them */
+	textures: Record<string, string>
 }
 
+export function writeFiles(root: string, files: [string, string | Buffer][]) {
+	for (const [file, content] of files) {
+		const place = PathModule.join(root, ...file.split('/'));
+		fs.mkdirSync(PathModule.dirname(place), { recursive: true });
+		fs.writeFileSync(place, content);
+	}
+}
 const toJson = (value: object) => JSON.stringify(value, null, '\t') + '\n';
 const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -109,16 +118,12 @@ export function send(game: Game, { name, item, label, enable = false }: SendOpti
 	if (free && !knows(game, FREE_TURNS)) throw new Error(`Ce type de modèle demande Minecraft ${FREE_TURNS} ou plus récent, et ce jeu est en ${game.version}.`);
 	const styled = knows(game, '1.21.2');
 	if (flat && !styled) throw new Error(`Les tooltips et les GUI demandent Minecraft 1.21.2 ou plus récent, et ce jeu est en ${game.version}.`);
-	const fixed = free ? makeFixed() : undefined, files = flat ? [] : modelFiles(name, fixed);
+	const fixed = free ? makeFixed() : undefined, files = flat ? [] : modelFiles(name, fixed), textures = fixed?.model.textures ?? {};
 	if (!flat && styled) files.push([`assets/${SPACE}/items/${name}.json`, toJson({ model: { type: 'minecraft:model', model: `${SPACE}:item/${name}` } })]);
 	if (!fs.existsSync(PathModule.join(root, 'pack.mcmeta'))) files.unshift(['pack.mcmeta', toJson({ pack: { description: 'Essais de 3D-Lab', pack_format: 15, supported_formats: { min_inclusive: 15, max_inclusive: 999 }, min_format: 15, max_format: 999 } })]);
-	for (const [file, content] of files) {
-		const place = PathModule.join(root, ...file.split('/'));
-		fs.mkdirSync(PathModule.dirname(place), { recursive: true });
-		fs.writeFileSync(place, content);
-	}
+	writeFiles(root, files);
 	const window = flat ? writePack(root, { space: SPACE, name, item }).gui_command : null;
 	const has = { model: fs.existsSync(modelFile(root, name)), tooltip: styled && fs.existsSync(tooltipFile(root, name)) };
 	const { give, place } = commands(game, name, item, label, has, styled ? null : register(root, name), fixed);
-	return { folder: root, give, place: flat ? null : place, gui: window, enabled: enable && enablePack(game), warning: flat ? null : findWarning(game, fixed), fixed };
+	return { folder: root, give, place: flat ? null : place, gui: window, enabled: enable && enablePack(game), warning: flat ? null : findWarning(game, fixed), fixed, textures };
 }

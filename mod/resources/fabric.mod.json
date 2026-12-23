@@ -1,0 +1,11 @@
+{
+	"schemaVersion": 1,
+	"id": "dlab",
+	"version": "1.0.0",
+	"name": "3D-Lab",
+	"description": "Joue dans le jeu ce que l'éditeur 3D-Lab envoie : animations, os, vitesse.",
+	"license": "GPL-3.0-or-later",
+	"environment": "client",
+	"mixins": ["dlab.mixins.json"],
+	"depends": { "fabricloader": ">=0.16", "minecraft": ">=26.1-" }
+}

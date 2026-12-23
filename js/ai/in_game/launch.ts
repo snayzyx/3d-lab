@@ -27,31 +27,33 @@ export function writeOptions(folder: string, { data }: Runtime) {
 
 /** Alone in a world of one's own, the game asks for no account */
 const PLAYER = { name: 'Joueur', uuid: '00000000000030008000000000000003' };
-let game: import('node:child_process').ChildProcess | null = null;
-export const isOpen = (folder: string) => !!game || isPlaying(folder);
+const running = new Map<string, import('node:child_process').ChildProcess>();
+export const isOpen = (folder: string) => running.has(folder) || isPlaying(folder);
 
-export function commandLine(runtime: Runtime, folder: string): [string, string[]] {
+/** `modded`: started by Fabric, with what is in the folder `mods` */
+export function commandLine(runtime: Runtime, folder: string, modded: boolean): [string, string[]] {
 	const natives = join(folder, 'natives');
 	return [runtime.java, [
 		'-Xmx2G', ...runtime.switches,
 		'--enable-native-access=ALL-UNNAMED', '--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED',
 		`-Djava.library.path=${natives}`, `-Djna.tmpdir=${natives}`, `-Dorg.lwjgl.system.SharedLibraryExtractPath=${natives}`, `-Dio.netty.native.workdir=${natives}`,
 		'-Dminecraft.launcher.brand=3D-Lab', '-Dminecraft.launcher.version=1',
-		'-cp', [...runtime.libraries, runtime.jar].join(delimiter), 'net.minecraft.client.main.Main',
+		'-cp', [...runtime.libraries, ...(modded ? runtime.fabric : []), runtime.jar].join(delimiter), modded ? 'net.fabricmc.loader.impl.launch.knot.KnotClient' : 'net.minecraft.client.main.Main',
 		'--username', PLAYER.name, '--uuid', PLAYER.uuid, '--accessToken', '0', '--version', runtime.version, '--versionType', '3D-Lab',
 		'--gameDir', folder, '--assetsDir', runtime.assets, '--assetIndex', runtime.index, '--width', '1280', '--height', '720', '--quickPlaySingleplayer', WORLD,
 	]];
 }
 /** `failed` hears why it closed by itself, if it does */
-export function launch(runtime: Runtime, folder: string, failed: (log: string) => void) {
-	const log = join(folder, 'lancement.log'), [file, args] = commandLine(runtime, folder), [command, ...first] = places.java ?? [file];
+export function launch(runtime: Runtime, folder: string, modded: boolean, failed: (log: string) => void) {
+	const log = join(folder, 'lancement.log'), [file, args] = commandLine(runtime, folder, modded), [command, ...first] = places.java ?? [file];
 	fs.mkdirSync(join(folder, 'natives'), { recursive: true });
 	const out = fs.openSync(log, 'w');
-	const child = game = child_process.spawn(command, [...first, ...args], { cwd: folder, detached: true, stdio: ['ignore', out, out] });
+	const child = child_process.spawn(command, [...first, ...args], { cwd: folder, detached: true, stdio: ['ignore', out, out] });
 	fs.closeSync(out);
 	child.unref();
+	running.set(folder, child);
 	const over = (bad: boolean) => {
-		if (game == child) game = null;
+		if (running.get(folder) == child) running.delete(folder);
 		let text = '';
 		if (bad) try { text = fs.readFileSync(log, 'utf8').slice(-3000); } catch {}
 		if (bad) failed(text);

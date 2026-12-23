@@ -25,6 +25,28 @@ Lance `dist-electron\3D-Lab_x64_5.2.4.exe`. Il n'y a rien à installer. Claude C
 - **Modèle et effort** : les deux listes sous le message. « Par défaut » reprend les réglages de Claude Code. L'effort moyen suffit pour presque tout et consomme nettement moins ; garde l'effort élevé pour les grosses créatures.
 - **Tokens** : le chat affiche le temps et les tokens de chaque message. Laisse le curseur dessus pour le détail.
 
+- **Style d'un modèle** : **Outils > Enregistrer le style** garde ses matières et son allure sous un nom. Choisis-le ensuite dans la liste sous le message, ou écris « dans le style de … », pour que les modèles suivants aillent avec.
+
+### Tester en jeu
+
+Clique sur la manette au-dessus du chat. 3D-Lab ouvre Minecraft tout seul dans un monde de test, avec ton modèle en main et devant toi, ou ta GUI ouverte. Tes mondes et tes profils ne sont pas touchés. Clique encore après un changement : le jeu se met à jour tout seul.
+
+Il faut avoir déjà lancé la version voulue une fois depuis ton launcher (Modrinth, officiel, Prism). La plus récente est prise par défaut. Clic droit sur la manette pour en changer, ou pour envoyer le modèle dans ton propre profil.
+
+Avec Minecraft 26.1 ou plus récent et Fabric, 3D-Lab ajoute son petit mod à ce monde de test. Il joue les animations et donne ces touches :
+
+| Touche | Effet |
+| --- | --- |
+| ← → | animation suivante ou précédente, ou pose de base |
+| ↑ ↓ | vitesse, de ×0,1 à ×2 ; en pause, image par image |
+| K | pause |
+| R | reprendre au début |
+| B | montrer les pivots ; vise une partie pour voir son nom, son parent, ses cubes et son pivot |
+| N | jour ou nuit |
+| H | revoir les touches |
+
+Sans Fabric, ou avec une version plus ancienne, le modèle s'affiche sans bouger et le jeu se met à jour avec F3 + T. Les particules et les sons des animations ne sont pas joués, et les maillages (meshes) ne s'affichent pas : le jeu ne connaît que les cubes.
+
 ### Tooltips et GUI
 
 - **Demander** : depuis un modèle ouvert, écris « fais-moi le tooltip assorti » ou « fais-moi une GUI de coffre, 3 rangées ». Claude ouvre un onglet Interface et reprend les couleurs et les matières du modèle. Tu peux aussi passer par **Outils > Créer un tooltip ou une GUI…**.
@@ -48,6 +70,12 @@ npm test                # tous les essais, sans appeler Claude
 npm run build-windows   # refait l'exécutable dans dist-electron
 ```
 
+Le mod de test est dans `mod`. L'app livre `assets/3d-lab-mod.jar`, à refaire après un changement (JDK 25, et au moins un Minecraft 26.1 ou plus récent avec Fabric dans Modrinth) :
+
+```
+node mod/build.mjs
+```
+
 Essais avec le vrai Claude (ils consomment ton abonnement) :
 
 ```
@@ -58,7 +86,7 @@ node tests/live/criteria.mjs base essais
 node tests/live/criteria.mjs "make:bedrock:un petit robot" essais
 ```
 
-Le code propre à 3D-Lab est dans `js/ai`, `electron/ai`, `css/ai.css` et `tests`. Les lignes changées dans les fichiers d'origine portent un commentaire `3D-Lab` :
+Le code propre à 3D-Lab est dans `js/ai`, `electron/ai`, `css/ai.css`, `mod` et `tests`. Les lignes changées dans les fichiers d'origine portent un commentaire `3D-Lab` :
 
 ```
 git grep -n "3D-Lab"

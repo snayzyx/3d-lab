@@ -105,3 +105,48 @@ test('the settings lead to the user\'s own game, and that is kept', async () => 
 	await page.evaluate(() => { Dialog.open.setFormValues({ game: 'test:1.21.11' }); Dialog.open.confirm(); }); await closed(count + 1); assert.match((await started()).at(-1).cwd, /1\.21\.11$/);
 	const level = zlib.gunzipSync(await fs.readFile(path.join(home('1.21.11'), 'saves/3D-Lab/level.dat'))); assert.ok(level.includes('WorldGenSettings'));
 });
+
+/** Fabric next to a version of the game, as the launcher leaves it */
+const FABRIC = [...LIBS.slice(0, 4), { name: 'org.ow2.asm:asm:9.10' }, { name: 'net.fabricmc:fabric-loader:0.20.1' }, { name: 'net.fabricmc:sponge-mixin:0.17' }];
+const scene = async () => JSON.parse(await fs.readFile(path.join(home('26.6'), '3dlab/scene.json'), 'utf8'));
+const lines = (name, v) => show(name, v);
+test('with Fabric at hand, the mod of 3D-Lab goes along by itself', async () => {
+	for (const file of ['org/ow2/asm/asm/9.10/asm-9.10.jar', 'net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar', 'net/fabricmc/sponge-mixin/0.17/sponge-mixin-0.17.jar']) await put(path.join(appdata, 'ModrinthApp/meta/libraries', file));
+	await version('26.6', 5300, 25); await version('26.6', 5300, 25, { libraries: FABRIC });
+	const count = (await started()).length; await mode('open'); await newProject(page, 'free');
+	const r = await runTool(page, 'build', { script: "mat('a','#c04040');group('corps',[0,8,0],()=>{box('tronc','a',[0,8,0],[70,60,20]);group('bras',[20,40,0],[0,0,30],()=>{box('main','a',[4,-20,0],[6,30,6],{rot:[20,0,0]})})});box('socle','a',[0,0,0],[30,2,30]);anim('marche',2,'loop',k=>{k.rot('bras',{0:[0,0,0],.5:[60,20,0],1:[0,0,0]});k.pos('corps',{0:[0,0,0],.3:[0,6,0],1:[0,0,0]});k.scale('corps',{0:[1,1,1],.5:[1.3,1.3,1.3],1:[1,1,1]})})" }); assert.equal(r.error, false, r.text);
+	const done = await play({ name: 'geant' }); assert.equal(done.error, undefined, done.error); assert.equal(done.modded, true); await closed(count + 1);
+	const { args } = (await started()).at(-1), jars = args[args.indexOf('-cp') + 1].split(path.delimiter).map(f => path.basename(f));
+	assert.ok(args.includes('net.fabricmc.loader.impl.launch.knot.KnotClient')); assert.ok(!args.includes('net.minecraft.client.main.Main')); for (const name of ['fabric-loader-0.20.1.jar', 'sponge-mixin-0.17.jar', 'asm-9.10.jar']) assert.equal(jars.filter(j => j == name).length, 1, name);
+	const mod = await fs.readFile(path.join(home('26.6'), 'mods/3d-lab.jar')); assert.ok(mod.includes('fabric.mod.json') && mod.includes('fr/dlab/'), 'the real mod');
+	assert.doesNotMatch(await lines('front', '26.6'), /summon/, 'the mod puts the model there itself');
+});
+test('the game gets every bone with its movement, as the editor shows it', async () => {
+	const { bones, animations } = await scene(); assert.deepEqual(bones.map(b => [b.name, b.cubes, b.parent]).sort(), [['', 1, -1], ['bras', 1, bones.findIndex(b => b.name == 'corps')], ['corps', 1, -1]].sort());
+	assert.deepEqual(animations.map(a => [a.name, a.length, a.loop, a.count]), [['marche', 2, 'loop', 41]]); assert.equal(animations[0].tracks[bones.findIndex(b => !b.name)], null, 'what stays still weighs nothing');
+	const models = await Promise.all(bones.map(async b => { const item = JSON.parse(await fs.readFile(path.join(home('26.6'), `resourcepacks/3D-Lab/assets/3dlab/items/${b.model.split(':')[1]}.json`), 'utf8')); return JSON.parse(await fs.readFile(path.join(home('26.6'), `resourcepacks/3D-Lab/assets/3dlab/models/${item.model.model.split(':')[1]}.json`), 'utf8')); }));
+	for (const m of models) for (const e of m.elements) { for (const n of [...e.from, ...e.to]) assert.ok(n >= -16 && n <= 32, String(n)); for (const f of Object.values(e.faces)) assert.match(m.textures[f.texture.slice(1)], /^3dlab:item\/geant/); }
+	const off = await page.evaluate(({ bones, animation, models }) => {
+		const before = Timeline.time, r = Math.PI / 180; let worst = 0;
+		for (const frame of [0, 7, 20, 33]) {
+			Timeline.time = frame / 20; Animator.showDefaultPose(true); Animator.stackAnimations([Blockbench.Animation.all[0]], false, {}, { effects: false }); Project.model_3d.updateMatrixWorld(true);
+			const base = Project.model_3d.matrixWorld.clone().invert();
+			bones.forEach((bone, i) => { const track = animation.tracks[i], pose = !track ? bone.rest : track.length == 10 ? track : track.slice(frame * 10, frame * 10 + 10), world = new THREE.Matrix4().compose(new THREE.Vector3(...pose.slice(0, 3)).multiplyScalar(16), new THREE.Quaternion(...pose.slice(3, 7)), new THREE.Vector3(...pose.slice(7)));
+				for (const e of models[i].elements) { const cube = Cube.all.find(c => c.name == e.name), real = base.clone().multiply(cube.mesh.matrixWorld), { x = 0, y = 0, z = 0, origin = [0, 0, 0] } = e.rotation ?? {}, o = new THREE.Vector3(...origin);
+					for (const side of ['from', 'to']) { const seen = new THREE.Vector3(...cube[side].map((n, j) => n - cube.origin[j])).applyMatrix4(real), made = new THREE.Vector3(...e[side]).sub(o).applyEuler(new THREE.Euler(x * r, y * r, z * r, 'ZYX')).add(o).subScalar(8).multiplyScalar(bone.scale).add(new THREE.Vector3(...bone.middle)).applyMatrix4(world); worst = Math.max(worst, seen.distanceTo(made)); } } });
+		}
+		Timeline.time = before; Animator.showDefaultPose(); return worst;
+	}, { bones, animation: animations[0], models }); assert.ok(off < 0.05, String(off));
+});
+test('the open game brings itself up to date', async () => {
+	const { stamp } = await scene(), before = await lines('tick', '26.6'); await page.evaluate(() => { Texture.all[0].name = 'autre'; }); await play({ name: 'geant' });
+	assert.notEqual((await scene()).stamp, stamp); assert.equal(await lines('tick', '26.6'), before, 'the player stays where they are');
+	await page.evaluate(() => Lab.Interfaces.open({ type: 'gui', layout: 'chest_3' }, null)); await play({ name: 'coffre' }); const { bones, gui } = await scene(); assert.deepEqual([bones, gui], [[], [0, -59, 3]]); assert.match(await lines('show', '26.6'), /toute seule/);
+	await page.evaluate(() => localStorage.removeItem('lab_in_game')); await sword('Marteau'); await button(page).click(); await toast('tout seul');
+	const count = (await started()).length; await page.evaluate(() => Lab.InGame.play(Lab.InGame.findRuntimes().find(r => r.version == '1.21.11'), { name: 'essai', item: 'stick' }, () => {})); await closed(count + 1); await mode('close'); await new Promise(r => setTimeout(r, 200));
+});
+test('without Fabric it still opens, and says so when there is something to animate', async () => {
+	const count = (await started()).length; await newProject(page, 'free'); const r = await runTool(page, 'build', { script: "group('g',[0,0,0],()=>box('b',mat('a','#c04040'),[0,0,0],[8,8,8]));anim('marche',1,k=>k.rot('g',{0:[0,0,0],1:[90,0,0]}))" }); assert.equal(r.error, false, r.text);
+	const done = await page.evaluate(() => Lab.InGame.play(Lab.InGame.findRuntimes().find(r => r.version == '26.3'), { name: 'essai', item: 'stick' }, () => {})); assert.equal(done.modded, false); await closed(count + 1);
+	assert.match(await lines('front', '26.3'), /summon item_display/); assert.match(await lines('show', '26.3'), /Fabric/); await assert.rejects(fs.access(path.join(home('26.3'), 'mods/3d-lab.jar')));
+});

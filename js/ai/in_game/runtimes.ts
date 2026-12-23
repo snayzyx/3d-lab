@@ -13,6 +13,8 @@ export interface Runtime {
 	java: string
 	/** Switches this version asks of Java */
 	switches: string[]
+	/** What Fabric needs on top, when a launcher has it for this version */
+	fabric: string[] | null
 }
 interface Java { file: string, major: number }
 
@@ -78,16 +80,18 @@ function make(json: any, jar: string, root: { libraries: string, assets: string 
 	const least = own.java_version ?? json.javaVersion?.majorVersion ?? json.compatibleJavaMajors?.[0];
 	const [java] = javas.filter(({ major }) => major >= least).sort((a, b) => a.major - b.major);
 	if (!java) return null;
-	const libraries = [...new Set<string>([...json.libraries, ...more].filter(library => isForHere(library) && !LOADERS.test(library.name)).map(library => join(root.libraries, pathOf(library.name))))];
+	const files = (list: any[]) => [...new Set<string>(list.map(library => join(root.libraries, pathOf(library.name))))];
+	const libraries = files([...json.libraries, ...more].filter(library => isForHere(library) && !LOADERS.test(library.name)));
 	if (!libraries.length || !libraries.every(exists)) return null;
 	const switches = (json.arguments?.jvm ?? []).filter((value: any) => typeof value == 'string' && value.startsWith('-XX:'));
-	return { version: own.id, data: own.world_version, jar, libraries, assets: root.assets, index, java: java.file, switches };
+	const loader = files(json.libraries.filter(({ name }: any) => name.startsWith('net.fabricmc:'))), fabric = loader.some(file => /fabric-loader-[^\\/]+$/.test(file)) && loader.every(exists) ? loader : null;
+	return { version: own.id, data: own.world_version, jar, libraries, assets: root.assets, index, java: java.file, switches, fabric };
 }
 
 /** The newest first, each version once */
 export function findRuntimes(): Runtime[] {
 	const { appdata } = places, javas = findJavas(), found = new Map<string, Runtime>();
-	const add = (runtime: Runtime | null) => { if (runtime && !found.has(runtime.version)) found.set(runtime.version, runtime); };
+	const add = (runtime: Runtime | null) => { if (runtime && (!found.has(runtime.version) || runtime.fabric)) found.set(runtime.version, runtime); };
 	for (const folder of [join(appdata, 'ModrinthApp', 'meta'), join(appdata, '.minecraft')]) {
 		const root = { libraries: join(folder, 'libraries'), assets: join(folder, 'assets') };
 		for (const id of list(join(folder, 'versions'))) add(make(readJson(join(folder, 'versions', id, `${id}.json`)), join(folder, 'versions', id, `${id}.jar`), root, javas));

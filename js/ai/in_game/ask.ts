@@ -36,9 +36,9 @@ const findTest = (place: string | undefined, runtimes: Runtime[]) => place?.star
 function runTest(runtime: Runtime, choice: Choice) {
 	const toast = (text: string) => Blockbench.showToastNotification({ text, icon: 'sports_esports', expire: 9000, click() { ask(); return true; } });
 	try {
-		const { started, changed, warning } = play(runtime, choice, log => say(`Minecraft ${runtime.version} ne s'est pas ouvert, ou s'est arrêté. Essaie de le lancer une fois depuis ton launcher, ou choisis une autre version dans Fichier > Exporter > Réglages du test en jeu.\n\n${log.trim().split('\n').slice(-8).join('\n')}`));
+		const { started, changed, modded, warning } = play(runtime, choice, log => say(`Minecraft ${runtime.version} ne s'est pas ouvert, ou s'est arrêté. Essaie de le lancer une fois depuis ton launcher, ou choisis une autre version dans Fichier > Exporter > Réglages du test en jeu.\n\n${log.trim().split('\n').slice(-8).join('\n')}`));
 		remember(choice);
-		toast(started ? `Minecraft ${runtime.version} démarre, dans un monde de test` : changed ? 'Envoyé dans Minecraft. Dans le jeu : écris /reload dans le chat, puis F3 + T' : 'Mis à jour dans Minecraft. Dans le jeu : F3 + T');
+		toast(started ? `Minecraft ${runtime.version} démarre, dans un monde de test` : modded ? 'Envoyé dans Minecraft : le jeu se met à jour tout seul' : changed ? 'Envoyé dans Minecraft. Dans le jeu : écris /reload dans le chat, puis F3 + T' : 'Mis à jour dans Minecraft. Dans le jeu : F3 + T');
 		if (warning) say(warning, 'warning');
 	} catch (error) { say(String((error as Error).message)); }
 }
