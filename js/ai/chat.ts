@@ -9,7 +9,7 @@ import { startProject } from './kind.ts';
 import { askSaveStyle, manageStyles } from './styles/dialogs.ts';
 import { Styles } from './styles/library.ts';
 import { canSend } from './in_game/send.ts';
-import { tryInGame } from './in_game/ask.ts';
+import { ask, tryInGame } from './in_game/ask.ts';
 import { canShow, play, show } from './outcome.ts';
 import { Picker, type Choice } from './picker.ts';
 import { saveSettings, setupTurns, state, Turn, type AttachedImage, type Request } from './turn.ts';
@@ -474,7 +474,7 @@ const component = {
 					<div class="ai_after" v-else-if="state.now.outcome && (can_see || step || can_try || state.now.outcome.animations.length)">
 						<button type="button" data-ai="see" v-if="can_see" title="Sélectionner ce que Claude a changé" @click="see"><i class="material-icons" aria-hidden="true">center_focus_weak</i>Voir</button>
 						<template v-if="step != 'redo'"><button type="button" data-ai="play" v-for="animation in state.now.outcome.animations.slice(0, 4)" :key="animation.uuid" title="Jouer cette animation" @click="play(animation.uuid)"><i class="material-icons" aria-hidden="true">play_arrow</i><span>{{ animation.name }}</span></button></template>
-						<button type="button" data-ai="try" v-if="can_try && step != 'redo'" title="Mettre dans Minecraft et obtenir la commande" @click="tryInGame"><i class="material-icons" aria-hidden="true">sports_esports</i>Tester en jeu</button>
+						<button type="button" data-ai="try" v-if="can_try && step != 'redo'" title="Ouvrir Minecraft pour l'essayer" @click="tryInGame"><i class="material-icons" aria-hidden="true">sports_esports</i>Tester en jeu</button>
 						<button type="button" data-ai="undo" v-if="step == 'undo'" title="Annuler tout ce que ce message a changé" @click="toggleStep"><i class="material-icons" aria-hidden="true">undo</i>Annuler</button>
 						<button type="button" data-ai="redo-change" v-if="step == 'redo'" title="Remettre ce que ce message a changé" @click="toggleStep"><i class="material-icons" aria-hidden="true">redo</i>Rétablir</button>
 					</div>
@@ -553,10 +553,11 @@ export function setupChat() {
 	const game = document.createElement('div');
 	game.id = 'lab_in_game_open';
 	game.className = 'tool';
-	game.title = 'Tester en jeu';
+	game.title = 'Tester en jeu (clic droit : réglages)';
 	game.hidden = true;
 	game.innerHTML = '<i class="material-icons icon">sports_esports</i>';
 	game.addEventListener('click', () => tryInGame());
+	game.addEventListener('contextmenu', () => ask());
 	button.before(game);
 
 	const refresh = () => view.refresh();

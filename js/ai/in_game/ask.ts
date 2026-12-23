@@ -1,10 +1,14 @@
-/** The button "Tester en jeu". It asks once per project; after that one click brings the game up to date. */
+/** The button "Tester en jeu". One click opens the test world, or brings the game the user chose in the settings up to date. */
 import { getInfo, isInterface } from '../interface/project.ts';
 import { guessItem, plainName } from '../interface/pack.ts';
+import { FREE_TURNS } from './fixed.ts';
 import { findGames, gameAt, isGame, type Game } from './games.ts';
+import { play } from './play.ts';
+import { findRuntimes, type Runtime } from './runtimes.ts';
 import { canSend, isTaken, send, type SendOptions, type Sent } from './send.ts';
 
-const KEY = 'lab_in_game', OTHER = 'other', MAX_KEPT = 200;
+const KEY = 'lab_in_game', OTHER = 'other', TEST = 'test:', MAX_KEPT = 200;
+/** `folder`: that of a game of the user, or `test:` and a version */
 interface Choice extends SendOptions { folder: string }
 interface Memory { folder?: string, enable?: boolean, projects: Record<string, Choice> }
 
@@ -24,10 +28,29 @@ const say = (message: string, icon = 'error') => { Blockbench.showMessageBox({ t
 const titleOf = (name: string) => { const words = name.replace(/[_-]+/g, ' ').trim(); return words && words[0].toUpperCase() + words.slice(1); };
 const describe = ({ name, version }: Game) => version && !name.includes(version) ? `${name} (${version})` : name;
 
-/** One click when this project has been sent before, otherwise the questions */
+const nameOfThis = () => (isInterface() ? getInfo().item?.name : null) || (Project as any).name || '';
+const proposal = () => { const named = nameOfThis(), name = plainName(named) || 'mon_objet'; return { name, item: guessItem(name), label: titleOf(named) || undefined }; };
+const findTest = (place: string | undefined, runtimes: Runtime[]) => place?.startsWith(TEST) ? runtimes.find(({ version }) => TEST + version == place) ?? runtimes[0] : undefined;
+
+/** Opens the test world, or brings it up to date */
+function runTest(runtime: Runtime, choice: Choice) {
+	const toast = (text: string) => Blockbench.showToastNotification({ text, icon: 'sports_esports', expire: 9000, click() { ask(); return true; } });
+	try {
+		const { started, changed, warning } = play(runtime, choice, log => say(`Minecraft ${runtime.version} ne s'est pas ouvert, ou s'est arrêté. Essaie de le lancer une fois depuis ton launcher, ou choisis une autre version dans Fichier > Exporter > Réglages du test en jeu.\n\n${log.trim().split('\n').slice(-8).join('\n')}`));
+		remember(choice);
+		toast(started ? `Minecraft ${runtime.version} démarre, dans un monde de test` : changed ? 'Envoyé dans Minecraft. Dans le jeu : écris /reload dans le chat, puis F3 + T' : 'Mis à jour dans Minecraft. Dans le jeu : F3 + T');
+		if (warning) say(warning, 'warning');
+	} catch (error) { say(String((error as Error).message)); }
+}
+
+/** One click, without questions unless the user plays the tests in a game of their own */
 export function tryInGame() {
-	if (!canSend()) return say(Project && !isInterface() && Format.id != 'java_block' ? "Les objets, les blocs et les interfaces se testent directement. Une créature ou un modèle libre ne s'affiche en jeu qu'avec un mod." : "Il n'y a encore rien à tester dans ce projet.", 'info');
-	const last = recall().projects[keyOf(Project)];
+	if (!canSend()) return say("Il n'y a encore rien à tester dans ce projet.", 'info');
+	const memory = recall(), last = memory.projects[keyOf(Project)], place = last?.folder ?? memory.folder;
+	if (!place || place.startsWith(TEST)) {
+		const runtimes = findRuntimes(), runtime = findTest(place, runtimes) ?? runtimes[0];
+		if (runtime) return runTest(runtime, { ...(last ?? proposal()), folder: place ?? TEST + runtime.version });
+	}
 	if (!last || !isGame(last.folder)) return ask();
 	const game = findGames().find(({ folder }) => folder == last.folder) ?? gameAt(last.folder);
 	run(game, last, sent => {
@@ -45,27 +68,28 @@ function run(game: Game, choice: Choice, then: (sent: Sent) => void) {
 
 export function ask() {
 	if (!canSend()) return tryInGame();
-	const games = findGames(), memory = recall(), last = memory.projects[keyOf(Project)], model = isInterface() ? getInfo().item?.name : null;
-	const named = model || (Project as any).name || '', base = last?.name ?? (plainName(named) || 'mon_objet');
-	const wanted = last?.folder ?? memory.folder;
+	const games = findGames(), runtimes = findRuntimes(), memory = recall(), last = memory.projects[keyOf(Project)], { name: base, item: guess, label } = { ...proposal(), ...last };
+	const wanted = last?.folder ?? memory.folder, tests = runtimes.map(({ version }) => TEST + version), isOwn = (form: any) => !form.game.startsWith(TEST);
 	new Dialog({
 		id: 'lab_in_game',
 		title: 'Tester en jeu',
 		width: 560,
 		form: {
-			game: { label: 'Minecraft', type: 'select', options: { ...Object.fromEntries(games.map(game => [game.folder, describe(game)])), [OTHER]: 'Autre dossier…' }, value: games.some(({ folder }) => folder == wanted) ? wanted : games[0]?.folder ?? OTHER },
+			game: { label: 'Minecraft', type: 'select', options: { ...Object.fromEntries(runtimes.map(({ version }) => [TEST + version, `Monde de test, ${version}`])), ...Object.fromEntries(games.map(game => [game.folder, describe(game)])), [OTHER]: 'Autre dossier…' }, value: [...tests, ...games.map(({ folder }) => folder)].includes(wanted) ? wanted : tests[0] ?? games[0]?.folder ?? OTHER },
 			folder: { label: 'Dossier du jeu', type: 'folder', value: wanted ?? '', description: 'Celui qui contient resourcepacks et options.txt', condition: (form: any) => form.game == OTHER },
 			name: { label: 'Nom', type: 'text', value: base },
-			item: { label: 'Objet du jeu', type: 'text', value: last?.item ?? guessItem(base), description: "L'objet qui prend cette apparence" },
-			enable: { label: 'Activer le pack', type: 'checkbox', value: last?.enable ?? memory.enable ?? true, description: 'Ajoute « 3D-Lab » aux packs actifs de ce Minecraft (options.txt)' },
-			about: { type: 'info', text: 'Tout va dans un pack à part, nommé 3D-Lab. Tes autres packs ne changent pas.' },
+			item: { label: 'Objet du jeu', type: 'text', value: guess, description: "L'objet qui prend cette apparence" },
+			enable: { label: 'Activer le pack', type: 'checkbox', value: last?.enable ?? memory.enable ?? true, description: 'Ajoute « 3D-Lab » aux packs actifs de ce Minecraft (options.txt)', condition: isOwn },
+			test: { type: 'info', text: "3D-Lab ouvre Minecraft tout seul, dans un monde à part, avec ce que tu testes en main et devant toi. Tes mondes et tes profils ne changent pas.", condition: (form: any) => !isOwn(form) },
+			about: { type: 'info', text: `Tout va dans un pack à part, nommé 3D-Lab. Tes autres packs ne changent pas.${isInterface() || Format.id == 'java_block' ? '' : ` Ce modèle demande la ${FREE_TURNS} ou plus récent.`}`, condition: isOwn },
 		},
-		buttons: ['Envoyer dans le jeu', 'dialog.cancel'],
+		buttons: ['Tester', 'dialog.cancel'],
 		onConfirm({ game: chosen, folder, name, item, enable }: any) {
-			const place = chosen == OTHER ? folder : chosen;
+			const place = chosen == OTHER ? folder : chosen, runtime = findTest(chosen, runtimes);
+			const choice: Choice = { folder: place, name: name.trim(), item: item.trim().replace(/^minecraft:/, ''), enable: enable ?? true, label };
+			if (runtime) return void setTimeout(() => runTest(runtime, choice), 0);
 			if (!place) { say('Choisis le dossier de ton Minecraft.'); return false; }
 			const game = games.find(entry => entry.folder == place) ?? gameAt(place);
-			const choice: Choice = { folder: place, name: name.trim(), item: item.trim().replace(/^minecraft:/, ''), enable, label: titleOf(named) || undefined };
 			const go = () => run(game, choice, sent => showResult(game, sent));
 			if (last?.name == choice.name && last.folder == place || !isTaken(game, choice.name)) return void setTimeout(go, 0);
 			setTimeout(() => Blockbench.showMessageBox({ title: 'Remplacer ?', message: `« ${choice.name} » est déjà dans le pack de test. Le remplacer ?`, icon: 'warning', buttons: ['Remplacer', 'Annuler'], cancel: 1 } as any, (button: any) => { if (button == 0) go(); }), 0);

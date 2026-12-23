@@ -47,12 +47,17 @@ const titleParts = ({ space, name }: PackOptions) => {
 	const { title, text_color } = getInfo().gui;
 	return [{ text: TO_EDGE + WINDOW + BACK, font: `${space}:${name}`, color: 'white' }, ...(title ? [{ text: title, font: 'default', color: text_color ?? '#404040' }] : [])];
 };
-export function guiCommandFor(options: PackOptions): string | null {
+/** The block that shows the window by its title, and that title as commands write it */
+export function guiTitleFor(options: PackOptions): { holder: string, text: string } | null {
 	const holder = HOLDERS[getInfo().gui?.layout];
 	if (!holder || !cutWindow()) return null;
 	const quote = (text: string) => JSON.stringify(text).replace(/[\uE000-\uE002]/g, c => '\\u' + c.charCodeAt(0).toString(16).toUpperCase());
 	const parts = titleParts(options).map(part => `{${Object.entries(part).map(([key, value]) => `${key}:${quote(value)}`).join(',')}}`);
-	return `/give @s ${holder}[custom_name=[${parts.join(',')}]]${holder == 'chest' ? ' 2' : ''}`;
+	return { holder, text: `[${parts.join(',')}]` };
+}
+export function guiCommandFor(options: PackOptions): string | null {
+	const title = guiTitleFor(options);
+	return title && `/give @s ${title.holder}[custom_name=${title.text}]${title.holder == 'chest' ? ' 2' : ''}`;
 }
 const hasTooltip = () => { const { background, frame } = readSheets(); return !!getInfo().tooltip && !!(background || frame); };
 /** The game refuses these, or shows its pink and black squares */

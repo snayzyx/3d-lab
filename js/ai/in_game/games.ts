@@ -9,7 +9,7 @@ export interface Game {
 	version: string | null
 }
 /** Where the launchers keep theirs. Tests point this elsewhere. */
-export const places = { appdata: app.getPath('appData'), home: app.getPath('home') };
+export const places: { appdata: string, home: string, local: string, programs: string, java?: string[] } = { appdata: app.getPath('appData'), home: app.getPath('home'), local: PathModule.join(app.getPath('home'), 'AppData', 'Local'), programs: 'C:\\Program Files' };
 
 export const PACK = '3D-Lab';
 /** First version of each number in options.txt */

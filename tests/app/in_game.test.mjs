@@ -24,7 +24,7 @@ before(async () => {
 	games.curse = await profile(path.join(home, 'curseforge/minecraft/Instances/Pack'), { options: 'version:3465\n' });
 	await fs.mkdir(path.join(appdata, 'ModrinthApp/profiles/vide'), { recursive: true });
 	lab = await launchApp(fakeClaude()); page = lab.page;
-	await page.evaluate(places => { Object.assign(Lab.InGame.places, places); }, { appdata, home });
+	await page.evaluate(places => { Object.assign(Lab.InGame.places, places); }, { appdata, home, local: home, programs: home });
 });
 after(async () => { assert.deepEqual(lab.errors, []); await lab.close(); await fs.rm(root, { recursive: true, force: true }); });
 const read = (game, file) => fs.readFile(path.join(games[game], 'resourcepacks/3D-Lab', file), 'utf8');
